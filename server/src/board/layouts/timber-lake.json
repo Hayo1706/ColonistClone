@@ -1,0 +1,92 @@
+{
+  "name": "Timber Lake",
+  "tiles": [
+    [
+      null,
+      null,
+      {"type": "land", "fog": true},
+      {"type": "land", "fog": true},
+      {"type": "land", "fog": true},
+      {"type": "land", "fog": true},
+      {"type": "land", "fog": true}
+    ],
+    [
+      null,
+      {"type": "land", "fog": true},
+      {"type": "land", "fog": true},
+      {"type": "land", "resource": "lumber"},
+      {"type": "land", "resource": "lumber"},
+      {"type": "land", "fog": true},
+      {"type": "land", "fog": true}
+    ],
+    [
+      null,
+      {"type": "land", "fog": true},
+      {"type": "land", "resource": "lumber"},
+      {"type": "land", "resource": "lumber"},
+      {"type": "land", "resource": "lumber"},
+      {"type": "land", "resource": "lumber"},
+      {"type": "land", "resource": "lumber"},
+      {"type": "land", "fog": true}
+    ],
+    [
+      {"type": "land", "fog": true},
+      {"type": "land", "resource": "lumber"},
+      {"type": "land", "resource": "desert"},
+      {"type": "ship", "resource": "lumber"},
+      {"type": "ship", "resource": "lumber"},
+      {"type": "land", "resource": "lumber"},
+      {"type": "land", "resource": "lumber"},
+      {"type": "land", "fog": true}
+    ],
+    [
+      {"type": "land", "fog": true},
+      {"type": "land", "fog": true},
+      {"type": "land", "resource": "lumber"},
+      {"type": "ship", "resource": "lumber"},
+      {"type": "ocean"},
+      {"type": "ship", "resource": "lumber"},
+      {"type": "land", "resource": "lumber"},
+      {"type": "land", "fog": true},
+      {"type": "land", "fog": true}
+    ],
+    [
+      {"type": "land", "fog": true},
+      {"type": "land", "resource": "lumber"},
+      {"type": "land", "resource": "lumber"},
+      {"type": "ship", "resource": "lumber"},
+      {"type": "ship", "resource": "lumber"},
+      {"type": "land", "resource": "lumber"},
+      {"type": "land", "resource": "lumber"},
+      {"type": "land", "fog": true}
+    ],
+    [
+      null,
+      {"type": "land", "fog": true},
+      {"type": "land", "resource": "lumber"},
+      {"type": "land", "resource": "lumber"},
+      {"type": "land", "resource": "lumber"},
+      {"type": "land", "resource": "lumber"},
+      {"type": "land", "resource": "lumber"},
+      {"type": "land", "fog": true}
+    ],
+    [
+      null,
+      {"type": "land", "fog": true},
+      {"type": "land", "fog": true},
+      {"type": "land", "resource": "lumber"},
+      {"type": "land", "resource": "lumber"},
+      {"type": "land", "fog": true},
+      {"type": "land", "fog": true}
+    ],
+    [
+      null,
+      null,
+      {"type": "land", "fog": true},
+      {"type": "land", "fog": true},
+      {"type": "land", "fog": true},
+      {"type": "land", "fog": true},
+      {"type": "land", "fog": true}
+    ]
+  ]
+}

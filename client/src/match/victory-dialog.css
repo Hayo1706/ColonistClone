@@ -1,0 +1,184 @@
+.victory-dialog {
+  isolation: isolate;
+  inline-size: min(36rem, calc(100vw - 1.5rem));
+  max-block-size: calc(100dvh - 2rem);
+  padding: clamp(0.85rem, 4vw, 2rem);
+  border: 2px solid #c7a15c;
+  border-radius: 1rem;
+  background: #193644;
+  color: #fff3d4;
+  box-shadow: 0 1rem 4rem #07171eaa;
+}
+
+.victory-dialog::backdrop {
+  background: #081c26b8;
+}
+
+.victory-dialog h2 {
+  margin: 0 0 0.7rem;
+  color: #f4d781;
+  font: normal clamp(1.7rem, 6vw, 2.8rem) "Luckiest Guy", system-ui, sans-serif;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.victory-table {
+  --winner-seat-color: #f4d781;
+  inline-size: 100%;
+  margin-block-end: 1rem;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-variant-numeric: tabular-nums;
+}
+
+.victory-table :is(th, td) {
+  padding: 0.52rem clamp(0.25rem, 2vw, 0.75rem);
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.victory-table tr > :first-child {
+  inline-size: 44%;
+  text-align: start;
+}
+
+.victory-table thead {
+  border-block-end: 1px solid #d5b87d;
+}
+
+.victory-table tbody tr:nth-child(odd) {
+  background: #ffffff0c;
+}
+
+.victory-table tfoot {
+  border-block-start: 1px solid #d5b87d;
+  font-size: 1.25rem;
+  font-weight: 800;
+}
+
+.victory-table td[data-winner] {
+  color: #f4d781;
+}
+
+.victory-seat {
+  display: inline-block;
+  inline-size: 0.55em;
+  block-size: 0.55em;
+  margin-inline-end: 0.3em;
+  border-radius: 100%;
+  background: var(--winner-seat-color);
+  vertical-align: 0.1em;
+}
+
+.victory-dialog button {
+  display: block;
+  margin-inline: auto;
+}
+
+.victory-confetti {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.victory-confetti span {
+  --confetti-x: 50%;
+  --confetti-color: #f4d781;
+  --confetti-duration: 1.5s;
+  --confetti-delay: 0ms;
+  --confetti-drift: 0px;
+  position: absolute;
+  inset: -0.75rem auto auto var(--confetti-x);
+  inline-size: 0.4rem;
+  block-size: 0.65rem;
+  background: var(--confetti-color);
+  animation: victory-confetti var(--confetti-duration) var(--confetti-delay) ease-in-out both;
+}
+
+@keyframes victory-confetti {
+  0% { opacity: 1; transform: translate(0, 0) rotate(0); }
+  80% { opacity: 1; }
+  100% { opacity: 0; transform: translate(var(--confetti-drift), 60dvh) rotate(440deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .victory-confetti { display: none; }
+}
+.victory-dice {
+  display: grid;
+  gap: 0.3rem;
+  margin: 0 0 0.8rem;
+  text-align: left;
+}
+
+.victory-dice figcaption,
+.victory-dice-legend {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.3rem 0.7rem;
+}
+
+.victory-dice figcaption span,
+.victory-dice-legend {
+  font-size: 0.78rem;
+}
+
+.victory-dice-legend span::before {
+  content: "";
+  display: inline-block;
+  inline-size: 0.65rem;
+  block-size: 0.65rem;
+  margin-inline-end: 0.27rem;
+  border-radius: 0.12rem;
+  background: #e6b747;
+}
+
+.victory-dice-legend span:last-child::before {
+  background: #7897a4;
+}
+
+.victory-dice-bars {
+  display: grid;
+  grid-template-columns: repeat(11, minmax(0, 1fr));
+  gap: 0.2rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  font-size: 0.75rem;
+}
+
+.victory-dice-column {
+  position: relative;
+  block-size: 6rem;
+  border-block-end: 1px solid #7897a4;
+}
+
+.victory-dice-column > span {
+  position: absolute;
+  inset: auto 0.1rem 0;
+  border-radius: 0.2rem 0.2rem 0 0;
+  background: #7897a4;
+}
+
+.victory-dice-column > .victory-dice-actual {
+  inset-inline: 25%;
+  background: #e6b747;
+}
+.victory-avatar {
+  display: block;
+  inline-size: 4rem;
+  block-size: 4rem;
+  margin: 0 auto 0.45rem;
+  border: 2px solid #f4d781;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+.victory-avatar[hidden] {
+  display: none;
+}

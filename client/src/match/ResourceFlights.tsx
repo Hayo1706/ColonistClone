@@ -1,0 +1,264 @@
+import { useEffect, useRef, type MutableRefObject } from "react";
+import { flushSync } from "react-dom";
+import { resources, resourceTypes, type Resource } from "../../../shared/board";
+import { resourceCount, type MatchSnapshot, type ResourcePayout, type TradeMovement } from "../../../shared/match";
+import { terrainIconUrls } from "../board/tileArtwork";
+import { developmentCardColor, resourceBackColor } from "../players/CardStack";
+import type { DiscardSources } from "../players/ResourcePicker";
+import { rollPayoutDelay } from "./rollFeedback";
+import type { CardFlight } from "./cardArrivals";
+
+type Point = { x: number; y: number };
+type CardAnchor = Point & { width: number; face: Element };
+type FlightFace = Resource | { icon?: Element; color: string } | undefined;
+type PendingDiscard = MutableRefObject<{ rollId: number; sources: DiscardSources } | undefined>;
+type LandResource = (resource: Resource) => void;
+const cardFlightDuration = 1150;
+
+function flightFrames(from: Point, to: Point, startScale = 0.38): Keyframe[] {
+  const distance = Math.hypot(to.x - from.x, to.y - from.y);
+  const lift = Math.min(115, distance * 0.32);
+  const control = {
+    x: (from.x + to.x) / 2 + (to.x < from.x ? lift : -lift),
+    y: (from.y + to.y) / 2 - lift,
+  };
+  const segments = 32;
+  return Array.from({ length: segments + 1 }, (_, index) => {
+    const time = index / segments;
+    const remaining = 1 - time;
+    const x = remaining ** 2 * from.x + 2 * remaining * time * control.x + time ** 2 * to.x;
+    const y = remaining ** 2 * from.y + 2 * remaining * time * control.y + time ** 2 * to.y;
+    const scale = startScale + Math.sin(time * Math.PI / 2) * (1 - startScale);
+    return {
+      transform: `translate3d(${x}px, ${y}px, 0) translate(-50%, -50%) scale(${scale})`,
+      opacity: Math.min(1, time * 12),
+    };
+  });
+}
+
+function cardAnchor(activity: Element, target: string, reveal = false): CardAnchor | undefined {
+  const card = activity.querySelector(`[data-card-target="${CSS.escape(target)}"] .card-face`);
+  if (!card) return;
+  const row = card.closest(".card-row");
+  const rowBounds = row?.getBoundingClientRect();
+  if (reveal && row instanceof HTMLElement && rowBounds) {
+    const { left, right } = card.getBoundingClientRect();
+    row.scrollLeft += Math.min(0, left - rowBounds.left) + Math.max(0, right - rowBounds.right);
+  }
+  const { left, top, width, height } = card.getBoundingClientRect();
+  const center = left + width / 2;
+  return {
+    x: rowBounds ? Math.min(rowBounds.right, Math.max(rowBounds.left, center)) : center,
+    y: top + height / 2, width, face: card,
+  };
+}
+
+function animateCard(
+  layer: HTMLElement, width: number, face: FlightFace, frames: Keyframe[],
+  duration: number, delay = 0, count = 1, onArrival?: () => void,
+) {
+  const flying = document.createElement("span");
+  flying.className = "resource-flight";
+  flying.style.width = `${width}px`;
+  if (typeof face === "object") {
+    flying.style.backgroundColor = face.color;
+    if (face.icon) flying.append(face.icon.cloneNode(true));
+    else flying.textContent = "✦";
+  } else if (face) {
+    flying.style.backgroundColor = resources[face].color;
+    const icon = document.createElement("img");
+    icon.src = terrainIconUrls[face];
+    icon.alt = "";
+    flying.append(icon);
+  } else {
+    flying.style.backgroundColor = resourceBackColor;
+    flying.textContent = "?";
+  }
+  if (count > 1) {
+    const badge = document.createElement("span");
+    badge.className = "card-quantity";
+    badge.textContent = String(count);
+    flying.append(badge);
+  }
+  layer.append(flying);
+  const animation = flying.animate(frames, {
+    duration, delay,
+    easing: "ease-in-out",
+    fill: "both",
+  });
+  void animation.finished.then(() => {
+    if (onArrival) flushSync(onArrival);
+    flying.remove();
+  }, () => flying.remove());
+}
+
+function animatePayouts(layer: HTMLElement, activity: Element, update: MatchSnapshot, payouts: ResourcePayout[],
+  landResource: LandResource, startDelay = 0) {
+  const viewport = activity.querySelector(".board-viewport");
+  if (!viewport) return;
+  const bounds = viewport.getBoundingClientRect();
+  let order = 0;
+  for (const { tile, playerId, count } of payouts) {
+    const source = update.board.tiles.find(({ q, r }) => q === tile.q && r === tile.r);
+    if (!source || source.terrain === "desert" || source.terrain === "gold") continue;
+    const resource = source.terrain;
+    const own = playerId === update.yourId;
+    const target = own ? `hand-${resource}` : `player-${playerId}-resources`;
+    const to = cardAnchor(activity, target);
+    const tileAnchor = viewport.querySelector(`[data-board-tile="${tile.q},${tile.r}"]`);
+    if (!to || !tileAnchor) continue;
+
+    const origin = tileAnchor.getBoundingClientRect();
+    const from = {
+      x: Math.min(bounds.right, Math.max(bounds.left, origin.left)),
+      y: Math.min(bounds.bottom, Math.max(bounds.top, origin.top)),
+    };
+    const frames = flightFrames(from, to);
+
+    for (let index = 0; index < count; index++) {
+      animateCard(layer, to.width, own ? resource : undefined, frames, 1400, startDelay + Math.min(order++ * 90, 935),
+        1, own ? () => landResource(resource) : undefined);
+    }
+  }
+}
+
+function animateExchange(layer: HTMLElement, activity: Element, trade: Omit<TradeMovement, "type">, landResource: LandResource) {
+  const { give, receive, otherPlayerId } = trade;
+  for (const [cards, returning] of [[give, false], [receive, true]] as const) {
+    const interval = Math.min(75, 935 / Math.max(1, resourceCount(cards) - 1));
+    let delay = returning ? 210 : 0;
+    for (const resource of resourceTypes) {
+      const count = cards[resource] ?? 0;
+      if (!count) continue;
+
+      const hand = cardAnchor(activity, `hand-${resource}`);
+      const other = cardAnchor(activity, otherPlayerId ? `player-${otherPlayerId}-resources` : `bank-${resource}`);
+      if (!hand || !other) continue;
+      const [from, to] = returning ? [other, hand] : [hand, other];
+      const frames = flightFrames(from, to, from.width / to.width);
+
+      for (let index = 0; index < count; index++) {
+        animateCard(layer, to.width, resource, frames, cardFlightDuration, delay,
+          1, returning ? () => landResource(resource) : undefined);
+        delay += interval;
+      }
+    }
+  }
+}
+
+function animateMovement(layer: HTMLElement, activity: Element, update: MatchSnapshot, landResource: LandResource, pendingDiscard?: PendingDiscard) {
+  const bankPayout = update.goldCards ?? update.takeTwoCards;
+  if (bankPayout) {
+    animateExchange(layer, activity, { give: {}, receive: bankPayout }, landResource);
+    return;
+  }
+  if (update.takeAllMovements?.length) {
+    for (const { fromPlayerId, toPlayerId, resource, count } of update.takeAllMovements) {
+      animateTransfer(layer, activity, update.yourId, fromPlayerId, toPlayerId, resource, count, landResource);
+    }
+    return;
+  }
+  const tilePayouts = [...(update.setupPayouts ?? []), ...(update.discoveryPayouts ?? [])];
+  if (tilePayouts.length) {
+    animatePayouts(layer, activity, update, tilePayouts, landResource);
+    return;
+  }
+  if (update.tradeMovement) {
+    animateExchange(layer, activity, update.tradeMovement, landResource);
+    return;
+  }
+  const movement = update.cardMovement;
+  if (!movement) return;
+
+  if (movement.type === "purchase") {
+    const from = cardAnchor(activity, "buy-development");
+    const stack = cardAnchor(activity, `hand-development-${movement.card}`, true);
+    const to = stack ?? cardAnchor(activity, `hand-${resourceTypes[resourceTypes.length - 1]}`);
+    const icon = stack?.face.querySelector(".development-icon");
+    if (from && to) {
+      animateCard(layer, to.width, { icon: icon ?? undefined, color: developmentCardColor },
+        flightFrames(from, to, from.width / to.width), cardFlightDuration);
+    }
+    return;
+  }
+
+  if (movement.type === "theft") {
+    const { fromPlayerId, toPlayerId, resource } = movement;
+    animateTransfer(layer, activity, update.yourId, fromPlayerId, toPlayerId, resource, 1, landResource);
+    return;
+  }
+
+  const pending = pendingDiscard?.current;
+  const sources = !movement.automatic && pending?.rollId === movement.rollId ? pending.sources : undefined;
+  if (pendingDiscard && pending?.rollId === movement.rollId) pendingDiscard.current = undefined;
+  let order = 0;
+  for (const resource of resourceTypes) {
+    const count = movement.cards[resource] ?? 0;
+    if (count === 0) continue;
+    const box = sources?.[resource];
+    const from = box
+      ? { x: box.left + box.width / 2, y: box.top + box.height / 2, width: box.width }
+      : cardAnchor(activity, `hand-${resource}`);
+    if (!from) continue;
+    const frames = [
+      { transform: `translate3d(${from.x}px, ${from.y}px, 0) translate(-50%, -50%)`, opacity: 1 },
+      { transform: `translate3d(${-from.width}px, ${from.y - 36}px, 0) translate(-50%, -50%) rotate(-18deg)`, opacity: 1 },
+    ];
+    animateCard(layer, from.width, resource, frames, 720, order++ * 55, count);
+  }
+}
+
+function animateTransfer(
+  layer: HTMLElement, activity: Element, viewerId: string, fromPlayerId: string, toPlayerId: string,
+  resource: Resource | undefined, count: number, landResource: LandResource,
+) {
+  const target = (id: string) => id === viewerId && resource ? `hand-${resource}` : `player-${id}-resources`;
+  const from = cardAnchor(activity, target(fromPlayerId));
+  const to = cardAnchor(activity, target(toPlayerId));
+  if (!from || !to) return;
+  const frames = flightFrames(from, to, from.width / to.width);
+  const interval = Math.min(75, 935 / Math.max(1, count - 1));
+  for (let index = 0; index < count; index++) {
+    animateCard(layer, to.width, resource, frames, cardFlightDuration, index * interval,
+      1, toPlayerId === viewerId && resource ? () => landResource(resource) : undefined);
+  }
+}
+
+export function ResourceFlights({ cardMovements, consumeCardMovements, landResourceCard, pendingDiscard }: {
+  cardMovements: CardFlight[];
+  consumeCardMovements: (revision: number) => void;
+  landResourceCard: (revision: number, resource: Resource) => void;
+  pendingDiscard?: PendingDiscard;
+}) {
+  const layerRef = useRef<HTMLDivElement>(null);
+  const flights = useRef(new Map<number, Animation[]>());
+
+  useEffect(() => {
+    const layer = layerRef.current;
+    const activity = layer?.closest(".activity");
+    const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    for (const [revision, animations] of flights.current) {
+      if (cardMovements.some((update) => update.revision === revision)) continue;
+      animations.forEach((animation) => animation.cancel());
+      flights.current.delete(revision);
+    }
+    for (const update of cardMovements) {
+      if (flights.current.has(update.revision)) continue;
+      if (!layer || !activity || reducedMotion) {
+        consumeCardMovements(update.revision);
+        continue;
+      }
+      const before = new Set(layer.getAnimations({ subtree: true }));
+      const landResource: LandResource = (resource) => landResourceCard(update.revision, resource);
+      if (update.animateRoll && update.roll?.payouts?.length) {
+        animatePayouts(layer, activity, update, update.roll.payouts, landResource, rollPayoutDelay);
+      }
+      animateMovement(layer, activity, update, landResource, pendingDiscard);
+      const animations = layer.getAnimations({ subtree: true }).filter((animation) => !before.has(animation));
+      flights.current.set(update.revision, animations);
+      void Promise.allSettled(animations.map((animation) => animation.finished)).then(() => consumeCardMovements(update.revision));
+    }
+  }, [cardMovements, consumeCardMovements, landResourceCard, pendingDiscard]);
+
+  return <div ref={layerRef} className="resource-flight-layer" aria-hidden="true" />;
+}

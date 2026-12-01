@@ -1,0 +1,65 @@
+{
+  "name": "Classic",
+  "randomDeserts": 1,
+  "labelModifiers": {
+    "classic": {
+      "minimum": {
+        "lumber": 3,
+        "brick": 3,
+        "ore": 3,
+        "wool": 3,
+        "grain": 3
+      }
+    }
+  },
+  "tiles": [
+    [
+      null,
+      {"type": "ship", "labels": ["classic"]},
+      null,
+      {"type": "ship", "labels": ["classic"]}
+    ],
+    [
+      null,
+      {"type": "land", "labels": ["classic"]},
+      {"type": "land", "labels": ["classic"]},
+      {"type": "land", "labels": ["classic"]},
+      {"type": "ship", "labels": ["classic"]}
+    ],
+    [
+      {"type": "ship", "labels": ["classic"]},
+      {"type": "land", "labels": ["classic"]},
+      {"type": "land", "labels": ["classic"]},
+      {"type": "land", "labels": ["classic"]},
+      {"type": "land", "labels": ["classic"]}
+    ],
+    [
+      {"type": "land", "labels": ["classic"]},
+      {"type": "land", "labels": ["classic"]},
+      {"type": "land", "labels": ["classic"]},
+      {"type": "land", "labels": ["classic"]},
+      {"type": "land", "labels": ["classic"]},
+      {"type": "ship", "labels": ["classic"]}
+    ],
+    [
+      {"type": "ship", "labels": ["classic"]},
+      {"type": "land", "labels": ["classic"]},
+      {"type": "land", "labels": ["classic"]},
+      {"type": "land", "labels": ["classic"]},
+      {"type": "land", "labels": ["classic"]}
+    ],
+    [
+      null,
+      {"type": "land", "labels": ["classic"]},
+      {"type": "land", "labels": ["classic"]},
+      {"type": "land", "labels": ["classic"]},
+      {"type": "ship", "labels": ["classic"]}
+    ],
+    [
+      null,
+      {"type": "ship", "labels": ["classic"]},
+      null,
+      {"type": "ship", "labels": ["classic"]}
+    ]
+  ]
+}

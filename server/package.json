@@ -1,6 +1,8 @@
 {
   "name": "server",
   "scripts": {
+    "predev": "node generate-map-catalog.mjs",
+    "predeploy": "node generate-map-catalog.mjs",
     "dev": "wrangler dev src/index.ts",
     "deploy": "wrangler deploy --minify src/index.ts"
   },
@@ -10,6 +12,6 @@
   "devDependencies": {
     "@cloudflare/workers-types": "^4.20240529.0",
     "@types/node": "^22.5.0",
-    "wrangler": "^3.57.2"
+    "wrangler": "^3.114.17"
   }
 }

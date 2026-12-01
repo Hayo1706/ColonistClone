@@ -1,0 +1,61 @@
+.development-icon {
+  position: relative;
+  display: block;
+  inline-size: 80%;
+  aspect-ratio: 1;
+}
+
+.development-icon--guard {
+  inline-size: 74%;
+  filter: drop-shadow(0 1px 1px #32283c);
+}
+
+.development-icon--bonusPoint,
+.development-icon--roadCrew {
+  display: grid;
+  place-items: center;
+  filter: drop-shadow(0 1px 1px #4e2945);
+}
+
+.development-star {
+  inline-size: 90%;
+  aspect-ratio: 1;
+  background: linear-gradient(135deg, #fff4c6, #edb346);
+  clip-path: polygon(50% 0, 64% 32%, 100% 37%, 74% 62%, 81% 98%, 50% 80%, 19% 98%, 26% 62%, 0 37%, 36% 32%);
+}
+
+.development-resource {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  inline-size: 53%;
+  aspect-ratio: 4 / 5;
+  border: 1px solid #392e46;
+  border-radius: 0.14rem;
+  background: #e2ebcc;
+  box-shadow: 0 1px 1px #392e4666;
+}
+
+.development-icon--harvest .development-resource:first-child {
+  inset: 3% auto auto 3%;
+  background: #fff0c7;
+  transform: rotate(-15deg);
+}
+
+.development-icon--harvest .development-resource:last-child {
+  inset: auto 3% 3% auto;
+  background: #e0e7eb;
+  transform: rotate(15deg);
+}
+
+.development-icon--tradeControl .development-resource:nth-child(1) {
+  inset: 0 auto auto 3%;
+}
+
+.development-icon--tradeControl .development-resource:nth-child(2) {
+  inset: 12% auto auto 22%;
+}
+
+.development-icon--tradeControl .development-resource:nth-child(3) {
+  inset: 24% auto auto 41%;
+}

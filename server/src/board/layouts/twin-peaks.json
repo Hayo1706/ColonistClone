@@ -1,0 +1,87 @@
+{
+  "name": "Twin Peaks",
+  "randomDeserts": 1,
+  "tiles": [
+    [
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      {"type": "ship"}
+    ],
+    [
+      null,
+      {"type": "land"},
+      {"type": "land"},
+      {"type": "land"},
+      null,
+      null,
+      null,
+      {"type": "land"},
+      {"type": "land"},
+      {"type": "land"}
+    ],
+    [
+      {"type": "ship"},
+      {"type": "land"},
+      {"type": "land"},
+      {"type": "land"},
+      {"type": "land"},
+      null,
+      null,
+      {"type": "land"},
+      {"type": "land"},
+      {"type": "land"},
+      {"type": "land"}
+    ],
+    [
+      {"type": "land"},
+      {"type": "land"},
+      {"type": "land", "resource": "gold"},
+      {"type": "land"},
+      {"type": "land"},
+      null,
+      {"type": "land"},
+      {"type": "land"},
+      {"type": "land", "resource": "gold"},
+      {"type": "land"},
+      {"type": "land"}
+    ],
+    [
+      null,
+      {"type": "land"},
+      {"type": "land"},
+      {"type": "land"},
+      {"type": "land"},
+      null,
+      null,
+      {"type": "land"},
+      {"type": "land"},
+      {"type": "land"},
+      {"type": "land"},
+      {"type": "ship"}
+    ],
+    [
+      null,
+      {"type": "land"},
+      {"type": "land"},
+      {"type": "land"},
+      null,
+      null,
+      null,
+      {"type": "land"},
+      {"type": "land"},
+      {"type": "land"}
+    ],
+    [
+      null,
+      null,
+      null,
+      null,
+      {"type": "ship"}
+    ]
+  ]
+}

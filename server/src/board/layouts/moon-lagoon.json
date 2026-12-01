@@ -1,0 +1,54 @@
+{
+  "name": "Moon Lagoon",
+  "tiles": [
+    [
+      null,
+      {"type": "ship"},
+      null,
+      null,
+      {"type": "ship"}
+    ],
+    [
+      {"type": "land"},
+      {"type": "land", "resource": "desert"},
+      {"type": "land"},
+      {"type": "land"}
+    ],
+    [
+      {"type": "land"},
+      {"type": "land"},
+      {"type": "land"},
+      {"type": "land"},
+      {"type": "land"},
+      {"type": "land"},
+      {"type": "ship"}
+    ],
+    [
+      {"type": "land"},
+      {"type": "land"},
+      {"type": "ocean"},
+      {"type": "ship", "resource": "any"},
+      {"type": "land", "fog": true}
+    ],
+    [
+      {"type": "ship"},
+      {"type": "land"},
+      {"type": "land"},
+      {"type": "ocean"},
+      {"type": "ocean"}
+    ],
+    [
+      null,
+      {"type": "land"},
+      {"type": "land"},
+      {"type": "land"}
+    ],
+    [
+      null,
+      {"type": "ship"},
+      {"type": "land", "fog": true},
+      null,
+      {"type": "ship"}
+    ]
+  ]
+}

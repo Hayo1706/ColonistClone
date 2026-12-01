@@ -1,0 +1,44 @@
+:root {
+  --hud-bg: #f4d781;
+  --hud-border: #a68a45;
+  --hud-text: #192b28;
+  --hud-inset: #60481820;
+  --hud-button: #fff3cc;
+  font-family: system-ui, sans-serif;
+  color: #f2f6ec;
+  color-scheme: dark;
+  line-height: 1.5;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+}
+
+.activity {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  block-size: 100vh;
+  block-size: 100dvh;
+}
+
+.activity > .board-panel {
+  grid-column: 1;
+  grid-row: 1 / -1;
+}
+
+.discord-status,
+.board-description {
+  position: absolute;
+  inset: 0 auto auto 0;
+  inline-size: 1px;
+  block-size: 1px;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+}

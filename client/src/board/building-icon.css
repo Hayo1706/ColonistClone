@@ -1,0 +1,83 @@
+.building-icon {
+  position: relative;
+  display: block;
+  inline-size: 100%;
+  aspect-ratio: 1;
+}
+
+.building-icon::before,
+.building-icon::after {
+  content: "";
+  position: absolute;
+}
+
+.building-icon--settlement {
+  --settlement-line: #4a2632;
+  clip-path: polygon(50% 3%, 84% 33%, 96% 67%, 96% 73%, 86% 73%, 86% 94%,
+    14% 94%, 14% 73%, 4% 73%, 4% 67%, 16% 33%);
+  background: var(--settlement-line);
+}
+
+.building-icon--settlement::before {
+  inset: 0;
+  background: linear-gradient(to right,
+    color-mix(in srgb, currentColor 79%, #542732) 0 48.5%,
+    var(--settlement-line) 48.5% 51.5%, currentColor 51.5%);
+  clip-path: polygon(50% 7%, 81% 35%, 92% 67%, 92% 69%, 82% 69%, 82% 90%,
+    18% 90%, 18% 69%, 8% 69%, 8% 67%, 19% 35%);
+}
+
+.settlement-gable {
+  position: absolute;
+  inset: 0;
+  background: var(--settlement-line);
+  clip-path: polygon(50% 31%, 96% 67%, 96% 73%, 86% 73%, 86% 94%,
+    14% 94%, 14% 73%, 4% 73%, 4% 67%);
+}
+
+.settlement-gable::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: color-mix(in srgb, currentColor 91%, #f4d781);
+  clip-path: polygon(50% 36%, 92% 69%, 82% 69%, 82% 90%, 18% 90%, 18% 69%, 8% 69%);
+}
+
+.building-icon--settlement::after {
+  inset: auto 40% 5% 40%;
+  block-size: 21%;
+  border-radius: 50% 50% 0 0;
+  background: #2c2533;
+}
+
+.building-icon--city {
+  --castle-line: #4a2632;
+  background: var(--castle-line);
+  clip-path: polygon(
+    3% 15%, 11% 8%, 20% 8%, 20% 20%, 26% 20%, 26% 8%, 36% 8%, 41% 15%,
+    41% 54%, 46% 54%, 46% 43%, 54% 43%, 54% 54%, 59% 54%, 59% 15%,
+    64% 8%, 74% 8%, 74% 20%, 80% 20%, 80% 8%, 89% 8%, 97% 15%, 97% 94%, 3% 94%
+  );
+}
+
+.building-icon--city::before {
+  inset: 0;
+  background:
+    linear-gradient(var(--castle-line) 0 0) 20% 39% / 6% 16% no-repeat,
+    linear-gradient(var(--castle-line) 0 0) 80% 39% / 6% 16% no-repeat,
+    linear-gradient(to bottom, color-mix(in srgb, currentColor 81%, #f4d781) 0 25%,
+      var(--castle-line) 25% 28%, currentColor 28% 74%,
+      color-mix(in srgb, currentColor 84%, var(--castle-line)) 74%);
+  clip-path: polygon(
+    7% 17%, 13% 12%, 16% 12%, 16% 24%, 30% 24%, 30% 12%, 34% 12%, 37% 17%,
+    37% 58%, 48% 58%, 48% 47%, 52% 47%, 52% 58%, 63% 58%, 63% 17%,
+    66% 12%, 70% 12%, 70% 24%, 84% 24%, 84% 12%, 87% 12%, 93% 17%, 93% 90%, 7% 90%
+  );
+}
+
+.building-icon--city::after {
+  inset: auto 38% 5% 38%;
+  block-size: 30%;
+  border-radius: 50% 50% 0 0;
+  background: #2c2533;
+}

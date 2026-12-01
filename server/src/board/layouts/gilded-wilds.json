@@ -1,0 +1,99 @@
+{
+  "name": "Gilded Wilds",
+  "labelModifiers": {
+    "interior": {
+      "minimum": {
+        "gold": 1
+      }
+    }
+  },
+  "tiles": [
+    [
+      null,
+      null,
+      {"type": "land"},
+      {"type": "land"},
+      {"type": "land"},
+      {"type": "land"},
+      {"type": "land"}
+    ],
+    [
+      null,
+      {"type": "land"},
+      {"type": "land"},
+      {"type": "land"},
+      {"type": "land"},
+      {"type": "land"},
+      {"type": "land"}
+    ],
+    [
+      null,
+      {"type": "land"},
+      {"type": "land"},
+      {"type": "land"},
+      {"type": "land", "fog": true, "labels": ["interior"]},
+      {"type": "land"},
+      {"type": "land"},
+      {"type": "land"}
+    ],
+    [
+      {"type": "land"},
+      {"type": "land"},
+      {"type": "land", "fog": true, "labels": ["interior"]},
+      {"type": "land", "fog": true, "labels": ["interior"]},
+      {"type": "land", "fog": true, "labels": ["interior"]},
+      {"type": "land", "fog": true, "labels": ["interior"]},
+      {"type": "land"},
+      {"type": "land"}
+    ],
+    [
+      {"type": "land"},
+      {"type": "land"},
+      {"type": "land"},
+      {"type": "land", "fog": true, "labels": ["interior"]},
+      {"type": "land", "fog": true, "labels": ["interior"]},
+      {"type": "land", "fog": true, "labels": ["interior"]},
+      {"type": "land"},
+      {"type": "land"},
+      {"type": "land"}
+    ],
+    [
+      {"type": "land"},
+      {"type": "land"},
+      {"type": "land", "fog": true, "labels": ["interior"]},
+      {"type": "land", "fog": true, "labels": ["interior"]},
+      {"type": "land", "fog": true, "labels": ["interior"]},
+      {"type": "land", "fog": true, "labels": ["interior"]},
+      {"type": "land"},
+      {"type": "land"}
+    ],
+    [
+      null,
+      {"type": "land"},
+      {"type": "land"},
+      {"type": "land"},
+      {"type": "land", "fog": true, "labels": ["interior"]},
+      {"type": "land"},
+      {"type": "land"},
+      {"type": "land"}
+    ],
+    [
+      null,
+      {"type": "land"},
+      {"type": "land"},
+      {"type": "land"},
+      {"type": "land"},
+      {"type": "land"},
+      {"type": "land"}
+    ],
+    [
+      null,
+      null,
+      {"type": "land"},
+      {"type": "land"},
+      {"type": "land"},
+      {"type": "land"},
+      {"type": "land"}
+    ]
+  ]
+}

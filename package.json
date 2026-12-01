@@ -1,0 +1,10 @@
+{
+  "scripts": {
+    "dev": "node dev.mjs",
+    "dev:browser": "node dev.mjs --browser",
+    "deploy": "npm --prefix client run build && npm --prefix server run deploy && npm --prefix client run deploy"
+  },
+  "dependencies": {
+    "cloudflare": "^7.3.0"
+  }
+}

@@ -1,0 +1,11 @@
+name = "discord-activity-server"
+main = "src/index.ts"
+compatibility_date = "2024-08-21"
+
+[[durable_objects.bindings]]
+name = "MATCHES"
+class_name = "MatchRoom"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["MatchRoom"]

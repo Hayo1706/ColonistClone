@@ -1,0 +1,33 @@
+import type { Board, BoardPosition, TradeBoat } from "./board";
+
+export const latticeCorners = [[0, -2], [1, -1], [1, 1], [0, 2], [-1, 1], [-1, -1]] as const;
+export type Vertex = { id: string; x: number; y: number };
+export type BoardEdge = { id: string; from: Vertex; to: Vertex };
+
+export function tileVertices({ q, r }: BoardPosition): Vertex[] {
+  return latticeCorners.map(([dx, dy]) => {
+    const x = 2 * q + r + dx;
+    const y = 3 * r + dy;
+    return { id: `${x},${y}`, x, y };
+  });
+}
+
+export function boatVertices({ shore, side }: TradeBoat): [Vertex, Vertex] {
+  const vertices = tileVertices(shore);
+  return [vertices[side], vertices[(side + 1) % vertices.length]];
+}
+
+export function boardGraph(board: Board) {
+  const vertices = new Map<string, Vertex>();
+  const edges = new Map<string, BoardEdge>();
+  for (const tile of board.tiles) {
+    const corners = tileVertices(tile);
+    corners.forEach((from, index) => {
+      vertices.set(from.id, from);
+      const to = corners[(index + 1) % corners.length];
+      const id = [from.id, to.id].sort().join("|");
+      if (!edges.has(id)) edges.set(id, { id, from, to });
+    });
+  }
+  return { vertices, edges };
+}

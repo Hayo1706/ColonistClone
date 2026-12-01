@@ -1,5 +1,9 @@
 # prod
 dist/
+src/board/mapCatalog.generated.js
+src/board/mapCatalog.generated.js.*.tmp
+src/board/mapPreviews.generated.js
+src/board/mapPreviews.generated.js.*.tmp
 
 # dev
 .yarn/

@@ -1,66 +1,35 @@
 import { Hono } from "hono";
+import { discordOAuth } from "./auth/discordOAuth";
+import { getDefaultBoardLayout } from "./board/findBoardLayout";
+import { createBoard } from "./board/createBoard";
+import { visibleBoard } from "../../shared/board";
+export { MatchRoom } from "./rooms/MatchRoom";
 
-type Bindings = {
-  CLIENT_ID: string;
-  CLIENT_SECRET: string;
-};
+const app = new Hono<{ Bindings: { MATCHES: DurableObjectNamespace; LOCAL_MATCHES?: string } }>();
 
-const app = new Hono<{ Bindings: Bindings }>();
-
-app.get("/", (c) => {
-  return c.text("Hello Hono!");
-});
-
-app.post("/token", async (c) => {
-  const code = await c.req
-    .json()
-    .then(({ code }) => {
-      return code;
-    })
-    .catch(() => {
-      return undefined;
-    });
-
-  if (code === undefined) {
-    return c.json({ error: "Code is undefined" });
-  }
-
-  if (code === null) {
-    return c.json({ error: "Code is null" });
-  }
-
-  if (typeof code !== "string") {
-    return c.json({ error: "Code is not a string" });
-  }
-
-  const { access_token, error } = await fetch(
-    `https://discord.com/api/oauth2/token`,
-    {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/x-www-form-urlencoded",
-      },
-      body: new URLSearchParams({
-        client_id: c.env.CLIENT_ID,
-        client_secret: c.env.CLIENT_SECRET,
-        grant_type: "authorization_code",
-        code,
-      }),
-    }
-  ).then(async (response) => {
-    if (!response.ok) {
-      console.error({
-        status: response.status,
-        details: response.statusText,
-        code,
-      });
-      return { access_token: "", error: "Failed to get access token" };
-    }
-
-    return response.json() as Promise<{ access_token: string; error: string }>;
+app.get("/", (c) => c.json({ service: "Hex board API", status: "ok" }));
+app.get("/board", (c) => c.json(visibleBoard(createBoard(getDefaultBoardLayout())), 200, { "Cache-Control": "no-store" }));
+app.get("/avatar/:id/:hash", async (c) => {
+  const { id, hash } = c.req.param();
+  if (!/^\d{17,20}$/.test(id) || !/^(?:a_)?[a-f0-9]{32}$/.test(hash)) return c.notFound();
+  const avatar = await fetch(`https://cdn.discordapp.com/avatars/${id}/${hash}.png?size=64`, {
+    redirect: "manual",
+    signal: AbortSignal.timeout(5_000),
+  }).catch(() => undefined);
+  if (!avatar?.ok) return c.notFound();
+  return new Response(await avatar.arrayBuffer(), {
+    headers: { "Content-Type": "image/png", "Cache-Control": "public, max-age=43200" },
   });
-
-  return c.json({ access_token, error });
 });
+app.get("/match/:instance", (c) => {
+  const instance = c.req.param("instance");
+  const local = instance.startsWith("local-");
+  if (!/^[\w-]{1,128}$/.test(instance) || (local && c.env.LOCAL_MATCHES !== "true")) {
+    return c.text("Match not found", 404);
+  }
+  const id = c.env.MATCHES.idFromName(instance);
+  return c.env.MATCHES.get(id).fetch(c.req.raw);
+});
+app.route("/", discordOAuth);
 
 export default app;

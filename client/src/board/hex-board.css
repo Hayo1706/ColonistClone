@@ -1,0 +1,314 @@
+@font-face {
+  font-family: "Luckiest Guy";
+  src: url("./fonts/luckiest-guy-digits.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 400;
+  unicode-range: U+0030-0039;
+}
+
+.board-panel {
+  position: relative;
+  display: grid;
+  grid-template-rows: subgrid;
+  place-items: center;
+  min-block-size: 0;
+  isolation: isolate;
+  background: #0965a4;
+}
+
+.board-frame {
+  position: absolute;
+  inset: clamp(42px, 12dvh, 100px) 0 clamp(56px, 19dvh, 154px);
+  pointer-events: none;
+}
+
+.board-panel > [role="status"],
+.board-error {
+  grid-row: 2;
+}
+
+.board-viewport {
+  --board-zoom: 1;
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  overflow: clip;
+  touch-action: none;
+  user-select: none;
+  cursor: grab;
+}
+
+.board-viewport:focus-visible {
+  outline: none;
+}
+
+.board-viewport[data-panning="true"], .board-viewport[data-panning="true"] .board-target {
+  cursor: grabbing;
+}
+
+.board-camera-controls {
+  display: flex;
+  gap: 0.2rem;
+  padding: 0.23rem;
+  border: 1px solid var(--hud-border);
+  border-radius: 0.5rem;
+  background: var(--hud-bg);
+  pointer-events: auto;
+}
+
+.board-panel > .board-camera-controls {
+  position: absolute;
+  inset: auto max(0.65rem, env(safe-area-inset-right)) max(0.38rem, env(safe-area-inset-bottom)) auto;
+}
+
+.board-camera-controls button {
+  min-inline-size: 1.8rem;
+  min-block-size: 1.8rem;
+  padding: 0.15rem 0.4rem;
+  border: 1px solid var(--hud-border);
+  border-radius: 0.27rem;
+  background: var(--hud-button);
+  color: var(--hud-text);
+  font: inherit;
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+
+.board-camera-controls button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+@media (max-width: 430px) {
+  .board-camera-controls button {
+    min-inline-size: 1.55rem;
+    min-block-size: 1.55rem;
+    padding-inline: 0.28rem;
+  }
+}
+
+.board-scene {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.hex-board {
+  position: absolute;
+  display: block;
+}
+
+.board-fog {
+  position: absolute;
+  transform: translate(-50%, -50%);
+}
+
+.board-fog canvas {
+  display: block;
+  inline-size: 100%;
+}
+
+.board-fog[data-revealed="true"] {
+  animation: fog-reveal 700ms ease-out forwards;
+}
+
+@keyframes fog-reveal {
+  to { opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .board-fog[data-revealed="true"] { animation-duration: 1ms; }
+}
+
+.board-robber {
+  position: absolute;
+  inset: 0 auto auto 0;
+  pointer-events: none;
+}
+
+.board-pieces {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.board-tile-anchor {
+  position: absolute;
+  inline-size: 0;
+  block-size: 0;
+}
+
+.board-roll-pulse,
+.board-placement-shade,
+.board-production-shade {
+  position: absolute;
+  aspect-ratio: 1;
+  transform: translate(-50%, -50%);
+  clip-path: polygon(50% 0%, 93.3% 25%, 93.3% 75%, 50% 100%, 6.7% 75%, 6.7% 25%);
+}
+
+.board-production-shade {
+  inset: 0 auto auto 0;
+  background: rgb(0 0 0 / 34%);
+  animation: placement-shade-in 450ms ease-in-out;
+}
+
+.board-placement-shade {
+  inset: 0 auto auto 0;
+  background: rgb(0 0 0 / 14%);
+  animation: placement-shade-in 220ms ease-in-out;
+}
+
+@keyframes placement-shade-in {
+  from { opacity: 0; }
+}
+
+.board-roll-pulse {
+  background: #ffe294;
+  opacity: 0;
+  animation: board-roll-pulse 320ms ease-out 140ms;
+}
+
+@keyframes board-roll-pulse {
+  32% { opacity: 0.62; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .board-roll-pulse, .board-placement-shade, .board-production-shade { animation: none; }
+}
+
+.board-road, .board-building, .board-target {
+  position: absolute;
+  transform: translate(-50%, -50%);
+}
+
+.board-road {
+  block-size: calc(clamp(5px, 1.3vw, 9px) * var(--board-zoom));
+  border: 1px solid #4a2632;
+  background: linear-gradient(to bottom, currentColor 0 66%,
+    color-mix(in srgb, currentColor 79%, #542732) 66%);
+  box-shadow: 0 1px 2px #251c214d;
+}
+
+.board-road::after {
+  content: "";
+  position: absolute;
+  inset: 50% 7% auto;
+  border-top: 2px solid #35212a;
+  transform: translateY(-50%);
+}
+
+.board-road {
+  pointer-events: auto;
+}
+
+.board-road[data-route-highlight="true"] {
+  box-shadow: 0 0 0 1px #fff3ae, 0 0 6px 2px #ffd65a;
+}
+
+.scoreboard-points-tooltip.road-route-tooltip {
+  position: fixed;
+  visibility: visible;
+}
+
+.board-building {
+  inline-size: calc(clamp(14px, 3.5vw, 24px) * var(--board-zoom));
+  aspect-ratio: 1;
+}
+
+.board-building--city {
+  inline-size: calc(clamp(18px, 4.3vw, 29px) * var(--board-zoom));
+}
+
+.board-target {
+  --target-indicator-scale: clamp(0.9, calc(0.7 + 0.3 * var(--board-zoom)), 1.4);
+  display: grid;
+  place-items: center;
+  inline-size: max(24px, calc(clamp(24px, 5vw, 38px) * var(--board-zoom)));
+  block-size: max(24px, calc(24px * var(--board-zoom)));
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+.board-target::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  box-sizing: border-box;
+  inline-size: clamp(18px, 2.4vw, 24px);
+  block-size: clamp(18px, 2.4vw, 24px);
+  border: 2px solid #153643;
+  border-top-color: #f4d781;
+  border-right-color: #f4d781;
+  border-radius: 50%;
+  scale: var(--target-indicator-scale);
+  pointer-events: none;
+  animation: placement-orbit 1.8s ease-in-out infinite;
+}
+
+.board-target--road::before {
+  inline-size: clamp(20px, 2.6vw, 26px);
+  block-size: clamp(20px, 2.6vw, 26px);
+}
+
+@keyframes placement-orbit {
+  to { rotate: 1turn; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .board-target::before {
+    animation: none;
+  }
+}
+
+.board-target::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  inline-size: 7px;
+  block-size: 7px;
+  scale: var(--target-indicator-scale);
+  border: 2px solid #153643;
+  border-radius: 50%;
+  background: #f4d781;
+  pointer-events: none;
+}
+
+.board-target:hover::after, .board-target:focus-visible::after {
+  background: white;
+}
+
+.board-target--direct {
+  max-inline-size: calc(26px * var(--target-indicator-scale));
+  block-size: calc(22px * var(--target-indicator-scale));
+}
+
+.board-target--direct:not(:hover):not(:focus-visible)::before {
+  visibility: hidden;
+  animation: none;
+}
+
+.board-target--direct:not(:hover):not(:focus-visible)::after {
+  visibility: hidden;
+}
+
+.board-target[aria-disabled="true"] {
+  cursor: default;
+}
+
+.board-error {
+  padding: 1rem;
+  text-align: center;
+}
+
+.board-error button {
+  padding: 0.45rem 0.85rem;
+  font: inherit;
+  cursor: pointer;
+}

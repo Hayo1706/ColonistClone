@@ -1,0 +1,41 @@
+import { awardPoints, type PrivateHand, type ScoreBreakdown } from "../../../shared/match";
+import { updateAwardHolders } from "./awards";
+import type { MatchState } from "./turns";
+
+export function cardCounts(hand: PrivateHand) {
+  return {
+    resourceCount: Object.values(hand.resources).reduce((total, count) => total + count, 0),
+    developmentCount: Object.values(hand.development).reduce((total, count) => total + count, 0),
+  };
+}
+
+export function scoreBreakdown(state: MatchState, playerId: string, includePrivate: boolean): ScoreBreakdown {
+  const points = { settlements: 0, cities: 0, longestRoad: 0, largestArmy: 0, freePoints: 0 };
+  for (const building of state.buildings) {
+    if (building.ownerId !== playerId) continue;
+    if (building.kind === "city") points.cities += 2;
+    else points.settlements += 1;
+  }
+  if (state.awardHolders.longestRoad === playerId) points.longestRoad = awardPoints;
+  if (state.awardHolders.largestArmy === playerId) points.largestArmy = awardPoints;
+  if (includePrivate) points.freePoints = state.hands[playerId].development.bonusPoint ?? 0;
+  return points;
+}
+
+export function score(state: MatchState, playerId: string, includePrivate: boolean) {
+  return Object.values(scoreBreakdown(state, playerId, includePrivate)).reduce((sum, points) => sum + points, 0);
+}
+
+export function checkVictory(state: MatchState) {
+  updateAwardHolders(state);
+  if (state.setup || state.winnerId) return;
+  const winner = state.players.find(({ id }) => score(state, id, true) >= state.settings.winningPoints);
+  if (!winner) return;
+  state.winnerId = winner.id;
+  state.deadline = null;
+  state.robberPhase = null;
+  state.developmentChoice = null;
+  state.goldPhase = undefined;
+  state.roadBuildingRemaining = undefined;
+  state.tradeOffers = [];
+}

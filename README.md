@@ -1,82 +1,103 @@
-# Discord Activity with Cloudflare
+# Hex board Discord Activity
 
-This is a simple Discord Activity application that uses Cloudflare Workers and Cloudflare Pages.
+An original 1v1 hex-board game for Discord. Canvas draws the island, and the Worker generates a shared board for each match. Both players see the same dice, matching tiles, and ten-second turn countdown.
 
-# Architecture
+## Run locally
 
-## Client
+From the repository root in PowerShell, install the dependencies once and start the browser preview:
 
-- [Vite](https://vitejs.dev/) with React and TypeScript
-- Cloudflare Pages
-
-## Server
-
-- [Hono](https://hono.dev/) with TypeScript
-- Cloudflare Workers
-
-# Setup
-
-## Discord Application
-
-Go to [Discord Developer Portal](https://discord.com/developers/applications) and create a new application. There will be a client ID and client secret that you will need to fill in the environment variables.
-
-## Environment Variables
-
-For client side, fill in the environment variables in `client/.env.example` and rename it to `client/.env`.
-
-```
-VITE_CLIENT_ID=
+```powershell
+npm.cmd --prefix client ci
+npm.cmd --prefix server ci
+if (!(Test-Path server/wrangler.toml)) { Copy-Item server/wrangler.example.toml server/wrangler.toml }
+npm.cmd run dev:browser
 ```
 
-Server is using `wrangler.toml` for environment variables. Create a `wrangler.toml` file in the `server` directory with the following content:
+Open [http://127.0.0.1:5173/?match=playtest](http://127.0.0.1:5173/?match=playtest) in two separately opened tabs. The second player starts the countdown. Reload a tab to resume its seat. Use a new `match` value to start a fresh test. The browser preview uses local guest seats and the Worker on port `8787`, with no Discord credentials or tunnel.
 
-```toml
-name = "discord-activity-server"
+For local Discord integration, run `npm.cmd run dev` and follow the Discord setup below.
 
-[vars]
-CLIENT_ID = ""
-CLIENT_SECRET = ""
+## Customize the board
+
+All map JSON files live in [layouts](server/src/board/layouts). The default is [classic.json](server/src/board/layouts/classic.json). In `tiles`, list rows from top to bottom and cells from left to right. The loader offsets the second, fourth, and subsequent even-numbered rows half a hex to the right. Use `null` to skip a slot, including at the start of a row. You can omit trailing empty slots.
+
+Add a JSON file with a lowercase, hyphenated filename to [layouts](server/src/board/layouts) to add another option to New Game. Use the same layout format and add a `name` for the map picker. The next client and Worker builds include it automatically.
+
+- `"type": "land"` draws a random resource unless you set `"resource"` to `"lumber"`, `"brick"`, `"wool"`, `"grain"`, `"ore"`, or `"desert"`. The optional map-level `"randomDeserts"` setting reserves some random land slots for deserts.
+- Use `"resource": "gold"` for a tile that lets adjacent settlement and city owners choose resources when its number rolls. Gold itself is terrain and has no resource card.
+- Give a cell `"labels": ["interior", "hills"]` to include it in named groups. For example, `"labelModifiers": {"interior": {"minimum": {"gold": 1}}}` guarantees at least one gold tile in the interior. Fixed terrain counts toward a group's minimum, and the loader fills remaining requirements from its random land slots.
+- `"fog": true` hides a land cell. The first road to reach its corner, including a starting road, reveals it and gives its builder one matching resource if the bank has it.
+- `"type": "ship"` places a harbor on water. A specific resource gives a 2:1 trade. Use `"resource": "any"` for a 3:1 trade or omit `"resource"` to draw a random harbor.
+- `"type": "ocean"` includes a water hex in the board view. Unlisted coordinates are open water.
+- `"type": "trader"` places a labeled marker on the water.
+
+Copy [moon-lagoon.json](server/src/board/layouts/moon-lagoon.json) to start with a playable map. A few example cells are shown below.
+
+```json
+{
+  "name": "Example Coast",
+  "tiles": [
+    [
+      null,
+      { "type": "land" },
+      { "type": "land", "resource": "ore", "fog": true }
+    ],
+    [
+      { "type": "trader" },
+      { "type": "ship", "resource": "any" },
+      { "type": "ocean" }
+    ]
+  ]
+}
 ```
 
-## Wrangler
+## Project layout
 
-Install [Wrangler](https://developers.cloudflare.com/workers/cli-wrangler/install-update) and login to your Cloudflare account.
+| File or folder | Responsibility |
+| --- | --- |
+| `client/src/ActivityApp.tsx` | Activity screen and connection status |
+| `client/src/board/` | Board data loading, Canvas drawing, and hex geometry |
+| `client/src/discord/useDiscordActivity.ts` | Embedded App SDK, sign-in, and participant updates |
+| `client/src/match/` | Turn controls and match WebSocket client |
+| `server/src/index.ts` | Hono Worker entry point |
+| `server/src/board/` | JSON board layout and resource assignment |
+| `server/src/auth/discordOAuth.ts` | Discord token exchange |
+| `server/src/game/` and `server/src/rooms/` | Dice and turn rules, match storage, and WebSockets |
+| `shared/board.ts` | Board types and resource names, labels, and colors |
 
-## Running the Application
+Both players start with empty hands. For setup, Player 1 places a settlement and adjoining road, then Player 2 places two settlement-and-road pairs, then Player 1 places the final pair. Regular timed turns begin after the last road. Each roll produces one card per adjacent settlement or two per adjacent city for every matching tile. The Build & Buy panel shows the remaining pieces and their costs.
 
-Go to the `client` directory and run the following commands:
+The server validates seat and turn for every action. End Turn passes play immediately, and reaching the deadline passes play automatically. The countdown pauses while either player is disconnected and resumes when both are back.
 
-```bash
-npm install
-npm run build
-npm run deploy
+The scoreboard shows card totals and public points. Bonus Point cards count toward victory and appear in their owner's score until revealed by a win. The winning board stays visible. Use **New Game** to generate another board for the same seats and set the total hand cap and points needed to win.
+
+## Discord setup
+
+Create or open your app in the [Discord Developer Portal](https://discord.com/developers/applications). Enable Activities and add `https://127.0.0.1` under **OAuth2 → Redirects**.
+
+- Create `client/.env` and set `VITE_CLIENT_ID` to the app's Application ID.
+- For a local Discord sign-in test, set `CLIENT_ID` and `CLIENT_SECRET` in `server/.dev.vars`. Point the Discord mappings at HTTPS tunnels to the two local ports. [Discord local development guide](https://docs.discord.com/developers/activities/development-guides/local-development)
+
+## Deploy to Cloudflare
+
+Copy [wrangler.example.toml](server/wrangler.example.toml) to `server/wrangler.toml` if it doesn't exist. For an existing Worker configuration, add the `MATCHES` Durable Object binding and the SQLite migration from the example. If the Worker already has migration tags, use the next unused tag.
+
+Sign in and create the Pages project once. If the project already exists, skip the create command.
+
+```powershell
+Push-Location client
+npm.cmd exec -- wrangler login
+npm.cmd exec -- wrangler pages project create discord-activity-client --production-branch main
+Pop-Location
 ```
 
-This will install the dependencies, build the app locally and deploy the frontend application files to Cloudflare Pages.
+From the `main` branch, run `npm.cmd run deploy` to build the frontend and deploy the Worker and Pages site. Set `CLIENT_ID` and `CLIENT_SECRET` under **Cloudflare → Workers & Pages → discord-activity-server → Settings → Variables and Secrets**. Use the Discord Application ID and save the client secret as a Secret.
 
-Go to the `server` directory and run the following commands:
+In **Discord → Activities → URL Mappings**, use the production hostnames from your Cloudflare dashboard without `https://`.
 
-```bash
-npm install
-npm run deploy
-```
+| Section | Path | Target |
+| --- | --- | --- |
+| Root Mapping | `/` | Pages frontend hostname |
+| Proxy Path Mappings | `/api` | Worker hostname |
 
-This will install the dependencies and deploy minified server code to Cloudflare Workers. You should see the Worker URL after the deployment.
-
-## Cloudflare
-
-Open [Cloudflare](https://dash.cloudflare.com) and go to Workers & Pages section.
-Check URL for the frontend application and Worker URL for the backend application.
-
-
-Frontend application URL will be in the format of `https://<subdomain>.pages.dev` and backend application URL will be in the format of `https://<subdomain>.workers.dev`.
-You need to add these URLs to the Discord application URL Mappings.
-
-| Prefix  | Target |
-| ------------- | ------------- |
-| / (Root Mapping)  | ...pages.dev |
-| /api  | ...workers.dev  |
-
-Remember to add the OAuth2 redirect URL to the Discord application.
-
-After setting up the environment variables and running the application, you can visit the frontend application URL and start using your Discord Activity.
+Launch the Activity from Discord to verify sign-in.

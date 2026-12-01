@@ -1,0 +1,26 @@
+.robber-pawn {
+  position: relative;
+  display: block;
+  inline-size: 100%;
+  aspect-ratio: 1;
+  overflow: hidden;
+}
+
+.board-robber .robber-pawn::before {
+  content: "";
+  position: absolute;
+  inset: auto 8% 2%;
+  block-size: 15%;
+  border-radius: 50%;
+  background: #30221d;
+}
+
+.robber-pawn > .robber-pawn-art {
+  position: absolute;
+  inset: 50% auto auto 50%;
+  /* Frame the pawn within the source image's transparent margins. */
+  inline-size: 157%;
+  max-inline-size: none;
+  block-size: auto;
+  transform: translate(-49.5%, -50.9%);
+}
