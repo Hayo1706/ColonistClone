@@ -1,9 +1,11 @@
+import { validResourceCounts } from "./resources/resourceBank";
+import { resetDryStreak } from "./resources/dryStreak";
 import { resourceTypes, samePosition, type BoardPosition } from "../../../shared/board";
 import { tileVertices } from "../../../shared/boardGraph";
-import { matchConfig, type ResourceCounts, type RobberStep } from "../../../shared/match";
+import { matchConfig, type MatchAction, type ResourceCounts, type RobberStep } from "../../../shared/match";
 import type { CardEffects, DiscardEffect } from "./cardEffects";
-import { cardCounts, score } from "./scoring";
-import type { MatchState } from "./turns";
+import { cardCounts, score } from "./scoring/scoring";
+import { startOrResumeTurn, type MatchState } from "./turn/turns";
 
 export type RobberPhase = { rollId: number; discards: Record<string, number>; discardDeadline: number | null; victims?: string[] };
 
@@ -45,14 +47,7 @@ export function robberStepFor(state: MatchState, playerId: string): RobberStep |
   return { type: "move", targets: state.players[state.activeSeat]?.id === playerId ? robberTargets(state) : [] };
 }
 
-export function validResourceCounts(value: unknown): value is ResourceCounts {
-  return !!value && typeof value === "object" && !Array.isArray(value) &&
-    Object.entries(value).every(([key, count]) =>
-      resourceTypes.some((resource) => resource === key) &&
-      typeof count === "number" && Number.isSafeInteger(count) && count >= 0);
-}
-
-export function discardForRobber(state: MatchState, playerId: string, rollId: number, cards: ResourceCounts, now: number) {
+function discardForRobber(state: MatchState, playerId: string, rollId: number, cards: ResourceCounts, now: number) {
   const phase = state.robberPhase;
   const required = phase?.discards[playerId] ?? 0;
   if (!phase || phase.rollId !== rollId || phase.discardDeadline === null || now >= phase.discardDeadline ||
@@ -134,4 +129,38 @@ function finishRobbery(state: MatchState, playerId: string, victimId?: string): 
   const own = state.hands[playerId].resources;
   own[resource] = (own[resource] ?? 0) + 1;
   return { theft: { fromPlayerId: victimId, toPlayerId: playerId, resource } };
+}
+
+export function applyDiscard(state: MatchState, ownerId: string, action: Extract<MatchAction, { type: "discard" }>, now: number): false | CardEffects {
+  if (!discardForRobber(state, ownerId, action.rollId, action.cards, now)) return false;
+  state.revision += 1;
+  startOrResumeTurn(state, now);
+  return { discard: { rollId: action.rollId, players: { [ownerId]: action.cards }, automatic: false } };
+}
+
+export function applyRobberMove(state: MatchState, ownerId: string, action: Extract<MatchAction, { type: "moveRobber" | "chooseRobberVictim" }>, now: number): false | CardEffects {
+  if (state.deadline === null || now >= state.deadline) return false;
+  const effects = action.type === "moveRobber" ? moveRobber(state, ownerId, action.target)
+    : chooseRobberVictim(state, ownerId, action.playerId);
+  if (!effects) return false;
+  if (effects.theft) resetDryStreak(state, effects.theft.toPlayerId);
+  state.revision += 1;
+  startOrResumeTurn(state, now);
+  return effects;
+}
+
+export function parseRobberAction(command: { type: unknown }): MatchAction | undefined {
+  if (command.type === "discard" && "rollId" in command && typeof command.rollId === "number" &&
+      Number.isSafeInteger(command.rollId) && "cards" in command && validResourceCounts(command.cards)) {
+    return { type: "discard", rollId: command.rollId, cards: command.cards };
+  }
+  if (command.type === "chooseRobberVictim" && "playerId" in command && typeof command.playerId === "string") {
+    return { type: "chooseRobberVictim", playerId: command.playerId };
+  }
+  if (command.type === "moveRobber" && "target" in command && command.target &&
+      typeof command.target === "object" && "q" in command.target && "r" in command.target) {
+    const { q, r } = command.target;
+    if (typeof q !== "number" || typeof r !== "number" || !Number.isSafeInteger(q) || !Number.isSafeInteger(r)) return;
+    return { type: "moveRobber", target: { q, r } };
+  }
 }

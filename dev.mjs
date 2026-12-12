@@ -3,6 +3,8 @@ import { fileURLToPath } from 'node:url';
 
 const windows = process.platform === 'win32';
 const browser = process.argv.includes('--browser');
+const lan = browser && process.argv.includes('--lan');
+const frontendHost = lan ? process.env.MATCH_DEV_LAN_HOST || '0.0.0.0' : '127.0.0.1';
 const frontendPort = process.env.MATCH_DEV_CLIENT_PORT || '5173';
 const workerPort = process.env.MATCH_DEV_WORKER_PORT || '8787';
 const services = [
@@ -10,11 +12,11 @@ const services = [
     name: 'Frontend',
     directory: 'client',
     args: browser
-      ? ['--mode', 'browser', '--host', '127.0.0.1', '--port', frontendPort]
+      ? ['--mode', 'browser', '--host', frontendHost, '--port', frontendPort]
       : ['--port', frontendPort, '--strictPort'],
   },
   { name: 'Backend', directory: 'server', args: browser
-    ? ['--port', workerPort, '--local', '--var', 'LOCAL_MATCHES:true']
+    ? ['--ip', '127.0.0.1', '--port', workerPort, '--local', '--var', 'LOCAL_MATCHES:true']
     : ['--port', workerPort] },
 ];
 for (const { name, directory, args } of services) {

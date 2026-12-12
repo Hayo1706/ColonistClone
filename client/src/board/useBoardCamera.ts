@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent } from "react";
 import type { Board } from "../../../shared/board";
-import { getBoardView, initialCamera, type BoardCamera } from "./drawBoard";
+import { getBoardView, initialCamera, type BoardCamera } from "./rendering/drawBoard";
 
 type Point = { x: number; y: number };
 const minZoom = 0.7;
 const maxZoom = 3.5;
 const dragThreshold = 5;
+const doubleTapMs = 320;
+const doubleTapDistance = 30;
 
 function clamp(value: number, min: number, max: number) {
   return Math.max(min, Math.min(max, value));
@@ -32,9 +34,12 @@ export function useBoardCamera(board: Board) {
   const frameRef = useRef<HTMLDivElement>(null);
   const [camera, setCamera] = useState(initialCamera);
   const [panning, setPanning] = useState(false);
+  const gestureZoom = useRef(initialCamera.zoom);
   const pointers = useRef(new Map<number, Point>());
   const dragStart = useRef<Point>();
   const dragged = useRef(false);
+  const emptyTapPointer = useRef<number>();
+  const lastEmptyTap = useRef<Point & { time: number }>();
 
   const update = useCallback((change: (current: BoardCamera, bounds: DOMRect) => BoardCamera) => {
     const bounds = frameRef.current?.getBoundingClientRect();
@@ -82,11 +87,14 @@ export function useBoardCamera(board: Board) {
   }
 
   function reset() {
+    lastEmptyTap.current = undefined;
     setCamera(initialCamera);
   }
 
   function beginDrag(viewport: HTMLDivElement) {
+    if (!dragged.current) gestureZoom.current = camera.zoom;
     dragged.current = true;
+    lastEmptyTap.current = undefined;
     setPanning(true);
     for (const id of pointers.current.keys()) {
       if (!viewport.hasPointerCapture(id)) viewport.setPointerCapture(id);
@@ -100,6 +108,9 @@ export function useBoardCamera(board: Board) {
     if (pointers.current.size === 1) {
       dragged.current = false;
       dragStart.current = point;
+      const emptyTouch = event.pointerType === "touch" && event.target === event.currentTarget;
+      emptyTapPointer.current = emptyTouch ? event.pointerId : undefined;
+      if (!emptyTouch) lastEmptyTap.current = undefined;
     } else {
       beginDrag(event.currentTarget);
     }
@@ -125,8 +136,23 @@ export function useBoardCamera(board: Board) {
   }
 
   function pointerEnd(event: PointerEvent<HTMLDivElement>) {
+    if (emptyTapPointer.current === event.pointerId) emptyTapPointer.current = undefined;
     if (!pointers.current.delete(event.pointerId)) return;
     if (pointers.current.size === 0) setPanning(false);
+  }
+
+  function pointerUp(event: PointerEvent<HTMLDivElement>) {
+    if (!dragged.current && emptyTapPointer.current === event.pointerId && event.target === event.currentTarget) {
+      const next = { x: event.clientX, y: event.clientY, time: performance.now() };
+      const previous = lastEmptyTap.current;
+      if (previous && next.time - previous.time <= doubleTapMs &&
+          Math.hypot(next.x - previous.x, next.y - previous.y) <= doubleTapDistance) {
+        reset();
+      } else {
+        lastEmptyTap.current = next;
+      }
+    }
+    pointerEnd(event);
   }
 
   function suppressDragClick(event: MouseEvent<HTMLDivElement>) {
@@ -153,10 +179,14 @@ export function useBoardCamera(board: Board) {
 
   return {
     camera, panning, viewportRef, frameRef, zoomBy, reset,
+    drawingZoom: panning ? gestureZoom.current : camera.zoom,
     canZoomIn: camera.zoom < maxZoom, canZoomOut: camera.zoom > minZoom,
     events: {
-      onPointerDown: pointerDown, onPointerMove: pointerMove, onPointerUp: pointerEnd,
-      onPointerCancel: pointerEnd,
+      onPointerDown: pointerDown, onPointerMove: pointerMove, onPointerUp: pointerUp,
+      onPointerCancel: (event: PointerEvent<HTMLDivElement>) => {
+        lastEmptyTap.current = undefined;
+        pointerEnd(event);
+      },
       onLostPointerCapture: (event: PointerEvent<HTMLDivElement>) => {
         if (event.target === event.currentTarget) pointerEnd(event);
       },

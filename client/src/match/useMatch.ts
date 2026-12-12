@@ -1,21 +1,46 @@
+import { matchSocketUrl } from "../apiUrls";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { localGodMatchPrefix } from "../../../shared/match";
 import type { MatchAction, MatchCommand, MatchMessage, MatchSnapshot } from "../../../shared/match";
-import type { CardFlight } from "./cardArrivals";
+import { connectLocalMatchHttp, type LocalMatchConnection } from "./localMatchHttp";
+import type { CardFlight } from "./feedback/cardArrivals";
 import type { Resource } from "../../../shared/board";
 
 type Session = { instance: string; token: string };
+let localGuestToken: string | undefined;
+
+function randomId() {
+  if (typeof crypto.randomUUID === "function") return crypto.randomUUID();
+
+  // LAN previews use HTTP, where randomUUID may be unavailable.
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  bytes[6] = (bytes[6] & 0x0f) | 0x40;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  const hex = Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
+  return [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)].join("-");
+}
 
 function localSession(): Session {
-  const room = new URLSearchParams(location.search).get("match");
-  const instance = room && /^[\w-]{1,110}$/.test(room) ? `local-${room}` : "local-preview";
+  const params = new URLSearchParams(location.search);
+  const room = params.get("match") ?? (location.pathname === "/phone" ? "phone-test" : "preview");
+  const god = params.get("god");
+  const prefix = god === "" || god === "1" || god === "true" ? localGodMatchPrefix : "local-";
+  const instance = prefix + (/^[\w-]{1,110}$/.test(room) ? room : "preview");
   const key = "colonist-guest";
-  const token = sessionStorage.getItem(key) ?? `guest:${crypto.randomUUID()}`;
-  sessionStorage.setItem(key, token);
-  return { instance, token };
+  if (!localGuestToken) {
+    try {
+      localGuestToken = sessionStorage.getItem(key) ?? `guest:${randomId()}`;
+      sessionStorage.setItem(key, localGuestToken);
+    } catch {
+      // Some browser views block storage. Keep the guest seat for this page session.
+      localGuestToken ??= `guest:${randomId()}`;
+    }
+  }
+  return { instance, token: localGuestToken };
 }
 
 export function useMatch(inDiscord: boolean, session?: Session) {
-  const socketRef = useRef<WebSocket | null>(null);
+  const connectionRef = useRef<LocalMatchConnection | null>(null);
   const [snapshot, setSnapshot] = useState<MatchSnapshot>();
   const [newRoll, setNewRoll] = useState<MatchSnapshot>();
   const [cardMovements, setCardMovements] = useState<CardFlight[]>([]);
@@ -23,27 +48,45 @@ export function useMatch(inDiscord: boolean, session?: Session) {
   const [message, setMessage] = useState<string>();
 
   useEffect(() => {
-    const identity = inDiscord ? session : import.meta.env.DEV ? localSession() : undefined;
+    setConnected(false);
+    setSnapshot(undefined);
+    setNewRoll(undefined);
+    setCardMovements([]);
+    setMessage(undefined);
+
+    let identity: Session | undefined;
+    try {
+      identity = inDiscord ? session : import.meta.env.DEV ? localSession() : undefined;
+    } catch {
+      setMessage("Could not start a browser guest session. Open the link in your phone’s browser.");
+      return;
+    }
     if (!identity) return;
     let active = true;
     let retry: ReturnType<typeof setTimeout>;
+    let joinTimeout: ReturnType<typeof setTimeout>;
     const { instance, token } = identity;
-    const endpoint = new URL(`${inDiscord ? "/.proxy" : ""}/api/match/${encodeURIComponent(instance)}`, location.href);
-    endpoint.protocol = endpoint.protocol === "https:" ? "wss:" : "ws:";
+    const endpoint = matchSocketUrl(inDiscord, instance);
+    const canUseHttp = import.meta.env.DEV && !inDiscord;
+    const preferHttp = canUseHttp &&
+      (location.pathname === "/phone" || new URLSearchParams(location.search).get("transport") === "http");
 
-    function connect() {
+    function connect(useHttp: boolean) {
+      let ended = false;
       let receivedSnapshot = false;
       let lastRollTurn: number | undefined;
       let lastBoard: { signature: string; board: MatchSnapshot["board"] } | undefined;
-      const socket = new WebSocket(endpoint);
-      socketRef.current = socket;
-      socket.onopen = () => {
-        if (active) socket.send(JSON.stringify({ type: "join", token } satisfies MatchCommand));
-      };
-      socket.onmessage = ({ data }) => {
-        if (!active) return;
-        const update = JSON.parse(data) as MatchMessage;
+      function handleMessage(data: string) {
+        if (!active || ended) return;
+        let update: MatchMessage | null;
+        try {
+          update = JSON.parse(data);
+        } catch {
+          return;
+        }
+        if (!update || typeof update !== "object") return;
         if (update.type === "snapshot") {
+          clearTimeout(joinTimeout);
           // Keep the canvas from repainting when a move leaves the board layout unchanged.
           const signature = JSON.stringify(update.board);
           if (lastBoard?.signature === signature) {
@@ -64,25 +107,63 @@ export function useMatch(inDiscord: boolean, session?: Session) {
           setSnapshot(update);
           setConnected(true);
           setMessage(undefined);
-        } else {
+        } else if (update.type === "error" && typeof update.message === "string") {
           setMessage(update.message);
         }
-      };
-      socket.onclose = ({ code }) => {
-        if (!active) return;
+      }
+
+      function handleClose(code: number) {
+        if (!active || ended) return;
+        ended = true;
+        clearTimeout(joinTimeout);
+        connectionRef.current = null;
         setConnected(false);
         setNewRoll(undefined);
         setCardMovements([]);
-        if (code !== 1008) retry = setTimeout(connect, 1500);
-      };
+        if (code === 1008) return;
+        const fallback = canUseHttp && !useHttp && !receivedSnapshot;
+        setMessage((previous) => fallback ? "Trying the local HTTP connection?" : previous ?? (receivedSnapshot
+          ? "Match connection lost. Reconnecting?"
+          : "Could not open the match connection. Retrying?"));
+        retry = setTimeout(() => connect(useHttp || fallback), fallback ? 0 : 1500);
+      }
+
+      if (useHttp) {
+        connectionRef.current = connectLocalMatchHttp(randomId(), instance, token, handleMessage, handleClose);
+      } else {
+        const socket = new WebSocket(endpoint.href);
+        connectionRef.current = {
+          send(data) {
+            if (socket.readyState !== WebSocket.OPEN) return false;
+            socket.send(data);
+            return true;
+          },
+          close: () => socket.close(),
+        };
+        socket.onopen = () => {
+          if (active && !ended) socket.send(JSON.stringify({ type: "join", token } satisfies MatchCommand));
+        };
+        socket.onmessage = ({ data }) => {
+          if (typeof data === "string") handleMessage(data);
+        };
+        socket.onclose = ({ code }) => handleClose(code);
+      }
+
+      joinTimeout = setTimeout(() => {
+        if (!active || ended || receivedSnapshot) return;
+        setMessage("The match connection timed out. Retrying?");
+        connectionRef.current?.close();
+        handleClose(1011);
+      }, 12_000);
     }
 
-    connect();
+    connect(preferHttp);
     return () => {
       active = false;
       clearTimeout(retry);
-      socketRef.current?.close();
-      socketRef.current = null;
+      clearTimeout(joinTimeout);
+      connectionRef.current?.close();
+      connectionRef.current = null;
     };
   }, [inDiscord, session]);
 
@@ -95,46 +176,33 @@ export function useMatch(inDiscord: boolean, session?: Session) {
       : update));
   }, []);
 
-  const ready = connected && snapshot?.ready === true && !snapshot.winnerId;
-  const active = ready && snapshot.activePlayerId === snapshot.yourId;
-  const canRoll = active && snapshot.rollDeadline !== undefined;
-  const canAct = active && !canRoll && !snapshot.robberStep && !snapshot.goldChoice &&
-    (!snapshot.developmentStep || snapshot.developmentStep.type === "roads");
-  const turnOpen = snapshot && (snapshot.deadline !== null || snapshot.tradePauseMs !== undefined);
-  const canEndTurn = canAct && !!turnOpen;
+  const actions = connected ? snapshot?.allowedActions : undefined;
+  const canAct = actions?.build === true || actions?.buyDevelopment === true;
+  const canRoll = actions?.roll === true;
+  const canEndTurn = actions?.end === true;
   const developmentAvailability = connected ? snapshot?.developmentAvailability ?? {} : {};
-  const canDiscard = ready && snapshot.robberStep?.type === "discard" && snapshot.robberStep.required > 0;
-  const canMoveRobber = active && snapshot.robberStep?.type === "move" && snapshot.deadline !== null;
-  const canChooseDevelopment = active && snapshot.developmentStep?.type === "choose";
-  const canChooseGold = connected && !!snapshot?.goldChoice?.required;
-  const canAcceptTrade = ready && !snapshot.setup && !snapshot.robberStep && !snapshot.goldChoice && !snapshot.developmentStep && !!turnOpen;
-  const canStartTrade = canAcceptTrade && active;
-  const canDeclineTrade = connected && !!snapshot && !snapshot.winnerId;
+  const canDiscard = actions?.discard === true;
+  const canMoveRobber = actions?.moveRobber === true;
+  const canChooseDevelopment = actions?.chooseDevelopment === true;
+  const canChooseGold = actions?.chooseGold === true;
+  const canStartTrade = actions?.offerTrade === true || actions?.bankTrade === true;
 
   function act(action: MatchAction) {
-    const socket = socketRef.current;
-    const allowed = action.type === "discard" ? canDiscard
-      : action.type === "roll" ? canRoll
-      : action.type === "moveRobber" ? canMoveRobber
-      : action.type === "chooseRobberVictim" ? active && snapshot.robberStep?.type === "victim" && snapshot.deadline !== null
-      : action.type === "chooseDevelopment" ? canChooseDevelopment
-      : action.type === "chooseGold" ? canChooseGold
-      : action.type === "playDevelopment" ? canEndTurn && developmentAvailability[action.card] === "ready"
-      : action.type === "buyDevelopment" ? canEndTurn && snapshot?.canBuyDevelopment === true
-      : action.type === "bankTrade" || action.type === "offerTrade" ? canStartTrade
-      : action.type === "replyTrade" ? (action.reply === "decline" ? canDeclineTrade
-        : action.reply === "accept" ? canAcceptTrade : canStartTrade)
-      : action.type === "newGame" || canAct;
-    if (snapshot && connected && allowed && socket?.readyState === WebSocket.OPEN) {
-      const command = action.type === "buyDevelopment" ? { ...action, purchaseId: crypto.randomUUID() } : action;
-      socket.send(JSON.stringify({ ...command, revision: snapshot.revision } satisfies MatchCommand));
-      return true;
+    const connection = connectionRef.current;
+    const replyTargets = action.type === "replyTrade" ? snapshot?.tradeReplyTargets?.[action.offerId] : undefined;
+    const allowed = action.type === "replyTrade"
+      ? replyTargets?.replies.includes(action.reply) &&
+        (action.reply !== "confirm" || !!action.partnerId && replyTargets.confirmPlayerIds.includes(action.partnerId))
+      : actions?.[action.type];
+    if (snapshot && connected && allowed && connection) {
+      const command = action.type === "buyDevelopment" ? { ...action, purchaseId: randomId() } : action;
+      return connection.send(JSON.stringify({ ...command, revision: snapshot.revision } satisfies MatchCommand));
     }
     return false;
   }
 
   return {
     snapshot, newRoll, cardMovements, consumeCardMovements, landResourceCard, connected, message, canAct, canEndTurn, canRoll,
-    canDiscard, canMoveRobber, canChooseDevelopment, canChooseGold, canStartTrade, canAcceptTrade, canDeclineTrade, developmentAvailability, act,
+    canDiscard, canMoveRobber, canChooseDevelopment, canChooseGold, canStartTrade, developmentAvailability, act,
   };
 }

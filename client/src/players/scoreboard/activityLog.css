@@ -1,0 +1,133 @@
+.scoreboard-bank {
+  grid-column: 2;
+  grid-row: 1;
+  display: grid;
+  min-inline-size: 0;
+  inline-size: 100%;
+  justify-items: end;
+  justify-self: end;
+  gap: 0.3rem;
+}
+
+.scoreboard-bank > .resource-bank {
+  justify-self: end;
+}
+
+.scoreboard-side {
+  position: relative;
+  inline-size: 100%;
+  max-inline-size: 18rem;
+  min-inline-size: 0;
+}
+
+.activity-log {
+  inline-size: 100%;
+  min-inline-size: 0;
+  overflow: hidden;
+  border: 1px solid var(--hud-border);
+  border-radius: 0.5rem;
+  background: var(--hud-bg);
+  color: var(--hud-text);
+  font-size: clamp(0.7rem, 1vw, 0.9rem);
+  pointer-events: auto;
+}
+
+.activity-log button {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.55rem;
+  inline-size: 100%;
+  padding: 0.3rem 0.5rem;
+  border: 0;
+  background: var(--hud-inset);
+  color: inherit;
+  font: inherit;
+  font-weight: 700;
+  text-align: start;
+  cursor: pointer;
+}
+
+.activity-log ol {
+  max-block-size: min(13rem, 26dvh);
+  margin: 0;
+  padding: 0 0.5rem;
+  overflow: auto;
+  overscroll-behavior: contain;
+  list-style: none;
+  scrollbar-width: thin;
+}
+
+.activity-log li {
+  padding-block: 0.22rem;
+  overflow-wrap: anywhere;
+}
+
+.activity-log li + li {
+  border-block-start: 1px solid var(--hud-border);
+}
+
+@media (max-width: 650px) {
+  .scoreboard-bank {
+    grid-template-columns: minmax(0, max-content);
+    justify-content: end;
+  }
+
+  .scoreboard-bank .scoreboard-side {
+    contain: inline-size;
+  }
+}
+
+@media (min-width: 651px) {
+  .scoreboard:not([data-stacked]) {
+    position: relative;
+  }
+
+  .scoreboard:not([data-stacked]) .scoreboard-bank {
+    display: contents;
+  }
+
+  .scoreboard:not([data-stacked]) .scoreboard-side {
+    position: absolute;
+    z-index: 1;
+    inset-block-start: 0;
+    inset-inline-end: 0;
+    inline-size: clamp(8rem, (100% - 46rem) / 2, 18rem);
+  }
+}
+
+@media (651px <= width < 960px) {
+  .scoreboard:not([data-stacked]):has(.activity-log) {
+    --card-width: clamp(1.05rem, 2.45vw, 1.4rem);
+    padding-inline-end: 8.5rem;
+  }
+
+  .scoreboard:not([data-stacked]):has(.activity-log) .resource-bank {
+    --card-width: clamp(1.15rem, 2.75vw, 1.65rem);
+  }
+
+  .scoreboard:not([data-stacked]) .scoreboard-side {
+    inline-size: 8rem;
+  }
+}
+
+@media (651px <= width < 735px) {
+  .scoreboard:not([data-stacked]):has(.activity-log) {
+    --card-width: 1.05rem;
+    padding-inline-end: 7.5rem;
+  }
+
+  .scoreboard:not([data-stacked]) .scoreboard-side {
+    inline-size: 7rem;
+  }
+
+  .scoreboard:not([data-stacked]):has(.activity-log) .opponent {
+    --stack-depth-limit: 6px;
+    column-gap: 0.22rem;
+    padding-inline: 0.3rem;
+  }
+
+  .scoreboard:not([data-stacked]):has(.activity-log) .opponent .card-row {
+    gap: 0.22rem;
+  }
+}

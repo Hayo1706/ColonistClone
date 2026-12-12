@@ -1,4 +1,5 @@
 import { defineConfig, loadEnv } from 'vite'
+import { localMatchHttp } from './dev/localMatchHttp'
 
 export default defineConfig(async ({ command, mode }) => {
   const { MATCH_DEV_WORKER_PORT = '8787' } = loadEnv(mode, '.', 'MATCH_DEV_');
@@ -17,7 +18,7 @@ export default defineConfig(async ({ command, mode }) => {
 
   // The browser preview uses Vite's built-in TSX transform.
   if (command === 'serve' && mode === 'browser') {
-    return { server }
+    return { server, plugins: [localMatchHttp(MATCH_DEV_WORKER_PORT)] }
   }
 
   const { default: react } = await import('@vitejs/plugin-react-swc')

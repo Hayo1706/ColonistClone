@@ -3,12 +3,16 @@ import { discordOAuth } from "./auth/discordOAuth";
 import { getDefaultBoardLayout } from "./board/findBoardLayout";
 import { createBoard } from "./board/createBoard";
 import { visibleBoard } from "../../shared/board";
+import { validMatchInstance } from "../../shared/match";
 export { MatchRoom } from "./rooms/MatchRoom";
 
 const app = new Hono<{ Bindings: { MATCHES: DurableObjectNamespace; LOCAL_MATCHES?: string } }>();
 
 app.get("/", (c) => c.json({ service: "Hex board API", status: "ok" }));
-app.get("/board", (c) => c.json(visibleBoard(createBoard(getDefaultBoardLayout())), 200, { "Cache-Control": "no-store" }));
+app.get("/board", (c) => {
+  if (c.env.LOCAL_MATCHES !== "true") return c.notFound();
+  return c.json(visibleBoard(createBoard(getDefaultBoardLayout())), 200, { "Cache-Control": "no-store" });
+});
 app.get("/avatar/:id/:hash", async (c) => {
   const { id, hash } = c.req.param();
   if (!/^\d{17,20}$/.test(id) || !/^(?:a_)?[a-f0-9]{32}$/.test(hash)) return c.notFound();
@@ -24,7 +28,7 @@ app.get("/avatar/:id/:hash", async (c) => {
 app.get("/match/:instance", (c) => {
   const instance = c.req.param("instance");
   const local = instance.startsWith("local-");
-  if (!/^[\w-]{1,128}$/.test(instance) || (local && c.env.LOCAL_MATCHES !== "true")) {
+  if (!validMatchInstance(instance) || (local && c.env.LOCAL_MATCHES !== "true")) {
     return c.text("Match not found", 404);
   }
   const id = c.env.MATCHES.idFromName(instance);

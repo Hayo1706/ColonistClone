@@ -8,25 +8,11 @@ type Bindings = {
 export const discordOAuth = new Hono<{ Bindings: Bindings }>();
 
 discordOAuth.post("/token", async (c) => {
-  const code = await c.req
-    .json()
-    .then(({ code }) => {
-      return code;
-    })
-    .catch(() => {
-      return undefined;
-    });
-
-  if (code === undefined) {
-    return c.json({ error: "Code is undefined" });
-  }
-
-  if (code === null) {
-    return c.json({ error: "Code is null" });
-  }
-
-  if (typeof code !== "string") {
-    return c.json({ error: "Code is not a string" });
+  c.header("Cache-Control", "no-store");
+  const payload: unknown = await c.req.json().catch(() => undefined);
+  const code = payload && typeof payload === "object" && "code" in payload ? payload.code : undefined;
+  if (typeof code !== "string" || code.length === 0 || code.length > 1024) {
+    return c.json({ error: "Invalid authorization code" }, 400);
   }
 
   if (!c.env.CLIENT_ID || !c.env.CLIENT_SECRET) {
@@ -37,6 +23,7 @@ discordOAuth.post("/token", async (c) => {
     `https://discord.com/api/oauth2/token`,
     {
       method: "POST",
+      signal: AbortSignal.timeout(10_000),
       headers: {
         "Content-Type": "application/x-www-form-urlencoded",
       },
@@ -57,7 +44,7 @@ discordOAuth.post("/token", async (c) => {
     }
 
     return response.json() as Promise<{ access_token: string; error: string }>;
-  });
+  }).catch(() => ({ access_token: "", error: "Discord token request failed" }));
 
   if (error || !access_token) {
     return c.json({ error: "Failed to get access token" }, 502);

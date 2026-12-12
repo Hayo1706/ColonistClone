@@ -18,10 +18,20 @@ body {
   margin: 0;
 }
 
+.activity-launch {
+  display: grid;
+  min-block-size: 100dvh;
+  place-items: center;
+  padding: 1rem;
+  background: #193644;
+  text-align: center;
+}
+
 .activity {
+  --turn-controls-height: 0px;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-rows: [scoreboard] auto [top-status] auto [board-space] minmax(0, 1fr) [bottom-status] auto [footer] auto;
   block-size: 100vh;
   block-size: 100dvh;
 }

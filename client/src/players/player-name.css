@@ -1,0 +1,9 @@
+.player-name {
+  --name-seat-color: #26282c;
+  color: color-mix(in srgb, var(--name-seat-color) 65%, black);
+}
+
+.scoreboard-points-tooltip .player-name,
+.victory-dialog .player-name {
+  color: color-mix(in srgb, var(--name-seat-color) 55%, white);
+}

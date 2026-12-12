@@ -1,0 +1,82 @@
+.game-rules {
+  display: grid;
+  gap: 0.6rem;
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0.8rem;
+  border: 1px solid #6faac04d;
+  border-radius: 0.65rem;
+  background: #071e2b55;
+}
+
+.game-rule {
+  padding: 0.6rem;
+  border: 1px solid #6faac04d;
+  border-radius: 0.45rem;
+}
+
+.new-game-dialog .game-rule-toggle {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.55rem;
+  cursor: pointer;
+}
+
+.game-rule-toggle input {
+  flex: none;
+  margin: 0.2em 0 0;
+  accent-color: #f4d781;
+}
+
+.game-rules-note {
+  display: block;
+  color: #c3d7dd;
+  font-size: 0.875rem;
+}
+
+.game-rules summary {
+  margin-block-start: 0.35rem;
+  color: #f4d781;
+  cursor: pointer;
+  font-size: 0.875rem;
+}
+
+.game-rule-details, .game-rule-options, .game-rule-abilities {
+  display: grid;
+  gap: 0.45rem;
+  font-size: 0.875rem;
+}
+
+.game-rule-details {
+  margin-block-start: 0.35rem;
+}
+
+.game-rule-details ul, .game-rule-abilities {
+  margin: 0;
+  padding-inline-start: 1.15rem;
+}
+
+.game-rule-options select {
+  inline-size: 100%;
+  color: #f5faf7;
+  background: #193e50;
+}
+
+.game-rule-unavailable {
+  color: #f4d781;
+  font-size: 0.875rem;
+}
+
+.game-rule-unavailable:empty {
+  display: none;
+}
+
+.game-rule-options {
+  margin-block-start: 0.5rem;
+  margin-inline-start: 1.4rem;
+}
+
+.game-rule-preview {
+  margin-inline-start: 0.45rem;
+  color: #f4d781;
+}

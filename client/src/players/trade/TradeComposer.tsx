@@ -1,0 +1,99 @@
+import { useEffect, useRef, useState } from "react";
+import { copiesPerResource, resources, resourceTypes, type Resource } from "../../../../shared/board";
+import {
+  validBankTrade, canCoverResources, resourceCount,
+  type BankTradeRates, type ResourceCounts, type TradeAction,
+} from "../../../../shared/match";
+import { ResourceCardPicker } from "../cards/ResourceCardPicker";
+import "./trading.css";
+
+export function TradeComposer({
+  give, hand, bank, rates, canOffer, canTradeWithBank, changeGive, submit, close,
+}: {
+  give: ResourceCounts;
+  hand: ResourceCounts;
+  bank: ResourceCounts;
+  rates: BankTradeRates;
+  canOffer: boolean;
+  canTradeWithBank: boolean;
+  changeGive: (resource: Resource, amount: number) => void;
+  submit: (action: TradeAction) => boolean;
+  close: () => void;
+}) {
+  const [receive, setReceive] = useState<ResourceCounts>({});
+  const menu = useRef<HTMLElement>(null);
+  const canGive = resourceCount(give) > 0 && canCoverResources(hand, give);
+  const receiveCount = resourceCount(receive);
+  const rateGroups = new Map<string, string[]>();
+  for (const resource of resourceTypes) {
+    for (const rate of rates[resource]) {
+      const label = `${rate.give}:${rate.receive}`;
+      const group = rateGroups.get(label) ?? [];
+      group.push(resources[resource].label);
+      rateGroups.set(label, group);
+    }
+  }
+  const bankTrade: TradeAction | undefined =
+    canTradeWithBank && canGive && validBankTrade(give, receive, bank, rates)
+      ? { type: "bankTrade", give, receive } : undefined;
+  const playerTrade: TradeAction | undefined =
+    canOffer && canGive && receiveCount > 0
+      ? { type: "offerTrade", give, receive } : undefined;
+
+  useEffect(() => {
+    function dismissOutside(event: MouseEvent) {
+      const { target } = event;
+      if (!(target instanceof Element) || menu.current?.contains(target)) return;
+      const handCard = target.closest<HTMLElement>(".player-hand [data-card-target]");
+      if (resourceTypes.some((resource) => handCard?.dataset.cardTarget === `hand-${resource}`)) return;
+      close();
+    }
+
+    function dismissOnEscape(event: KeyboardEvent) {
+      if (event.key === "Escape") close();
+    }
+
+    document.addEventListener("click", dismissOutside, true);
+    document.addEventListener("keydown", dismissOnEscape);
+    return () => {
+      document.removeEventListener("click", dismissOutside, true);
+      document.removeEventListener("keydown", dismissOnEscape);
+    };
+  }, [close]);
+
+  function changeReceive(resource: Resource, amount: number) {
+    setReceive((current) => ({ ...current, [resource]: Math.max(0, (current[resource] ?? 0) + amount) }));
+  }
+
+  function startTrade(action?: TradeAction) {
+    if (action && submit(action)) close();
+  }
+
+  return (
+    <section ref={menu} className="discard-menu trade-composer" aria-labelledby="trade-title">
+      <h2 id="trade-title">Trade resources</h2>
+      <p>You give</p>
+      <ResourceCardPicker label="You give" selected={give}
+        canPick={(resource) => (canOffer || canTradeWithBank) && (give[resource] ?? 0) < (hand[resource] ?? 0)}
+        pick={(resource) => changeGive(resource, 1)} remove={(resource) => changeGive(resource, -1)} />
+      <p>You get</p>
+      <ResourceCardPicker label="You get" selected={receive}
+        canPick={(resource) => (canOffer || canTradeWithBank) && (receive[resource] ?? 0) < copiesPerResource}
+        pick={(resource) => changeReceive(resource, 1)} remove={(resource) => changeReceive(resource, -1)} />
+      <div className="trade-actions">
+        <button type="button" className="end-turn-button" disabled={!playerTrade}
+          onClick={() => startTrade(playerTrade)}>Trade with players</button>
+        <button type="button" className="end-turn-button" disabled={!bankTrade}
+          onClick={() => startTrade(bankTrade)}>Trade with bank</button>
+      </div>
+      <dl className="trade-rates" aria-label="Bank rates">
+        {Array.from(rateGroups, ([rate, group]) => (
+          <div key={rate}>
+            <dt>{rate}</dt>
+            <dd>{group.length === resourceTypes.length ? "Any resource" : group.join(", ")}</dd>
+          </div>
+        ))}
+      </dl>
+    </section>
+  );
+}

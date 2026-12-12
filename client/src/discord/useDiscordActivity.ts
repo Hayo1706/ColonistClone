@@ -1,10 +1,11 @@
+import { apiRootFor } from "../apiUrls";
 import { useEffect, useState } from "react";
 import {
   DiscordSDK,
   Events,
   type Types,
 } from "@discord/embedded-app-sdk";
-import type { PlayerIdentity } from "../players/players";
+import type { PlayerIdentity } from "../players/playerPreview";
 
 type Participants = Types.GetActivityInstanceConnectedParticipantsResponse;
 type DiscordUser = Pick<Participants["participants"][number], "id" | "username" | "global_name" | "nickname" | "avatar">;
@@ -54,7 +55,7 @@ export function useDiscordActivity(enabled: boolean) {
 
       setAuthMessage("Exchanging the Discord authorization code…");
       failureMessage = "Token exchange failed. Check the /api URL mapping and Worker credentials.";
-      const response = await fetch("/.proxy/api/token", {
+      const response = await fetch(`${apiRootFor(enabled)}/token`, {
         signal: AbortSignal.any([signal, AbortSignal.timeout(15_000)]),
         method: "POST",
         headers: { "Content-Type": "application/json" },

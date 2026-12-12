@@ -1,12 +1,14 @@
+import { resetDryStreak } from "./resources/dryStreak";
+import { checkVictory } from "./scoring/scoring";
 import { resourceTypes, type Resource } from "../../../shared/board";
 import {
-  playableDevelopmentCards, type DevelopmentAvailability, type DevelopmentStatus,
+  costs, playableDevelopmentCards, type MatchAction, type DevelopmentAvailability, type DevelopmentStatus,
   type DevelopmentStep, type PlayableDevelopmentCard,
   type ResourceCounts,
 } from "../../../shared/match";
-import { robberTargets, validResourceCounts } from "./robber";
-import { pauseTurn, startOrResumeTurn, turnClockOpen, type MatchState } from "./turns";
-import { resourceBank } from "./resourceBank";
+import { robberTargets } from "./robber";
+import { pauseTurn, startOrResumeTurn, turnClockOpen, type MatchState } from "./turn/turns";
+import { payResources, resourceBank, validResourceCounts } from "./resources/resourceBank";
 import type { CardEffects } from "./cardEffects";
 import { buildOptions } from "./building";
 
@@ -57,7 +59,7 @@ export function playDevelopment(state: MatchState, playerId: string, card: Playa
   return true;
 }
 
-export function resolveDevelopment(state: MatchState, playerId: string, cards: ResourceCounts): false | CardEffects {
+function resolveDevelopment(state: MatchState, playerId: string, cards: ResourceCounts): false | CardEffects {
   const choice = state.developmentChoice;
   if (!choice || !validResourceCounts(cards)) return false;
   const total = Object.values(cards).reduce((sum, count) => sum + count, 0);
@@ -102,3 +104,55 @@ export function developmentStepFor(state: MatchState, playerId: string, bank: Re
     : { type: "waiting" };
 }
 
+export function applyDevelopmentChoice(state: MatchState, ownerId: string, action: Extract<MatchAction, { type: "chooseDevelopment" }>, now: number): false | CardEffects {
+  const effects = resolveDevelopment(state, ownerId, action.cards);
+  if (!effects) return false;
+  if (effects.takeTwo || effects.takeAllMovements?.length) resetDryStreak(state, ownerId);
+  state.revision += 1;
+  startOrResumeTurn(state, now);
+  return effects;
+}
+
+export function applyDevelopmentPlay(state: MatchState, ownerId: string, action: Extract<MatchAction, { type: "playDevelopment" }>, now: number): false | CardEffects {
+  if (!playDevelopment(state, ownerId, action.card, now)) return false;
+  if (action.card === "guard") {
+    checkVictory(state);
+    if (!state.winnerId) startOrResumeTurn(state, now);
+  }
+  state.revision += 1;
+  return {};
+}
+
+export function applyDevelopmentPurchase(state: MatchState, ownerId: string, action: Extract<MatchAction, { type: "buyDevelopment" }>): false | CardEffects {
+  const { purchaseId } = action;
+  const { bought, purchaseIds } = state.developmentThisTurn;
+  if (!buildOptions(state, ownerId, true).canBuyDevelopment || (purchaseId && purchaseIds.includes(purchaseId))) return false;
+  const hand = state.hands[ownerId];
+  const [card] = state.deck.splice(Math.floor(Math.random() * state.deck.length), 1);
+  payResources(hand.resources, costs.development);
+  hand.development[card] = (hand.development[card] ?? 0) + 1;
+  const effects: CardEffects = { purchase: { playerId: ownerId, card } };
+  if (purchaseId) purchaseIds.push(purchaseId);
+  if (card !== "bonusPoint") {
+    bought[card] = (bought[card] ?? 0) + 1;
+  }
+  checkVictory(state);
+  state.revision += 1;
+  return effects;
+}
+
+export function parseDevelopmentAction(command: { type: unknown }): MatchAction | undefined {
+  if (command.type === "buyDevelopment") {
+    const purchaseId = "purchaseId" in command ? command.purchaseId : undefined;
+    if (purchaseId !== undefined && (typeof purchaseId !== "string" || !/^[\da-f-]{36}$/i.test(purchaseId))) return;
+    return { type: "buyDevelopment", purchaseId };
+  }
+  if (command.type === "playDevelopment" && "card" in command) {
+    const card = playableDevelopmentCards.find((candidate) => candidate === command.card);
+    if (!card) return;
+    return { type: "playDevelopment", card };
+  }
+  if (command.type === "chooseDevelopment" && "cards" in command && validResourceCounts(command.cards)) {
+    return { type: "chooseDevelopment", cards: command.cards };
+  }
+}

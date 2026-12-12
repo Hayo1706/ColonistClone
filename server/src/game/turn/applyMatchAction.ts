@@ -1,0 +1,53 @@
+import { activity, mention, recordAcceptedAction, recordActivity } from "./activityLog";
+import type { MatchAction } from "../../../../shared/match";
+import { applyBuild } from "../building";
+import type { CardEffects } from "../cardEffects";
+import { applyDevelopmentChoice, applyDevelopmentPlay, applyDevelopmentPurchase } from "../development";
+import { applyGoldChoice } from "../resources/gold";
+import { applyDiscard, applyRobberMove } from "../robber";
+import { applyTradeAction } from "../trading";
+import { applyEndTurn, applyRoll, turnClockOpen, type MatchState } from "./turns";
+
+export function applyMatchAction(
+  state: MatchState, ownerId: string, action: Exclude<MatchAction, { type: "newGame" }>, now: number,
+  revision = state.revision, ready = true,
+): false | CardEffects {
+  const previousAwards = { ...state.awardHolders };
+  const effects = applyAction(state, ownerId, action, now, revision, ready);
+  if (!effects) return effects;
+  recordAcceptedAction(state, ownerId, action, effects);
+  for (const [award, label] of [["longestRoad", "Longest Road"], ["largestArmy", "Largest Army"]] as const) {
+    const holder = state.awardHolders[award];
+    if (holder === previousAwards[award]) continue;
+    if (holder) activity(state)`${mention(holder)} claimed ${label}.`;
+    else recordActivity(state, `${label} is now unclaimed.`);
+  }
+  if (state.winnerId) activity(state)`${mention(state.winnerId)} won the game.`;
+  return effects;
+}
+
+function applyAction(
+  state: MatchState, ownerId: string, action: Exclude<MatchAction, { type: "newGame" }>, now: number,
+  revision: number, ready: boolean,
+): false | CardEffects {
+  if (state.winnerId) return false;
+  if (action.type === "roll") return applyRoll(state, ownerId, now, ready);
+  if (action.type === "chooseGold") return applyGoldChoice(state, ownerId, action, now, ready);
+  if (state.goldPhase) return false;
+  if (action.type === "bankTrade" || action.type === "offerTrade" || action.type === "replyTrade") {
+    return applyTradeAction(state, ownerId, action, now, revision, ready);
+  }
+  if (action.type === "discard") return applyDiscard(state, ownerId, action, now);
+  if (state.players[state.activeSeat]?.id !== ownerId) return false;
+  if (action.type === "chooseDevelopment") return applyDevelopmentChoice(state, ownerId, action, now);
+  if (action.type === "moveRobber" || action.type === "chooseRobberVictim") return applyRobberMove(state, ownerId, action, now);
+  if (state.robberPhase || state.developmentChoice || (!state.setup && !turnClockOpen(state, now))) return false;
+  if (state.roadBuildingRemaining && action.type !== "end" && (action.type !== "build" || action.kind !== "road")) return false;
+
+  switch (action.type) {
+    case "playDevelopment": return applyDevelopmentPlay(state, ownerId, action, now);
+    case "buyDevelopment": return applyDevelopmentPurchase(state, ownerId, action);
+    case "end": return applyEndTurn(state, now);
+    case "build": return applyBuild(state, ownerId, action, now);
+  }
+}

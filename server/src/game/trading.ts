@@ -1,15 +1,16 @@
+import { resetDryStreak } from "./resources/dryStreak";
 import { copiesPerResource, resourceTypes } from "../../../shared/board";
 import {
-  bankTradeRates, bankTradeReceiveLimits, bankTradeSize, canCoverResources, maxTradeOffers, resourceCount,
-  tradeResponseMs, type ResourceCounts, type TradeAction,
+  bankTradeRate, tradeReplies, type MatchAction, validBankTrade, canCoverResources, maxTradeOffers,
+  tradeResponseMs, type ResourceCounts, type TradeAction, type TradeOffer, type TradeReply, type TradeReplyTargets,
 } from "../../../shared/match";
-import { resourceBank } from "./resourceBank";
+import { portBenefitsFor } from "./ports/portPriority";
+import { resourceBank, validResourceCounts } from "./resources/resourceBank";
 import type { CardEffects } from "./cardEffects";
-import { validResourceCounts } from "./robber";
-import { turnClockOpen, type MatchState } from "./turns";
+import { startOrResumeTurn, turnClockOpen, type MatchState } from "./turn/turns";
 
-function tradingOpen(state: MatchState, now: number) {
-  return !state.setup && !state.winnerId && !state.robberPhase && !state.developmentChoice && !state.roadBuildingRemaining &&
+export function tradingOpen(state: MatchState, now: number) {
+  return !state.setup && !state.winnerId && !state.goldPhase && !state.robberPhase && !state.developmentChoice && !state.roadBuildingRemaining &&
     turnClockOpen(state, now);
 }
 
@@ -18,7 +19,7 @@ function hasTerms(cards: ResourceCounts) {
     Object.values(cards).every((count) => count <= copiesPerResource);
 }
 
-export function applyTrade(
+function applyTrade(
   state: MatchState, playerId: string, action: TradeAction, now: number, revision: number,
 ): false | CardEffects {
   const hand = state.hands[playerId]?.resources;
@@ -28,10 +29,9 @@ export function applyTrade(
 
   if (action.type === "bankTrade") {
     const { give, receive } = action;
-    const rates = bankTradeRates(state.board, state.buildings, playerId);
+    const { rates } = portBenefitsFor(state, playerId);
     if (!open || activePlayerId !== playerId || !hasTerms(give) || !hasTerms(receive) ||
-        !canCoverResources(hand, give) || resourceCount(receive) !== bankTradeSize(give, rates) ||
-        !canCoverResources(bankTradeReceiveLimits(give, resourceBank(state), rates), receive)) return false;
+        !canCoverResources(hand, give) || !validBankTrade(give, receive, resourceBank(state), rates)) return false;
 
     for (const resource of resourceTypes) {
       const difference = (receive[resource] ?? 0) - (give[resource] ?? 0);
@@ -41,14 +41,14 @@ export function applyTrade(
   }
 
   if (action.type === "offerTrade") {
-    const { toPlayerId, give, receive } = action;
-    if (!open || activePlayerId !== playerId || playerId === toPlayerId || !state.players.some(({ id }) => id === toPlayerId) ||
+    const { give, receive } = action;
+    if (!open || activePlayerId !== playerId || state.players.length < 2 ||
         revision <= (state.lastTradeOfferRevision[playerId] ?? -1) ||
         !hasTerms(give) || !hasTerms(receive) || !canCoverResources(hand, give)) return false;
 
     state.lastTradeOfferRevision[playerId] = revision;
     state.tradeOffers.push({
-      id: state.revision + 1, fromPlayerId: playerId, toPlayerId, give, receive, status: "offered", expiresAt: now + tradeResponseMs,
+      id: state.revision + 1, fromPlayerId: playerId, give, receive, responses: {}, expiresAt: now + tradeResponseMs,
     });
     if (state.tradeOffers.length > maxTradeOffers) state.tradeOffers.shift();
     return {};
@@ -56,23 +56,29 @@ export function applyTrade(
 
   const index = state.tradeOffers.findIndex(({ id }) => id === action.offerId);
   const offer = state.tradeOffers[index];
-  if (!offer || (playerId !== offer.fromPlayerId && playerId !== offer.toPlayerId)) return false;
+  if (!offer || (offer.expiresAt !== undefined && now >= offer.expiresAt)) return false;
+  const outgoing = playerId === offer.fromPlayerId;
+  if (!outgoing && !isTradeRecipient(offer, playerId)) return false;
   if (action.reply === "decline") {
-    state.tradeOffers.splice(index, 1);
+    if (offer.responses[playerId] === "declined") return false;
+    if (!outgoing) offer.responses[playerId] = "declined";
+    if (outgoing) state.tradeOffers.splice(index, 1);
     return {};
   }
   if (!open || offer.fromPlayerId !== activePlayerId) return false;
 
-  const from = state.hands[offer.fromPlayerId].resources;
-  const to = state.hands[offer.toPlayerId].resources;
-  if (!canCoverResources(from, offer.give) || !canCoverResources(to, offer.receive)) return false;
   if (action.reply === "accept") {
-    if (playerId !== offer.toPlayerId || offer.status !== "offered") return false;
-    offer.status = "accepted";
+    if (outgoing || offer.responses[playerId] || !canCoverResources(hand, offer.receive)) return false;
+    offer.responses[playerId] = "accepted";
     offer.expiresAt = now + tradeResponseMs;
     return {};
   }
-  if (playerId !== offer.fromPlayerId || offer.status !== "accepted") return false;
+
+  const partnerId = action.partnerId ?? offer.toPlayerId;
+  if (!outgoing || !partnerId || offer.responses[partnerId] !== "accepted" || !isTradeRecipient(offer, partnerId)) return false;
+  const from = hand;
+  const to = state.hands[partnerId]?.resources;
+  if (!to || !canCoverResources(from, offer.give) || !canCoverResources(to, offer.receive)) return false;
 
   for (const resource of resourceTypes) {
     const difference = (offer.receive[resource] ?? 0) - (offer.give[resource] ?? 0);
@@ -81,5 +87,83 @@ export function applyTrade(
     to[resource] = (to[resource] ?? 0) - difference;
   }
   state.tradeOffers.splice(index, 1);
-  return { trade: { playerId, otherPlayerId: offer.toPlayerId, give: offer.give, receive: offer.receive } };
+  return { trade: { playerId, otherPlayerId: partnerId, give: offer.give, receive: offer.receive } };
+}
+
+export function applyTradeAction(state: MatchState, ownerId: string, action: TradeAction, now: number, revision: number, ready: boolean): false | CardEffects {
+  const effects = applyTrade(state, ownerId, action, now, revision);
+  if (!effects) return false;
+  if (effects.trade) {
+    resetDryStreak(state, effects.trade.playerId);
+    if (effects.trade.otherPlayerId) resetDryStreak(state, effects.trade.otherPlayerId);
+  }
+  state.revision += 1;
+  if (ready) startOrResumeTurn(state, now);
+  return effects;
+}
+
+export function parseTradeAction(command: { type: unknown }): MatchAction | undefined {
+  if (command.type === "bankTrade" && "give" in command && "receive" in command) {
+    if (validResourceCounts(command.give) && validResourceCounts(command.receive)) {
+      return { type: "bankTrade", give: command.give, receive: command.receive };
+    } else {
+      const give = resourceTypes.find((resource) => resource === command.give);
+      const receive = resourceTypes.find((resource) => resource === command.receive);
+      if (!give || !receive) return;
+      return { type: "bankTrade", give: { [give]: bankTradeRate }, receive: { [receive]: 1 } };
+    }
+  }
+  if (command.type === "offerTrade" && !("toPlayerId" in command) &&
+      "give" in command && "receive" in command && validResourceCounts(command.give) && validResourceCounts(command.receive)) {
+    return { type: "offerTrade", give: command.give, receive: command.receive };
+  }
+  if (command.type === "replyTrade" && "offerId" in command && typeof command.offerId === "number" &&
+      Number.isSafeInteger(command.offerId) && "reply" in command) {
+    const reply = tradeReplies.find((candidate) => candidate === command.reply);
+    if (!reply) return;
+    const partnerId = "partnerId" in command ? command.partnerId : undefined;
+    if (partnerId !== undefined && (reply !== "confirm" || typeof partnerId !== "string")) return;
+    return { type: "replyTrade", offerId: command.offerId, reply, partnerId };
+  }
+}
+
+export function hasTradeResponders(state: MatchState, offer: TradeOffer) {
+  return state.players.some(({ id }) => isTradeRecipient(offer, id) && offer.responses[id] !== "declined");
+}
+
+function isTradeRecipient(offer: TradeOffer, playerId: string) {
+  return offer.fromPlayerId !== playerId && (!offer.toPlayerId || offer.toPlayerId === playerId);
+}
+
+export function visibleTradeOffers(state: MatchState, playerId: string) {
+  return state.tradeOffers.filter((offer) => offer.fromPlayerId === playerId ||
+    (isTradeRecipient(offer, playerId) && offer.responses[playerId] !== "declined"));
+}
+
+export function tradeReplyTargetsFor(
+  state: MatchState, playerId: string, ready: boolean, now: number, offers: TradeOffer[],
+): TradeReplyTargets {
+  if (state.winnerId || state.goldPhase) return {};
+  const activePlayerId = state.players[state.activeSeat]?.id;
+  const hand = state.hands[playerId].resources;
+  const open = ready && tradingOpen(state, now);
+  return Object.fromEntries(offers.map((offer) => {
+    const replies: TradeReply[] = [];
+    const confirmPlayerIds: string[] = [];
+    if (offer.expiresAt !== undefined && now >= offer.expiresAt) return [offer.id, { replies, confirmPlayerIds }];
+    replies.push("decline");
+    if (open && offer.fromPlayerId === activePlayerId) {
+      if (isTradeRecipient(offer, playerId) && !offer.responses[playerId] &&
+          canCoverResources(hand, offer.receive)) replies.push("accept");
+      if (offer.fromPlayerId === playerId && canCoverResources(hand, offer.give)) {
+        for (const { id } of state.players) {
+          if (offer.responses[id] === "accepted" && canCoverResources(state.hands[id].resources, offer.receive)) {
+            confirmPlayerIds.push(id);
+          }
+        }
+        if (confirmPlayerIds.length) replies.push("confirm");
+      }
+    }
+    return [offer.id, { replies, confirmPlayerIds }];
+  }));
 }

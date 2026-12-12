@@ -2,6 +2,7 @@
   "scripts": {
     "dev": "node dev.mjs",
     "dev:browser": "node dev.mjs --browser",
+    "dev:lan": "node dev.mjs --browser --lan",
     "deploy": "npm --prefix client run build && npm --prefix server run deploy && npm --prefix client run deploy"
   },
   "dependencies": {

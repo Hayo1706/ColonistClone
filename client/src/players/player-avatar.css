@@ -1,0 +1,21 @@
+.player-avatar {
+  --avatar-seat-color: #26282c;
+  position: relative;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border: 1px solid var(--hud-border);
+  border-radius: 50%;
+  background: var(--hud-bg);
+  color: color-mix(in srgb, var(--avatar-seat-color) 65%, black);
+  font-weight: 600;
+  line-height: 1;
+}
+
+.player-avatar img {
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: cover;
+}

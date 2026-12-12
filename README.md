@@ -1,6 +1,6 @@
 # Hex board Discord Activity
 
-An original 1v1 hex-board game for Discord. Canvas draws the island, and the Worker generates a shared board for each match. Both players see the same dice, matching tiles, and ten-second turn countdown.
+An original hex-board game for two to eight players in Discord. Canvas draws the island, and the Worker generates a shared board for each match. Players see the same dice, matching tiles, and turn countdown.
 
 ## Run locally
 
@@ -13,9 +13,15 @@ if (!(Test-Path server/wrangler.toml)) { Copy-Item server/wrangler.example.toml 
 npm.cmd run dev:browser
 ```
 
-Open [http://127.0.0.1:5173/?match=playtest](http://127.0.0.1:5173/?match=playtest) in two separately opened tabs. The second player starts the countdown. Reload a tab to resume its seat. Use a new `match` value to start a fresh test. The browser preview uses local guest seats and the Worker on port `8787`, with no Discord credentials or tunnel.
+Open [http://127.0.0.1:5173/?match=playtest](http://127.0.0.1:5173/?match=playtest) in separately opened tabs. In **New Game**, choose the player count and start the game. Setup begins when all selected seats are online. You can reopen a local test room to resume the same seat until the game expires. Use a new `match` value to run a separate test. The browser preview uses local guest seats and the Worker on port `8787`, with no Discord credentials or tunnel.
 
 For local Discord integration, run `npm.cmd run dev` and follow the Discord setup below.
+
+To test from a phone, run `npm.cmd run dev:lan` and open Vite's **Network** URL on the phone while it is on the same local network. Add `?match=phone-test` to that URL and to the desktop URL to join the same room. The frontend proxies requests to the Worker on loopback. Set `MATCH_DEV_LAN_HOST` to your computer's LAN IP before starting if you want to bind only that interface.
+
+The local browser preview falls back to HTTP if a match WebSocket cannot open. Open `/phone` on the LAN address to join `phone-test` over HTTP immediately, or add `&transport=http` after a custom match name. Both transports can play together in the same local room.
+
+Add `?god` to a local test URL, or `&god` when the URL already has a query. Both testers should use the flag to join the same separate test room. God mode keeps both hands stocked with ten of each resource and playable development card. Bonus Point cards are only available through normal draws.
 
 ## Customize the board
 
@@ -56,18 +62,33 @@ Copy [moon-lagoon.json](server/src/board/layouts/moon-lagoon.json) to start with
 | File or folder | Responsibility |
 | --- | --- |
 | `client/src/ActivityApp.tsx` | Activity screen and connection status |
-| `client/src/board/` | Board data loading, Canvas drawing, and hex geometry |
+| `client/src/board/` | Board viewport and camera, with Canvas drawing and geometry in `rendering/` and interactive overlays in `pieces/` |
 | `client/src/discord/useDiscordActivity.ts` | Embedded App SDK, sign-in, and participant updates |
-| `client/src/match/` | Turn controls and match WebSocket client |
+| `client/src/match/` | Match WebSocket client, with map and game setup in `setup/`, dice and timers in `turn/`, and animations and audio in `feedback/` |
+| `client/src/players/` | Card components, player hand, build panel, scoreboard, and trading, each in its own folder |
 | `server/src/index.ts` | Hono Worker entry point |
 | `server/src/board/` | JSON board layout and resource assignment |
 | `server/src/auth/discordOAuth.ts` | Discord token exchange |
-| `server/src/game/` and `server/src/rooms/` | Dice and turn rules, match storage, and WebSockets |
+| `server/src/game/` | Match rules, with turn flow, resources, and scoring grouped in their own folders |
+| `server/src/rooms/` | Match storage, WebSockets, and per-player snapshots |
 | `shared/board.ts` | Board types and resource names, labels, and colors |
 
-Both players start with empty hands. For setup, Player 1 places a settlement and adjoining road, then Player 2 places two settlement-and-road pairs, then Player 1 places the final pair. Regular timed turns begin after the last road. Each roll produces one card per adjacent settlement or two per adjacent city for every matching tile. The Build & Buy panel shows the remaining pieces and their costs.
+### Finding the match rules
 
-The server validates seat and turn for every action. End Turn passes play immediately, and reaching the deadline passes play automatically. The countdown pauses while either player is disconnected and resumes when both are back.
+| Feature | Start here | Related code |
+| --- | --- | --- |
+| Robber | [robber.ts](server/src/game/robber.ts) handles discards, legal tiles and victims, and theft. | [turns.ts](server/src/game/turn/turns.ts) starts the phase on a seven. [development.ts](server/src/game/development.ts) starts it when a player uses a Guard. |
+| Trading | [trading.ts](server/src/game/trading.ts) handles bank exchanges, offers, and replies. | [shared/match.ts](shared/match.ts) defines the trade types and harbor-rate calculations. The [trade UI](client/src/players/trade) displays offers and assembles requests. |
+| Resources | [production.ts](server/src/game/resources/production.ts) handles payouts. [resourceBank.ts](server/src/game/resources/resourceBank.ts) computes bank stock and handles resource count validation and payments. | [gold.ts](server/src/game/resources/gold.ts) handles resource choices. [dryStreak.ts](server/src/game/resources/dryStreak.ts) tracks rolls without production for the bonus. |
+| Turn order and deadlines | [turns.ts](server/src/game/turn/turns.ts) advances setup, resolves rolls, advances seats, and handles expired deadlines. | [building.ts](server/src/game/building.ts) awards setup resources. [applyMatchAction.ts](server/src/game/turn/applyMatchAction.ts) checks which actions the current phase permits and routes commands to their handlers. |
+
+[MatchRoom.ts](server/src/rooms/MatchRoom.ts) checks the player's seat and revision, processes any expired deadline, applies the move, and saves accepted changes before broadcasting. [matchSnapshot.ts](server/src/rooms/matchSnapshot.ts) prepares each player's view, including the actions and targets the client can show.
+
+Players start with empty hands. Each player places a settlement and adjoining road in seat order, then places a second pair in reverse order. Regular timed turns begin after the last road. Each roll produces one card per adjacent settlement or two per adjacent city for every matching tile. The Build & Buy panel shows the remaining pieces and their costs. On touchscreens, double-tap an empty part of the board to reset the camera.
+
+The server validates seat and turn for every action. End Turn passes play immediately, and reaching the deadline passes play automatically. The countdown pauses when a seated player disconnects and resumes when all seats are online. Each match stores its seat count. New rooms default to two seats and support up to eight.
+
+Local and Discord matches expire two hours after **Start new game**, even if players are still connected. The Worker then deletes the saved game. A room where no game has been started expires two hours after it is created.
 
 The scoreboard shows card totals and public points. Bonus Point cards count toward victory and appear in their owner's score until revealed by a win. The winning board stays visible. Use **New Game** to generate another board for the same seats and set the total hand cap and points needed to win.
 
@@ -75,8 +96,10 @@ The scoreboard shows card totals and public points. Bonus Point cards count towa
 
 Create or open your app in the [Discord Developer Portal](https://discord.com/developers/applications). Enable Activities and add `https://127.0.0.1` under **OAuth2 → Redirects**.
 
-- Create `client/.env` and set `VITE_CLIENT_ID` to the app's Application ID.
-- For a local Discord sign-in test, set `CLIENT_ID` and `CLIENT_SECRET` in `server/.dev.vars`. Point the Discord mappings at HTTPS tunnels to the two local ports. [Discord local development guide](https://docs.discord.com/developers/activities/development-guides/local-development)
+- Set `VITE_CLIENT_ID` in `client/.env` to the application's public ID.
+- For local Discord testing, set `CLIENT_ID`, `CLIENT_SECRET`, and `DISCORD_BOT_TOKEN` in the ignored `server/.dev.vars` file. Get the client secret from **OAuth2** and the bot token from **Bot** in the same Discord application. Keep both credentials out of Git and client settings.
+- Point the Discord mappings at HTTPS tunnels to the two local ports. [Discord local development guide](https://docs.discord.com/developers/activities/development-guides/local-development)
+- Start the Activity from the launcher in a Discord voice call. The first verified player creates the match automatically. Friends use **Join Activity** in that call and share its match. The Worker checks that each signed-in player is on Discord's participant list for the same Activity instance. A separate launch has a separate match. [Discord Activity instance verification](https://docs.discord.com/developers/activities/development-guides/multiplayer-experience#using-the-activity-instance-api)
 
 ## Deploy to Cloudflare
 
@@ -91,7 +114,7 @@ npm.cmd exec -- wrangler pages project create discord-activity-client --producti
 Pop-Location
 ```
 
-From the `main` branch, run `npm.cmd run deploy` to build the frontend and deploy the Worker and Pages site. Set `CLIENT_ID` and `CLIENT_SECRET` under **Cloudflare → Workers & Pages → discord-activity-server → Settings → Variables and Secrets**. Use the Discord Application ID and save the client secret as a Secret.
+From the `main` branch, run `npm.cmd run deploy` to build the frontend and deploy the Worker and Pages site. Set `CLIENT_ID`, `CLIENT_SECRET`, and `DISCORD_BOT_TOKEN` under **Cloudflare → Workers & Pages → discord-activity-server → Settings → Variables and Secrets**. Use the Discord Application ID and save the client secret as a Secret.
 
 In **Discord → Activities → URL Mappings**, use the production hostnames from your Cloudflare dashboard without `https://`.
 

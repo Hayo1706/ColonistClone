@@ -1,7 +1,7 @@
 import { memo, useLayoutEffect, useRef, useState } from "react";
 import type { BoardTile } from "../../../shared/board";
-import { drawFog } from "./drawBoard";
-import { hexCenter } from "./hexGeometry";
+import { drawFog } from "./rendering/drawBoard";
+import { hexCenter } from "./rendering/hexGeometry";
 
 const spriteSize = 320;
 const cloudRadius = 1.55;

@@ -1,24 +1,18 @@
+import { activity, mention } from "./turn/activityLog";
+import { payResources } from "./resources/resourceBank";
 import { boardGraph, tileVertices, type BoardEdge } from "../../../shared/boardGraph";
-import { resourceTypes, type BoardTile } from "../../../shared/board";
-import { canCoverResources, costs, matchConfig, type BuildKind, type BuildOptions, type MatchAction, type ResourceCounts } from "../../../shared/match";
-import { finishTurn, resolvePendingRoll, startOrResumeTurn, turnClockOpen, type MatchState } from "./turns";
-import { checkVictory } from "./scoring";
-import { chooseRobberVictim, discardForRobber, moveRobber } from "./robber";
+import { type BoardTile } from "../../../shared/board";
+import { buildKinds, canCoverResources, costs, matchConfig, type BuildKind, type BuildOptions, type MatchAction } from "../../../shared/match";
+import { advanceSetup, recordSetupSettlement, setupPlacementCount, startOrResumeTurn, type MatchState } from "./turn/turns";
+import { setupSettlementTargets } from "./turn/setupSpace";
+import { checkVictory } from "./scoring/scoring";
 import type { CardEffects } from "./cardEffects";
-import { playDevelopment, resolveDevelopment } from "./development";
-import { applyTrade } from "./trading";
-import { grantStartingResources, grantTileResources } from "./production";
-import { beginGoldChoice, chooseGold } from "./gold";
-import { resetDryStreak } from "./dryStreak";
+import { grantStartingResources, grantTileResources } from "./resources/production";
+import { portSettlementReward } from "./ports/portPriority";
+import { beginGoldChoice } from "./resources/gold";
 
 function touches(edge: BoardEdge, vertex: string) {
   return edge.from.id === vertex || edge.to.id === vertex;
-}
-
-function pay(hand: ResourceCounts, cost: ResourceCounts) {
-  for (const resource of resourceTypes) {
-    if (cost[resource]) hand[resource] = (hand[resource] ?? 0) - cost[resource];
-  }
 }
 
 export function buildSupply(state: MatchState, ownerId: string) {
@@ -55,7 +49,8 @@ export function buildOptions(state: MatchState, ownerId: string, ready: boolean,
 
   if (state.setup) {
     if (state.setup.vertex === null && supply.settlement > 0) {
-      options.settlement = [...vacantVertices].filter((vertex) => freeRoads.some((edge) => touches(edge, vertex)));
+      const candidates = [...vacantVertices].filter((vertex) => freeRoads.some((edge) => touches(edge, vertex)));
+      options.settlement = setupSettlementTargets(candidates, vertices, edges.values(), setupPlacementCount(state) - state.setup.index);
     }
     if (state.setup.vertex !== null && supply.road > 0) {
       const { vertex } = state.setup;
@@ -89,97 +84,16 @@ export function buildOptions(state: MatchState, ownerId: string, ready: boolean,
   return { options, canBuyDevelopment: state.deck.length > 0 && canCoverResources(hand.resources, costs.development) };
 }
 
-export function applyMatchAction(
-  state: MatchState, ownerId: string, action: Exclude<MatchAction, { type: "newGame" }>, now: number,
-  revision = state.revision, ready = true,
-): false | CardEffects {
-  if (state.winnerId) return false;
-  if (action.type === "roll") {
-    if (!ready || state.players[state.activeSeat]?.id !== ownerId || state.rollDeadline === undefined || now >= state.rollDeadline) return false;
-    resolvePendingRoll(state, now);
-    return {};
-  }
-  if (action.type === "chooseGold") {
-    if (!chooseGold(state, ownerId, action.id, action.cards, now)) return false;
-    if (ready) startOrResumeTurn(state, now);
-    return { goldPayouts: { [ownerId]: action.cards } };
-  }
-  if (state.goldPhase) return false;
-  if (action.type === "bankTrade" || action.type === "offerTrade" || action.type === "replyTrade") {
-    const effects = applyTrade(state, ownerId, action, now, revision);
-    if (!effects) return false;
-    if (effects.trade) {
-      resetDryStreak(state, effects.trade.playerId);
-      if (effects.trade.otherPlayerId) resetDryStreak(state, effects.trade.otherPlayerId);
-    }
-    state.revision += 1;
-    if (ready) startOrResumeTurn(state, now);
-    return effects;
-  }
-  if (action.type === "discard") {
-    if (!discardForRobber(state, ownerId, action.rollId, action.cards, now)) return false;
-    state.revision += 1;
-    startOrResumeTurn(state, now);
-    return { discard: { rollId: action.rollId, players: { [ownerId]: action.cards }, automatic: false } };
-  }
-  if (state.players[state.activeSeat]?.id !== ownerId) return false;
-  if (action.type === "chooseDevelopment") {
-    const effects = resolveDevelopment(state, ownerId, action.cards);
-    if (!effects) return false;
-    if (effects.takeTwo || effects.takeAllMovements?.length) resetDryStreak(state, ownerId);
-    state.revision += 1;
-    startOrResumeTurn(state, now);
-    return effects;
-  }
-  if (action.type === "moveRobber" || action.type === "chooseRobberVictim") {
-    if (state.deadline === null || now >= state.deadline) return false;
-    const effects = action.type === "moveRobber" ? moveRobber(state, ownerId, action.target)
-      : chooseRobberVictim(state, ownerId, action.playerId);
-    if (!effects) return false;
-    if (effects.theft) resetDryStreak(state, effects.theft.toPlayerId);
-    state.revision += 1;
-    startOrResumeTurn(state, now);
-    return effects;
-  }
-  if (state.robberPhase || state.developmentChoice || (!state.setup && !turnClockOpen(state, now))) return false;
-  if (state.roadBuildingRemaining && action.type !== "end" && (action.type !== "build" || action.kind !== "road")) return false;
-  if (action.type === "playDevelopment") {
-    if (!playDevelopment(state, ownerId, action.card, now)) return false;
-    if (action.card === "guard") {
-      checkVictory(state);
-      if (!state.winnerId) startOrResumeTurn(state, now);
-    }
-    state.revision += 1;
-    return {};
-  }
-  if (action.type === "end") {
-    if (state.setup) return false;
-    return finishTurn(state, now);
-  }
-
-  const { options, canBuyDevelopment } = buildOptions(state, ownerId, true);
+export function applyBuild(state: MatchState, ownerId: string, action: Extract<MatchAction, { type: "build" }>, now: number): false | CardEffects {
+  const { options } = buildOptions(state, ownerId, true);
   const effects: CardEffects = {};
-  if (action.type === "buyDevelopment") {
-    const { purchaseId } = action;
-    const { bought, purchaseIds } = state.developmentThisTurn;
-    if (!canBuyDevelopment || (purchaseId && purchaseIds.includes(purchaseId))) return false;
-    const hand = state.hands[ownerId];
-    const [card] = state.deck.splice(Math.floor(Math.random() * state.deck.length), 1);
-    pay(hand.resources, costs.development);
-    hand.development[card] = (hand.development[card] ?? 0) + 1;
-    effects.purchase = { playerId: ownerId, card };
-    if (purchaseId) purchaseIds.push(purchaseId);
-    if (card !== "bonusPoint") {
-      bought[card] = (bought[card] ?? 0) + 1;
-    }
-  } else {
-    const { kind, target } = action;
-    if (!options[kind].includes(target)) return false;
-    const payouts = place(state, ownerId, kind, target, now);
-    if (payouts?.length) {
-      if (kind === "road") effects.discoveryPayouts = payouts;
-      else effects.setupPayouts = payouts;
-    }
+  const { kind, target } = action;
+  if (!options[kind].includes(target)) return false;
+  activity(state)`${mention(ownerId)} built a ${kind}.`;
+  const payouts = place(state, ownerId, kind, target, now);
+  if (payouts?.length) {
+    if (kind === "road") effects.discoveryPayouts = payouts;
+    else effects.setupPayouts = payouts;
   }
   checkVictory(state);
   state.revision += 1;
@@ -188,6 +102,7 @@ export function applyMatchAction(
 
 function rewardDiscovery(state: MatchState, ownerId: string, discovered: BoardTile[], now: number) {
   if (!discovered.length) return;
+  activity(state)`${mention(ownerId)} discovered ${discovered.length} ${discovered.length === 1 ? "tile" : "tiles"}.`;
   const payouts = grantTileResources(state, ownerId, discovered);
   const gold = discovered.filter(({ terrain }) => terrain === "gold").length;
   if (gold) beginGoldChoice(state, { [ownerId]: gold }, now);
@@ -211,6 +126,7 @@ function place(state: MatchState, ownerId: string, kind: BuildKind, target: stri
     else state.buildings.push({ ownerId, vertex: target, kind });
   }
 
+  const portReward = kind === "settlement" ? portSettlementReward(state, target) : 0;
   if (!state.setup) {
     if (kind === "road" && state.roadBuildingRemaining) {
       state.roadBuildingRemaining -= 1;
@@ -219,35 +135,30 @@ function place(state: MatchState, ownerId: string, kind: BuildKind, target: stri
         startOrResumeTurn(state, now);
       }
     } else {
-      pay(state.hands[ownerId].resources, costs[kind]);
+      payResources(state.hands[ownerId].resources, costs[kind]);
     }
+    if (portReward) beginGoldChoice(state, { [ownerId]: portReward }, now, "portPriority");
     return rewardDiscovery(state, ownerId, discovered, now);
   } else if (kind === "settlement") {
-    state.setup.vertex = target;
-    if (state.setup.index >= state.players.length) {
-      const payouts = grantStartingResources(state, ownerId, target);
-      const gold = state.board.tiles.filter((tile) => tile.terrain === "gold" && !tile.fogged &&
-        tileVertices(tile).some(({ id }) => id === target)).length;
-      if (gold) beginGoldChoice(state, { [ownerId]: gold }, now);
-      return payouts;
-    }
+    const grantsStartingResources = recordSetupSettlement(state, target);
+    const payouts = grantsStartingResources ? grantStartingResources(state, ownerId, target) : undefined;
+    const gold = grantsStartingResources ? state.board.tiles.filter((tile) => tile.terrain === "gold" && !tile.fogged &&
+      tileVertices(tile).some(({ id }) => id === target)).length : 0;
+    const source = portReward ? (gold ? "portAndGold" : "portPriority") : undefined;
+    if (gold || portReward) beginGoldChoice(state, { [ownerId]: gold + portReward }, now, source);
+    return payouts;
   } else {
     const payouts = rewardDiscovery(state, ownerId, discovered, now);
-    const next = state.setup.index + 1;
-    const seats = state.players.length;
-    state.deadline = null;
-    state.remainingMs = state.settings.turnSeconds * 1000;
-    if (next === 2 * seats) {
-      state.setup = null;
-      state.activeSeat = 0;
-      checkVictory(state);
-      if (!state.winnerId) startOrResumeTurn(state, now);
-    } else {
-      state.setup = { index: next, vertex: null };
-      state.activeSeat = next < seats ? next : 2 * seats - next - 1;
-      startOrResumeTurn(state, now);
-    }
+    advanceSetup(state, now);
     return payouts;
   }
 }
 
+export function parseBuildAction(command: { type: unknown }): MatchAction | undefined {
+  if (command.type === "build" && "target" in command && typeof command.target === "string" && "kind" in command) {
+    const { kind } = command;
+    const buildKind = buildKinds.find((candidate) => candidate === kind);
+    if (!buildKind) return;
+    return { type: "build", kind: buildKind, target: command.target };
+  }
+}

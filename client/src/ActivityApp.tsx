@@ -1,30 +1,31 @@
+import { apiRootFor } from "./apiUrls";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { BoardPreview } from "./board/BoardPreview";
 import { HexBoard } from "./board/HexBoard";
+import { LocalBoardPreview } from "./board/LocalBoardPreview";
 import { DiscordActivityStatus } from "./discord/DiscordActivityStatus";
 import { useDiscordActivity } from "./discord/useDiscordActivity";
-import { Scoreboard } from "./players/Scoreboard";
-import { ResourcePicker, type DiscardSources, type ResourcePick } from "./players/ResourcePicker";
-import { BuildSupply } from "./players/BuildSupply";
-import { TradeComposer } from "./players/TradeComposer";
-import { TradeOffers } from "./players/TradeOffers";
-import { createPlayerCardView } from "./players/players";
+import { Scoreboard } from "./players/scoreboard/Scoreboard";
+import { ResourcePicker, type DiscardSources, type ResourcePick } from "./players/hand/ResourcePicker";
+import { BuildSupply } from "./players/build/BuildSupply";
+import { TradeComposer } from "./players/trade/TradeComposer";
+import { TradeOffers } from "./players/trade/TradeOffers";
+import { createPlayerCardView } from "./players/playerPreview";
 import type { Resource } from "../../shared/board";
-import { bankTradeRates, defaultMatchSettings, dryStreakThreshold, matchConfig, type BuildKind, type ResourceCounts, type TradeOffer } from "../../shared/match";
-import { TurnControls } from "./match/TurnControls";
+import { defaultMatchSettings, dryStreakThreshold, matchConfig, type BuildKind, type ResourceCounts, type TradeOffer } from "../../shared/match";
+import { TurnControls } from "./match/turn/TurnControls";
 import { useMatch } from "./match/useMatch";
-import { NewGame } from "./match/NewGame";
-import { DiceDisplay } from "./match/DiceDisplay";
-import { ResourceFlights } from "./match/ResourceFlights";
-import { useGameSounds } from "./match/useGameSounds";
-import { VictoryDialog } from "./match/VictoryDialog";
-import { handBeforeArrivals } from "./match/cardArrivals";
+import { NewGame } from "./match/setup/NewGame";
+import { DiceDisplay } from "./match/turn/DiceDisplay";
+import { ResourceFlights } from "./match/feedback/ResourceFlights";
+import { useGameSounds } from "./match/feedback/useGameSounds";
+import { VictoryDialog } from "./match/feedback/VictoryDialog";
+import { handBeforeArrivals } from "./match/feedback/cardArrivals";
 
 const noTradeOffers: TradeOffer[] = [];
 
 export function ActivityApp() {
   const inDiscord = new URLSearchParams(window.location.search).has("frame_id");
-  const apiRoot = inDiscord ? "/.proxy/api" : "/api";
+  const apiRoot = apiRootFor(inDiscord);
   const { authMessage, user, participants, matchSession } = useDiscordActivity(inDiscord);
   const match = useMatch(inDiscord, matchSession);
   const { act, canEndTurn, canRoll } = match;
@@ -42,7 +43,7 @@ export function ActivityApp() {
     return () => window.removeEventListener("keydown", endTurn);
   }, [act, canEndTurn, canRoll]);
   const { snapshot } = match;
-  const { countdownTick, pieceLanded } = useGameSounds(snapshot, match.connected);
+  const { countdownTick, pieceLanded, robberLanded } = useGameSounds(snapshot, match.connected);
   const [picked, setPicked] = useState<{ kind: BuildKind; revision: number }>();
   const [highlightedRoadOwner, setHighlightedRoadOwner] = useState<string>();
   const [cameraControlsTarget, setCameraControlsTarget] = useState<HTMLDivElement | null>(null);
@@ -58,10 +59,9 @@ export function ActivityApp() {
       : picked?.revision === snapshot.revision ? picked.kind : undefined)
     : undefined;
   const seatedUser = snapshot?.players.find(({ id }) => id === snapshot.yourId);
-  const preview = createPlayerCardView(matchConfig, seatedUser ?? user, snapshot?.players ?? participants);
+  const preview = createPlayerCardView(snapshot ?? matchConfig, seatedUser ?? user, snapshot?.players ?? participants);
   const hand = snapshot ? handBeforeArrivals(snapshot.hand, match.cardMovements) : preview.hand;
   const players = snapshot?.players ?? preview.players;
-  const opponents = snapshot?.players.filter(({ id }) => id !== snapshot.yourId) ?? [];
   function changeTradeGive(resource: Resource, amount: number) {
     if (!snapshot) return;
     setTradeDraft((current) => {
@@ -83,19 +83,26 @@ export function ActivityApp() {
         ? { id: `development-${snapshot.turn}`, kind: development.card, required: development.required }
         : undefined;
 
+  if (!inDiscord && !import.meta.env.DEV) {
+    return <main className="activity-launch">Open this Activity from a Discord call to play.</main>;
+  }
+
   return (
-    <main className="activity" data-your-turn={snapshot && !snapshot.setup && snapshot.activePlayerId === snapshot.yourId}>
+    <main className="activity" data-your-turn={snapshot && !snapshot.setup && snapshot.activePlayerId === snapshot.yourId}
+      data-stacked-scoreboard={Math.max(snapshot?.seatCount ?? matchConfig.seatCount, players.length) > 2 || undefined}>
       <div className="match-bars">
-        <Scoreboard players={players} apiRoot={apiRoot} viewerId={snapshot?.yourId} bank={snapshot?.resourceBank}
+        <Scoreboard players={players} seatCount={snapshot?.seatCount ?? matchConfig.seatCount}
+          apiRoot={apiRoot} viewerId={snapshot?.yourId} bank={snapshot?.resourceBank} activityLog={snapshot?.activityLog}
           highlightRoadOwner={setHighlightedRoadOwner}
           winningPoints={snapshot?.settings.winningPoints ?? defaultMatchSettings.winningPoints}
           live={match.connected && snapshot?.ready === true} />
-        <TurnControls {...match} countdownTick={countdownTick}
-          chooseVictim={(playerId) => match.act({ type: "chooseRobberVictim", playerId })} />
       </div>
+      <TurnControls {...match} countdownTick={countdownTick}
+        chooseVictim={(playerId) => match.act({ type: "chooseRobberVictim", playerId })} />
       {snapshot ? (
         <section className="board-panel" aria-label="Match board">
           <HexBoard board={snapshot.board} rolledNumber={snapshot.rollDeadline === undefined ? snapshot.roll?.total : undefined}
+            robberLanded={robberLanded}
             cameraControlsTarget={cameraControlsTarget} pieces={{
             snapshot,
             pieceLanded,
@@ -108,9 +115,9 @@ export function ActivityApp() {
             selectTarget: (kind, target) => match.act({ type: "build", kind, target }),
           }} />
         </section>
-      ) : inDiscord || import.meta.env.DEV
-        ? <section className="board-panel" aria-label="Waiting for match board" />
-        : <BoardPreview endpoint={`${apiRoot}/board`} cameraControlsTarget={cameraControlsTarget} />}
+      ) : !inDiscord && import.meta.env.DEV ? <LocalBoardPreview /> : (
+        <section className="board-panel" aria-label="Waiting for match board" />
+      )}
       {hand && (
         <div className="match-bottom">
           <DiceDisplay roll={snapshot?.roll} pending={snapshot?.rollDeadline !== undefined}
@@ -135,9 +142,10 @@ export function ActivityApp() {
               }}>
               {tradeGive && snapshot && (
                 <TradeComposer give={tradeGive} hand={hand.resources} bank={snapshot.resourceBank}
-                  rates={bankTradeRates(snapshot.board, snapshot.buildings, snapshot.yourId)}
-                  opponents={opponents} enabled={match.canStartTrade}
-                  removeGive={(resource) => changeTradeGive(resource, -1)} submit={match.act} close={closeTrade} />
+                  rates={snapshot.bankTradeRates}
+                  canOffer={match.canStartTrade && !!snapshot.allowedActions.offerTrade}
+                  canTradeWithBank={match.canStartTrade && !!snapshot.allowedActions.bankTrade}
+                  changeGive={changeTradeGive} submit={match.act} close={closeTrade} />
               )}
             </ResourcePicker>
             <BuildSupply snapshot={snapshot} selection={selection} canAct={match.canAct}
@@ -150,7 +158,9 @@ export function ActivityApp() {
           </div>
           <div className="match-bottom-actions">
             <NewGame settings={snapshot?.settings ?? defaultMatchSettings} connected={match.connected}
-              start={(settings) => match.act({ type: "newGame", settings })} />
+              seatCount={snapshot?.seatCount ?? matchConfig.seatCount} seatedPlayers={snapshot?.players.length ?? 0}
+              required={snapshot?.awaitingNewGame === true} message={match.message}
+              start={(settings, seatCount) => match.act({ type: "newGame", settings, seatCount })} />
             <button type="button" className="end-turn-button match-end-turn" disabled={!match.canEndTurn}
               onClick={() => match.act({ type: "end" })}>
               End Turn
@@ -161,10 +171,10 @@ export function ActivityApp() {
       )}
       {inDiscord && <DiscordActivityStatus message={authMessage} />}
       {snapshot && (
-        <TradeOffers key={snapshot.turn} offers={snapshot.tradeOffers ?? noTradeOffers} players={snapshot.players} viewerId={snapshot.yourId}
-          activePlayerId={snapshot.activePlayerId} hand={snapshot.hand.resources}
-          enabled={match.canAcceptTrade} canDecline={match.canDeclineTrade} serverNow={snapshot.serverNow}
-          reply={(offerId, reply) => match.act({ type: "replyTrade", offerId, reply })} />
+        <TradeOffers key={snapshot.turn} offers={snapshot.tradeOffers ?? noTradeOffers}
+          players={snapshot.players} viewerId={snapshot.yourId} apiRoot={apiRoot} hand={snapshot.hand.resources}
+          replyTargets={match.connected ? snapshot.tradeReplyTargets : undefined} serverNow={snapshot.serverNow}
+          reply={(offerId, reply, partnerId) => match.act({ type: "replyTrade", offerId, reply, partnerId })} />
       )}
       <ResourceFlights cardMovements={match.cardMovements}
         landResourceCard={match.landResourceCard}

@@ -1,11 +1,28 @@
+import type { ExpansionId } from "./expansions";
 import { resourceTypes, type Board, type BoardPosition, type Resource } from "./board";
-import { boatVertices } from "./boardGraph";
 
-export const matchConfig = { seatCount: 2, robberDiscardMs: 10_000, supply: { settlement: 5, city: 4, road: 15 } };
+export const matchSeatCounts: readonly number[] = [2, 3, 4, 5, 6, 7, 8];
+export const matchConfig = {
+  seatCount: matchSeatCounts[0],
+  maxSeatCount: matchSeatCounts[matchSeatCounts.length - 1],
+  robberDiscardMs: 10_000,
+  supply: { settlement: 5, city: 4, road: 15 },
+};
+
+export function validSeatCount(value: unknown): value is number {
+  return typeof value === "number" && matchSeatCounts.includes(value);
+}
+export const localGodMatchPrefix = "local-god~";
+
+export function validMatchInstance(instance: string) {
+  return /^[\w-]{1,128}$/.test(instance) ||
+    (instance.startsWith(localGodMatchPrefix) && /^[\w-]{1,110}$/.test(instance.slice(localGodMatchPrefix.length)));
+}
 export const minTurnSeconds = 10;
+export const minSetupTurnSeconds = 30;
 export const maxTurnSeconds = 120;
 export const defaultMapId = "classic";
-export type MatchSettings = { maxCards: number; winningPoints: number; turnSeconds: number; balancedDice?: boolean; friendlyRobber?: boolean; mapId?: string; dryStreakBonus?: boolean; dryStreakRolls?: number };
+export type MatchSettings = { expansionId?: ExpansionId; portCityOneToOne?: boolean; maxCards: number; winningPoints: number; turnSeconds: number; balancedDice?: boolean; friendlyRobber?: boolean; mapId?: string; dryStreakBonus?: boolean; dryStreakRolls?: number };
 export const maxDryStreakRolls = 20;
 export function dryStreakThreshold(settings: MatchSettings) {
   return settings.dryStreakRolls ?? (settings.dryStreakBonus ? 3 : 0);
@@ -14,6 +31,11 @@ export const defaultMatchSettings: MatchSettings = {
   maxCards: 7, winningPoints: 10, turnSeconds: 60, balancedDice: false, friendlyRobber: false,
 };
 export const duelMatchSettings: MatchSettings = { maxCards: 9, winningPoints: 15, turnSeconds: 30, balancedDice: true, friendlyRobber: true };
+export const pieterMatchSettings: MatchSettings = {
+  ...defaultMatchSettings,
+  turnSeconds: 2 * defaultMatchSettings.turnSeconds,
+  balancedDice: true,
+};
 export const tradeResponseMs = 20_000;
 export const maxCardLimit = 200;
 export const awardPoints = 2;
@@ -33,6 +55,7 @@ export function validMatchSettings(value: unknown): value is MatchSettings {
     && (!("dryStreakRolls" in value) || value.dryStreakRolls === undefined ||
       typeof value.dryStreakRolls === "number" && Number.isInteger(value.dryStreakRolls) &&
       value.dryStreakRolls >= 0 && value.dryStreakRolls <= maxDryStreakRolls)
+    && (!("portCityOneToOne" in value) || value.portCityOneToOne === undefined || typeof value.portCityOneToOne === "boolean")
     && (!("friendlyRobber" in value) || typeof value.friendlyRobber === "boolean");
 }
 
@@ -58,53 +81,62 @@ export function canCoverResources(hand: ResourceCounts, cards: ResourceCounts) {
 }
 export type PrivateHand = { resources: ResourceCounts; development: Partial<Record<DevelopmentCard, number>> };
 export const bankTradeRate = 4;
-export function bankTradeRates(board: Board, buildings: Building[], playerId: string): Record<Resource, number> {
-  const owned = new Set(buildings.filter(({ ownerId }) => ownerId === playerId).map(({ vertex }) => vertex));
-  const access = new Set((board.boats ?? [])
-    .filter((boat) => boatVertices(boat).some(({ id }) => owned.has(id)))
-    .map(({ resource }) => resource));
-  return Object.fromEntries(resourceTypes.map((resource) =>
-    [resource, access.has(resource) ? 2 : access.has("any") ? 3 : bankTradeRate],
-  )) as Record<Resource, number>;
+export type BankTradeRate = { give: number; receive: number };
+export type BankTradeRates = Record<Resource, BankTradeRate[]>;
+export type PortUpgrade = BoardPosition & { rate: BankTradeRate };
+export const defaultBankTradeRate: BankTradeRate = { give: bankTradeRate, receive: 1 };
+
+function possibleTradeOutputs(paid: number, rates: BankTradeRate[], limit: number) {
+  const outputs = Array.from({ length: paid + 1 }, () => new Set<number>());
+  outputs[0].add(0);
+  for (let count = 1; count <= paid; count += 1) {
+    for (const rate of rates) {
+      if (count < rate.give) continue;
+      for (const output of outputs[count - rate.give]) {
+        if (output + rate.receive <= limit) outputs[count].add(output + rate.receive);
+      }
+    }
+  }
+  return outputs[paid];
 }
 
-export function bankTradeSize(give: ResourceCounts, rates: ResourceCounts = {}) {
-  let groups = 0;
+export function validBankTrade(give: ResourceCounts, receive: ResourceCounts, bank: ResourceCounts, rates: BankTradeRates) {
+  const total = resourceCount(receive);
+  if (!total || !canCoverResources(bank, receive)) return false;
+  let totals = new Set([0]);
   for (const resource of resourceTypes) {
-    const paid = (give[resource] ?? 0) / (rates[resource] ?? bankTradeRate);
-    if (!Number.isInteger(paid)) return 0;
-    groups += paid;
+    // Payments of this resource can only fund cards of other resource types.
+    const limit = total - (receive[resource] ?? 0);
+    const outputs = possibleTradeOutputs(give[resource] ?? 0, rates[resource], limit);
+    const combined = new Set<number>();
+    for (const previous of totals) {
+      for (const output of outputs) {
+        if (previous + output <= total) combined.add(previous + output);
+      }
+    }
+    if (!combined.size) return false;
+    totals = combined;
   }
-  return groups;
-}
-
-export function bankTradeReceiveLimits(give: ResourceCounts, bank: ResourceCounts, rates: ResourceCounts = {}): ResourceCounts {
-  const groups = bankTradeSize(give, rates);
-  const limits: ResourceCounts = {};
-  for (const resource of resourceTypes) {
-    // Each received card needs a payment group of a different resource.
-    const paidGroups = (give[resource] ?? 0) / (rates[resource] ?? bankTradeRate);
-    limits[resource] = groups ? Math.min(bank[resource] ?? 0, groups - paidGroups) : 0;
-  }
-  return limits;
+  return totals.has(total);
 }
 
 export const maxTradeOffers = 3;
 export const tradeReplies = ["accept", "confirm", "decline"] as const;
 export type TradeReply = typeof tradeReplies[number];
+export type TradeReplyTargets = Partial<Record<number, { replies: TradeReply[]; confirmPlayerIds: string[] }>>;
 export type TradeOffer = {
   id: number;
   fromPlayerId: string;
-  toPlayerId: string;
+  toPlayerId?: string;
   give: ResourceCounts;
   receive: ResourceCounts;
-  status: "offered" | "accepted";
+  responses: Partial<Record<string, "accepted" | "declined">>;
   expiresAt?: number;
 };
 export type TradeAction =
   | { type: "bankTrade"; give: ResourceCounts; receive: ResourceCounts }
-  | { type: "offerTrade"; toPlayerId: string; give: ResourceCounts; receive: ResourceCounts }
-  | { type: "replyTrade"; offerId: number; reply: TradeReply };
+  | { type: "offerTrade"; give: ResourceCounts; receive: ResourceCounts }
+  | { type: "replyTrade"; offerId: number; reply: TradeReply; partnerId?: string };
 
 export const buildKinds = ["settlement", "city", "road"] as const;
 export type BuildKind = (typeof buildKinds)[number];
@@ -121,7 +153,7 @@ export type BuildOptions = Record<BuildKind, string[]>;
 export type Setup = { index: number; total: number; piece: "settlement" | "road" };
 
 export type MatchPlayer = { id: string; name: string; avatar?: string };
-export type PlayerAward = { count: number; held: boolean };
+type PlayerAward = { count: number; held: boolean };
 export type PlayerAwards = { longestRoad: PlayerAward; largestArmy: PlayerAward };
 export const awardMinimums = { longestRoad: 5, largestArmy: 3 } as const;
 export const emptyPlayerAwards: PlayerAwards = {
@@ -154,7 +186,18 @@ export type CardMovement =
   | { type: "theft"; fromPlayerId: string; toPlayerId: string; resource?: Resource }
   | { type: "purchase"; card: DevelopmentCard }
   | { type: "discard"; rollId: number; cards: ResourceCounts; automatic: boolean };
+export type MatchActionAvailability = Partial<Record<MatchAction["type"], true>>;
+
+export type ResourceChoiceSource = "dryStreak" | "portPriority" | "portAndGold";
+
+export type ActivityLogMention = { playerId: string; start: number; end: number };
+export type ActivityLogEntry = { id: number; message: string; mentions?: ActivityLogMention[] };
+
 export type MatchSnapshot = {
+  awaitingNewGame?: true;
+  seatCount: number;
+  allowedActions: MatchActionAvailability;
+  tradeReplyTargets: TradeReplyTargets;
   type: "snapshot";
   board: Board;
   players: PublicPlayer[];
@@ -179,7 +222,10 @@ export type MatchSnapshot = {
   takeTwoCards?: ResourceCounts;
   goldCards?: ResourceCounts;
   dryStreak?: number;
-  goldChoice?: { id: number; required: number; playersRemaining: number; deadline: number; source?: "dryStreak" };
+  bankTradeRates: BankTradeRates;
+  portUpgrades?: PortUpgrade[];
+  activityLog?: ActivityLogEntry[];
+  goldChoice?: { id: number; required: number; playerIds: string[]; deadline: number; source?: ResourceChoiceSource };
   setupPayouts?: ResourcePayout[];
   discoveryPayouts?: ResourcePayout[];
   gameStarted?: true;
@@ -199,7 +245,7 @@ export type MatchSnapshot = {
 };
 
 export type MatchAction = { type: "end" } | { type: "roll" } | { type: "build"; kind: BuildKind; target: string }
-  | { type: "buyDevelopment"; purchaseId?: string } | { type: "newGame"; settings: MatchSettings }
+  | { type: "buyDevelopment"; purchaseId?: string } | { type: "newGame"; settings: MatchSettings; seatCount?: number }
   | { type: "playDevelopment"; card: PlayableDevelopmentCard } | { type: "chooseDevelopment"; cards: ResourceCounts }
   | { type: "chooseGold"; id: number; cards: ResourceCounts }
   | { type: "discard"; rollId: number; cards: ResourceCounts } | { type: "moveRobber"; target: BoardPosition }
