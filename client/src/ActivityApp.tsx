@@ -1,3 +1,4 @@
+import { PolicyLinks } from "./PolicyLinks";
 import { apiRootFor } from "./apiUrls";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { HexBoard } from "./board/HexBoard";
@@ -84,7 +85,14 @@ export function ActivityApp() {
         : undefined;
 
   if (!inDiscord && !import.meta.env.DEV) {
-    return <main className="activity-launch">Open this Activity from a Discord call to play.</main>;
+    return (
+      <main className="activity-launch">
+        <div>
+          <p>Open this Activity from a Discord call to play.</p>
+          <PolicyLinks />
+        </div>
+      </main>
+    );
   }
 
   return (

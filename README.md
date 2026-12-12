@@ -124,3 +124,5 @@ In **Discord → Activities → URL Mappings**, use the production hostnames fro
 | Proxy Path Mappings | `/api` | Worker hostname |
 
 Launch the Activity from Discord to verify sign-in.
+
+Use the production Pages hostname with `/terms/` and `/privacy/` for the Terms of Service and Privacy Policy URLs in the Discord Developer Portal. Both pages are included in the frontend build.

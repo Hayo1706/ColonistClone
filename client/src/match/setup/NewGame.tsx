@@ -1,3 +1,4 @@
+import { PolicyLinks } from "../../PolicyLinks";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { defaultExpansionId, expansions, mapForExpansion } from "../../../../shared/expansions";
 import {
@@ -116,6 +117,7 @@ export function NewGame({ settings, seatCount, seatedPlayers, connected, require
             {!required && <button type="button" onClick={() => dialog.current?.close()}>Cancel</button>}
             <button type="submit" className="end-turn-button" disabled={!connected}>Start new game</button>
           </div>
+          <PolicyLinks />
           {required && message && <p role="alert">{message}</p>}
         </form>
       </dialog>
