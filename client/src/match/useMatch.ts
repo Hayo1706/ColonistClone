@@ -1,6 +1,9 @@
 import { matchSocketUrl } from "../apiUrls";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { localGodMatchPrefix } from "../../../shared/match";
+import { canRollBeforeDeadline } from "../../../shared/roll";
+import { canAcceptTrade } from "../../../shared/trading";
+import { canAffordMatchBuild, canAffordMatchDevelopment } from "./buildAffordability";
+import { localBotMatchPrefix, localGodBotMatchPrefix, localGodMatchPrefix } from "../../../shared/match";
 import type { MatchAction, MatchCommand, MatchMessage, MatchSnapshot } from "../../../shared/match";
 import { connectLocalMatchHttp, type LocalMatchConnection } from "./localMatchHttp";
 import type { CardFlight } from "./feedback/cardArrivals";
@@ -24,7 +27,10 @@ function localSession(): Session {
   const params = new URLSearchParams(location.search);
   const room = params.get("match") ?? (location.pathname === "/phone" ? "phone-test" : "preview");
   const god = params.get("god");
-  const prefix = god === "" || god === "1" || god === "true" ? localGodMatchPrefix : "local-";
+  const godMode = god === "" || god === "1" || god === "true";
+  const botSetting = params.get("bots");
+  const bots = botSetting === "" || botSetting === "1" || botSetting === "true";
+  const prefix = godMode ? (bots ? localGodBotMatchPrefix : localGodMatchPrefix) : (bots ? localBotMatchPrefix : "local-");
   const instance = prefix + (/^[\w-]{1,110}$/.test(room) ? room : "preview");
   const key = "colonist-guest";
   if (!localGuestToken) {
@@ -41,7 +47,9 @@ function localSession(): Session {
 
 export function useMatch(inDiscord: boolean, session?: Session) {
   const connectionRef = useRef<LocalMatchConnection | null>(null);
-  const [snapshot, setSnapshot] = useState<MatchSnapshot>();
+  const [received, setReceived] = useState<{ snapshot: MatchSnapshot; at: number }>();
+  const snapshot = received?.snapshot;
+  const [expiredRoll, setExpiredRoll] = useState<MatchSnapshot>();
   const [newRoll, setNewRoll] = useState<MatchSnapshot>();
   const [cardMovements, setCardMovements] = useState<CardFlight[]>([]);
   const [connected, setConnected] = useState(false);
@@ -49,7 +57,8 @@ export function useMatch(inDiscord: boolean, session?: Session) {
 
   useEffect(() => {
     setConnected(false);
-    setSnapshot(undefined);
+    setReceived(undefined);
+    setExpiredRoll(undefined);
     setNewRoll(undefined);
     setCardMovements([]);
     setMessage(undefined);
@@ -99,12 +108,12 @@ export function useMatch(inDiscord: boolean, session?: Session) {
           if (update.gameStarted) setCardMovements([]);
           if (receivedSnapshot && ((animateRoll && update.roll?.payouts?.length) || update.cardMovement || update.tradeMovement ||
               update.setupPayouts?.length || update.discoveryPayouts?.length || update.takeAllMovements?.length ||
-              update.takeTwoCards || update.goldCards)) {
+              update.takeTwoCards || update.resourceChoiceCards)) {
             setCardMovements((pending) => [...pending, { ...update, animateRoll }]);
           }
           lastRollTurn = update.roll?.turn;
           receivedSnapshot = true;
-          setSnapshot(update);
+          setReceived({ snapshot: update, at: performance.now() });
           setConnected(true);
           setMessage(undefined);
         } else if (update.type === "error" && typeof update.message === "string") {
@@ -176,33 +185,57 @@ export function useMatch(inDiscord: boolean, session?: Session) {
       : update));
   }, []);
 
+  useEffect(() => {
+    if (!connected || !received) return;
+    const { snapshot: update, at } = received;
+    if (update.rollDeadline === undefined) return;
+    const remaining = update.rollDeadline - update.serverNow - (performance.now() - at);
+    const timer = setTimeout(() => setExpiredRoll(update), Math.max(0, Math.ceil(remaining)));
+    return () => clearTimeout(timer);
+  }, [connected, received]);
+
   const actions = connected ? snapshot?.allowedActions : undefined;
   const canAct = actions?.build === true || actions?.buyDevelopment === true;
-  const canRoll = actions?.roll === true;
+  const canRoll = !!snapshot && !snapshot.spectator && connected && snapshot !== expiredRoll && !snapshot.awaitingNewGame && !snapshot.winnerId &&
+    canRollBeforeDeadline(snapshot.ready, snapshot.activePlayerId, snapshot.yourId, snapshot.rollDeadline, snapshot.serverNow);
   const canEndTurn = actions?.end === true;
   const developmentAvailability = connected ? snapshot?.developmentAvailability ?? {} : {};
   const canDiscard = actions?.discard === true;
   const canMoveRobber = actions?.moveRobber === true;
   const canChooseDevelopment = actions?.chooseDevelopment === true;
-  const canChooseGold = actions?.chooseGold === true;
+  const canChooseResources = actions?.chooseResources === true;
   const canStartTrade = actions?.offerTrade === true || actions?.bankTrade === true;
 
   function act(action: MatchAction) {
     const connection = connectionRef.current;
-    const replyTargets = action.type === "replyTrade" ? snapshot?.tradeReplyTargets?.[action.offerId] : undefined;
-    const allowed = action.type === "replyTrade"
-      ? replyTargets?.replies.includes(action.reply) &&
-        (action.reply !== "confirm" || !!action.partnerId && replyTargets.confirmPlayerIds.includes(action.partnerId))
-      : actions?.[action.type];
-    if (snapshot && connected && allowed && connection) {
-      const command = action.type === "buyDevelopment" ? { ...action, purchaseId: randomId() } : action;
-      return connection.send(JSON.stringify({ ...command, revision: snapshot.revision } satisfies MatchCommand));
+    if (!received || !connected || !connection) return false;
+    const { snapshot, at } = received;
+    if (snapshot.spectator) return false;
+    const now = snapshot.serverNow + (performance.now() - at);
+    if (action.type === "roll") {
+      if (!canRoll || !canRollBeforeDeadline(snapshot.ready, snapshot.activePlayerId, snapshot.yourId, snapshot.rollDeadline, now)) return false;
+    } else if (action.type === "replyTrade") {
+      const replyTargets = snapshot.tradeReplyTargets?.[action.offerId];
+      if (!replyTargets?.replies.includes(action.reply)) return false;
+      if (action.reply === "confirm" && (!action.partnerId || !replyTargets.confirmPlayerIds.includes(action.partnerId))) return false;
+      if (action.reply === "accept") {
+        const offer = snapshot.tradeOffers?.find(({ id }) => id === action.offerId);
+        if (!offer || (offer.expiresAt !== undefined && now >= offer.expiresAt) ||
+            !canAcceptTrade(offer, snapshot.yourId, snapshot.hand.resources)) return false;
+      }
+    } else if (!actions?.[action.type]) {
+      return false;
     }
-    return false;
+    if (action.type === "build" && (!snapshot.options[action.kind].includes(action.target) ||
+        !canAffordMatchBuild(snapshot, action.kind))) return false;
+    if (action.type === "buyDevelopment" && !canAffordMatchDevelopment(snapshot)) return false;
+
+    const command = action.type === "buyDevelopment" ? { ...action, purchaseId: randomId() } : action;
+    return connection.send(JSON.stringify({ ...command, revision: snapshot.revision } satisfies MatchCommand));
   }
 
   return {
     snapshot, newRoll, cardMovements, consumeCardMovements, landResourceCard, connected, message, canAct, canEndTurn, canRoll,
-    canDiscard, canMoveRobber, canChooseDevelopment, canChooseGold, canStartTrade, developmentAvailability, act,
+    canDiscard, canMoveRobber, canChooseDevelopment, canChooseResources, canStartTrade, developmentAvailability, act,
   };
 }

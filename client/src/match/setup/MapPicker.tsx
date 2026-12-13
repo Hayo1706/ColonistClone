@@ -6,7 +6,7 @@ import { drawBoard, initialCamera } from "../../board/rendering/drawBoard";
 import { loadTileSprites } from "../../board/rendering/tileArtwork";
 
 const maps = Array.from(mapCatalog, ([id, layout]) => ({
-  id, name: layout.name ?? id, board: createBoard(layout),
+  id, name: layout.name ?? id, description: layout.description, board: createBoard(layout),
 }));
 
 function MapImage({ board }: { board: Board }) {
@@ -23,7 +23,7 @@ function MapImage({ board }: { board: Board }) {
     });
     return () => { active = false; };
   }, [board]);
-  return <canvas ref={canvas} width={320} height={200} aria-hidden="true" />;
+  return <canvas ref={canvas} width={320} height={320} aria-hidden="true" />;
 }
 
 export function MapPicker({ mapIds, selected, select }: {
@@ -31,19 +31,24 @@ export function MapPicker({ mapIds, selected, select }: {
   selected: string;
   select: (id: string) => void;
 }) {
+  const choices = maps.filter(({ id }) => mapIds.includes(id));
+  const current = choices.find(({ id }) => id === selected);
   return (
-    <fieldset className="map-picker">
-      <legend>Map</legend>
+    <fieldset className="new-game-settings map-picker">
+      <legend>Maps</legend>
       <div className="map-picker-track">
-        {maps.filter(({ id }) => mapIds.includes(id)).map(({ id, name, board }) => (
+        {choices.map(({ id, name, board }) => (
           <label key={id}>
             <input type="radio" name="map" value={id} checked={id === selected}
+              aria-label={name}
               onChange={() => select(id)} />
             <MapImage board={board} />
-            <span>{name}</span>
           </label>
         ))}
       </div>
+      {current && <p className="map-picker-description" aria-live="polite">
+        <strong>{current.name}</strong>{current.description && <span>{current.description}</span>}
+      </p>}
     </fieldset>
   );
 }

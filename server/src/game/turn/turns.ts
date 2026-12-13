@@ -1,15 +1,17 @@
+import { canRollBeforeDeadline } from "../../../../shared/roll";
 import { hasTradeResponders } from "../trading";
 import { activity, mention, recordActivity, recordCardEffects, recordProduction } from "./activityLog";
 import {
   defaultMatchSettings, developmentDeckCounts, dryStreakThreshold, matchConfig, minSetupTurnSeconds, type ActivityLogEntry, type Building, type DevelopmentCard, type DiceRoll, type MatchAction, type MatchPlayer,
-  type MatchSettings, type PlayableDevelopmentCard, type PrivateHand, type ResourceDevelopmentCard, type Road, type TradeOffer,
+  type GameSetupDraft, type MatchSettings, type PlayableDevelopmentCard, type PrivateHand, type ResourceDevelopmentCard, type Road, type TradeOffer,
 } from "../../../../shared/match";
 import { startingRobberTile, type Board, type BoardPosition } from "../../../../shared/board";
 import { distributeResources } from "../resources/production";
 import { beginRobberPhase, expireRobberDiscards, robberTargets, type RobberPhase } from "../robber";
 import type { AwardHolders } from "../scoring/awards";
 import type { CardEffects } from "../cardEffects";
-import { beginGoldChoice, expireGoldChoice, goldRollClaims, type GoldPhase } from "../resources/gold";
+import { beginResourceChoice, expireResourceChoice, type ResourceChoicePhase } from "../resources/resourceChoice";
+import { goldRollClaims } from "../resources/gold";
 import { settleDryRoll } from "../resources/dryStreak";
 import { applyMatchAction } from "./applyMatchAction";
 import { buildOptions } from "../building";
@@ -20,7 +22,11 @@ export type MatchState = {
   seatCount: number;
   expiresAt?: number;
   awaitingNewGame?: true;
+  gameSetupDraft?: GameSetupDraft;
+  gameStartRevision?: number;
   godMode?: true;
+  playtestBots?: true;
+  spectatorIds?: string[];
   players: MatchPlayer[];
   activeSeat: number;
   turn: number;
@@ -38,7 +44,7 @@ export type MatchState = {
   awardHolders: AwardHolders;
   activityLog?: ActivityLogEntry[];
   developmentChoice: ResourceDevelopmentCard | null;
-  goldPhase?: GoldPhase;
+  resourceChoicePhase?: ResourceChoicePhase;
   roadBuildingRemaining?: number;
   diceBag?: [number, number][];
   developmentThisTurn: { activated: boolean; bought: Partial<Record<PlayableDevelopmentCard, number>>; purchaseIds: string[] };
@@ -129,7 +135,7 @@ function rollDice(state: MatchState): DiceRoll {
 }
 
 export function waitingForTrade(state: MatchState) {
-  return state.tradeOffers.some((offer) => hasTradeResponders(state, offer)) && !state.robberPhase && !state.developmentChoice && !state.goldPhase && !state.roadBuildingRemaining;
+  return state.tradeOffers.some((offer) => hasTradeResponders(state, offer)) && !state.robberPhase && !state.developmentChoice && !state.resourceChoicePhase && !state.roadBuildingRemaining;
 }
 
 export function turnClockOpen(state: MatchState, now: number) {
@@ -140,6 +146,12 @@ export function pauseTurn(state: MatchState, now: number) {
   if (state.deadline === null) return;
   state.remainingMs = Math.max(0, state.deadline - now);
   state.deadline = null;
+}
+
+export function addActionTime(state: MatchState) {
+  const bonusMs = 5_000;
+  if (state.deadline === null) state.remainingMs += bonusMs;
+  else state.deadline += bonusMs;
 }
 
 function applyTurnRoll(state: MatchState, now: number) {
@@ -157,21 +169,21 @@ function applyTurnRoll(state: MatchState, now: number) {
   roll.payouts = distributeResources(state, roll.total);
   recordProduction(state, roll.payouts);
   if (dryStreakThreshold(state.settings)) state.dryRollRecipients = roll.payouts.map(({ playerId }) => playerId);
-  beginGoldChoice(state, goldRollClaims(state, roll.total), now);
+  beginResourceChoice(state, goldRollClaims(state, roll.total), now);
 }
 
 export function startOrResumeTurn(state: MatchState, now: number) {
-  if (state.awaitingNewGame || state.developmentChoice || state.goldPhase || state.rollDeadline !== undefined) return;
+  if (state.awaitingNewGame || state.developmentChoice || state.resourceChoicePhase || state.rollDeadline !== undefined) return;
   if (state.setup) {
     state.deadline ??= now + state.remainingMs;
     return;
   }
   if (state.roll?.turn !== state.turn) {
     applyTurnRoll(state, now);
-    if (state.goldPhase) return;
+    if (state.resourceChoicePhase) return;
   }
-  beginGoldChoice(state, settleDryRoll(state), now, "dryStreak");
-  if (state.goldPhase) return;
+  beginResourceChoice(state, settleDryRoll(state), now, "dryStreak");
+  if (state.resourceChoicePhase) return;
   if (state.robberPhase) {
     if (state.robberPhase.discardDeadline !== null) return;
     if (!state.robberPhase.victims?.length && robberTargets(state).length === 0) state.robberPhase = null;
@@ -184,8 +196,7 @@ export function startOrResumeTurn(state: MatchState, now: number) {
 }
 
 export function finishTurn(state: MatchState, now: number, expired = false): CardEffects {
-  const player = mention(state.players[state.activeSeat]?.id);
-  activity(state)`${player}${expired ? " ran out of turn time." : " ended their turn."}`;
+  if (expired) activity(state)`${mention(state.players[state.activeSeat]?.id)} ran out of turn time.`;
   state.robberPhase = null;
   state.roadBuildingRemaining = undefined;
   state.tradeOffers = [];
@@ -207,8 +218,7 @@ export function resolvePendingRoll(state: MatchState, now: number) {
 }
 
 export function canRoll(state: MatchState, ownerId: string, now: number, ready: boolean) {
-  return ready && state.players[state.activeSeat]?.id === ownerId &&
-    state.rollDeadline !== undefined && now < state.rollDeadline;
+  return canRollBeforeDeadline(ready, state.players[state.activeSeat]?.id, ownerId, state.rollDeadline, now);
 }
 
 export function applyRoll(state: MatchState, ownerId: string, now: number, ready: boolean): false | CardEffects {
@@ -229,7 +239,7 @@ export function parseTurnAction(command: { type: unknown }): MatchAction | undef
 }
 
 export function nextDeadline(state: MatchState) {
-  const deadline = Math.min(state.rollDeadline ?? Infinity, state.goldPhase?.deadline ?? Infinity,
+  const deadline = Math.min(state.rollDeadline ?? Infinity, state.resourceChoicePhase?.deadline ?? Infinity,
     state.robberPhase?.discardDeadline ?? state.deadline ?? Infinity,
     ...state.tradeOffers.map(({ expiresAt }) => expiresAt ?? Infinity));
   return Number.isFinite(deadline) ? deadline : null;
@@ -255,11 +265,11 @@ export function advanceExpiredDeadline(state: MatchState, now: number, ready: bo
     startOrResumeTurn(state, now);
     return { discard };
   }
-  const goldPayouts = expireGoldChoice(state, now);
-  if (goldPayouts) {
-    recordCardEffects(state, { goldPayouts });
+  const resourceChoicePayouts = expireResourceChoice(state, now);
+  if (resourceChoicePayouts) {
+    recordCardEffects(state, { resourceChoicePayouts });
     if (ready) startOrResumeTurn(state, now);
-    return { goldPayouts };
+    return { resourceChoicePayouts };
   }
   if (state.deadline !== null && now >= state.deadline) {
     if (state.setup) return expireSetup(state, now);
@@ -275,7 +285,7 @@ function expireSetup(state: MatchState, now: number): CardEffects {
   const ownerId = state.players[state.activeSeat].id;
   activity(state)`${mention(ownerId)} ran out of setup time.`;
   const effects: CardEffects = {};
-  for (let i = 0; i < 2 && state.setup && !state.goldPhase; i += 1) {
+  for (let i = 0; i < 2 && state.setup && !state.resourceChoicePhase; i += 1) {
     const kind = state.setup.vertex === null ? "settlement" : "road";
     const targets = buildOptions(state, ownerId, true).options[kind];
     if (!targets.length) {

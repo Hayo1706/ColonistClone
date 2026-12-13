@@ -1,4 +1,5 @@
 import type { CSSProperties } from "react";
+import { createPortal } from "react-dom";
 import { resources, resourceTypes } from "../../../../shared/board";
 import { costs, type MatchSnapshot } from "../../../../shared/match";
 import { terrainIconUrls } from "../../board/rendering/tileArtwork";
@@ -13,7 +14,7 @@ export function BuildCost({ anchor, snapshot }: { anchor: BuildCostAnchor; snaps
   const cards = resourceTypes.flatMap((resource) => Array.from({ length: costs[kind][resource] ?? 0 }, (_, index) => ({
     resource, index, available: index < (snapshot?.hand.resources[resource] ?? 0),
   })));
-  return (
+  return createPortal(
     <div className="build-cost-tooltip" aria-hidden="true"
       style={{ "--cost-anchor": `${x}px`, "--cost-card-count": message ? 3 : cards.length, top: y } as CSSProperties}>
       {message ? <span className="build-cost-free">{message}</span> : (
@@ -26,6 +27,6 @@ export function BuildCost({ anchor, snapshot }: { anchor: BuildCostAnchor; snaps
           ))}
         </ul>
       )}
-    </div>
+    </div>, document.body
   );
 }

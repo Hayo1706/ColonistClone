@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from "react";
-import { copiesPerResource, resources, resourceTypes, type Resource } from "../../../../shared/board";
+import { copiesPerResource, resourceTypes, type Resource } from "../../../../shared/board";
 import {
-  validBankTrade, canCoverResources, resourceCount,
   type BankTradeRates, type ResourceCounts, type TradeAction,
 } from "../../../../shared/match";
+import { canOfferTrade, canTradeWithBank as canExchangeWithBank } from "../../../../shared/trading";
 import { ResourceCardPicker } from "../cards/ResourceCardPicker";
+import { InlineResourceCard } from "../cards/InlineResourceCard";
 import "./trading.css";
 
 export function TradeComposer({
@@ -22,22 +23,20 @@ export function TradeComposer({
 }) {
   const [receive, setReceive] = useState<ResourceCounts>({});
   const menu = useRef<HTMLElement>(null);
-  const canGive = resourceCount(give) > 0 && canCoverResources(hand, give);
-  const receiveCount = resourceCount(receive);
-  const rateGroups = new Map<string, string[]>();
+  const rateGroups = new Map<string, Resource[]>();
   for (const resource of resourceTypes) {
     for (const rate of rates[resource]) {
       const label = `${rate.give}:${rate.receive}`;
       const group = rateGroups.get(label) ?? [];
-      group.push(resources[resource].label);
+      group.push(resource);
       rateGroups.set(label, group);
     }
   }
   const bankTrade: TradeAction | undefined =
-    canTradeWithBank && canGive && validBankTrade(give, receive, bank, rates)
+    canTradeWithBank && canExchangeWithBank(hand, give, receive, bank, rates)
       ? { type: "bankTrade", give, receive } : undefined;
   const playerTrade: TradeAction | undefined =
-    canOffer && canGive && receiveCount > 0
+    canOffer && canOfferTrade(hand, give, receive)
       ? { type: "offerTrade", give, receive } : undefined;
 
   useEffect(() => {
@@ -90,7 +89,9 @@ export function TradeComposer({
         {Array.from(rateGroups, ([rate, group]) => (
           <div key={rate}>
             <dt>{rate}</dt>
-            <dd>{group.length === resourceTypes.length ? "Any resource" : group.join(", ")}</dd>
+            <dd>{group.length === resourceTypes.length ? "Any resource" : group.map((resource, index) => (
+              <span key={resource}>{index > 0 && " "}<InlineResourceCard resource={resource} /></span>
+            ))}</dd>
           </div>
         ))}
       </dl>

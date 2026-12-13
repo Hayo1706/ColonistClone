@@ -2,14 +2,14 @@ import { activity, mention } from "./turn/activityLog";
 import { payResources } from "./resources/resourceBank";
 import { boardGraph, tileVertices, type BoardEdge } from "../../../shared/boardGraph";
 import { type BoardTile } from "../../../shared/board";
-import { buildKinds, canCoverResources, costs, matchConfig, type BuildKind, type BuildOptions, type MatchAction } from "../../../shared/match";
-import { advanceSetup, recordSetupSettlement, setupPlacementCount, startOrResumeTurn, type MatchState } from "./turn/turns";
+import { buildKinds, canAffordBuild, canAffordDevelopment, costs, matchConfig, type BuildKind, type BuildOptions, type MatchAction } from "../../../shared/match";
+import { addActionTime, advanceSetup, recordSetupSettlement, setupPlacementCount, startOrResumeTurn, type MatchState } from "./turn/turns";
 import { setupSettlementTargets } from "./turn/setupSpace";
 import { checkVictory } from "./scoring/scoring";
 import type { CardEffects } from "./cardEffects";
 import { grantStartingResources, grantTileResources } from "./resources/production";
 import { portSettlementReward } from "./ports/portPriority";
-import { beginGoldChoice } from "./resources/gold";
+import { beginResourceChoice } from "./resources/resourceChoice";
 
 function touches(edge: BoardEdge, vertex: string) {
   return edge.from.id === vertex || edge.to.id === vertex;
@@ -28,7 +28,7 @@ export function buildOptions(state: MatchState, ownerId: string, ready: boolean,
   const options: BuildOptions = { settlement: [], city: [], road: [] };
   const inactive = { options, canBuyDevelopment: false };
   const hand = state.hands[ownerId];
-  if (!ready || state.winnerId || state.robberPhase || state.developmentChoice || state.goldPhase ||
+  if (!ready || state.winnerId || state.robberPhase || state.developmentChoice || state.resourceChoicePhase ||
       state.rollDeadline !== undefined ||
       !hand || state.players[state.activeSeat]?.id !== ownerId) return inactive;
 
@@ -67,13 +67,13 @@ export function buildOptions(state: MatchState, ownerId: string, ready: boolean,
       ownRoadVertices.add(edge.to.id);
     }
   }
-  if (supply.settlement > 0 && (previewCosts || canCoverResources(hand.resources, costs.settlement))) {
+  if (supply.settlement > 0 && (previewCosts || canAffordBuild(hand.resources, "settlement"))) {
     options.settlement = [...vacantVertices].filter((vertex) => ownRoadVertices.has(vertex));
   }
-  if (supply.city > 0 && (previewCosts || canCoverResources(hand.resources, costs.city))) {
+  if (supply.city > 0 && (previewCosts || canAffordBuild(hand.resources, "city"))) {
     options.city = state.buildings.filter((b) => b.ownerId === ownerId && b.kind === "settlement").map((b) => b.vertex);
   }
-  if (supply.road > 0 && (freeRoadsOnly || previewCosts || canCoverResources(hand.resources, costs.road))) {
+  if (supply.road > 0 && (previewCosts || canAffordBuild(hand.resources, "road", freeRoadsOnly ? "road" : undefined))) {
     const connected = (vertex: string) => {
       const building = buildings.get(vertex);
       return building ? building.ownerId === ownerId : ownRoadVertices.has(vertex);
@@ -81,7 +81,7 @@ export function buildOptions(state: MatchState, ownerId: string, ready: boolean,
     options.road = freeRoads.filter(({ from, to }) => connected(from.id) || connected(to.id)).map(({ id }) => id);
   }
   if (freeRoadsOnly) return { options: { settlement: [], city: [], road: options.road }, canBuyDevelopment: false };
-  return { options, canBuyDevelopment: state.deck.length > 0 && canCoverResources(hand.resources, costs.development) };
+  return { options, canBuyDevelopment: canAffordDevelopment(hand.resources, state.deck.length) };
 }
 
 export function applyBuild(state: MatchState, ownerId: string, action: Extract<MatchAction, { type: "build" }>, now: number): false | CardEffects {
@@ -105,7 +105,7 @@ function rewardDiscovery(state: MatchState, ownerId: string, discovered: BoardTi
   activity(state)`${mention(ownerId)} discovered ${discovered.length} ${discovered.length === 1 ? "tile" : "tiles"}.`;
   const payouts = grantTileResources(state, ownerId, discovered);
   const gold = discovered.filter(({ terrain }) => terrain === "gold").length;
-  if (gold) beginGoldChoice(state, { [ownerId]: gold }, now);
+  if (gold) beginResourceChoice(state, { [ownerId]: gold }, now);
   return payouts;
 }
 
@@ -136,8 +136,9 @@ function place(state: MatchState, ownerId: string, kind: BuildKind, target: stri
       }
     } else {
       payResources(state.hands[ownerId].resources, costs[kind]);
+      addActionTime(state);
     }
-    if (portReward) beginGoldChoice(state, { [ownerId]: portReward }, now, "portPriority");
+    if (portReward) beginResourceChoice(state, { [ownerId]: portReward }, now, "portPriority");
     return rewardDiscovery(state, ownerId, discovered, now);
   } else if (kind === "settlement") {
     const grantsStartingResources = recordSetupSettlement(state, target);
@@ -145,7 +146,7 @@ function place(state: MatchState, ownerId: string, kind: BuildKind, target: stri
     const gold = grantsStartingResources ? state.board.tiles.filter((tile) => tile.terrain === "gold" && !tile.fogged &&
       tileVertices(tile).some(({ id }) => id === target)).length : 0;
     const source = portReward ? (gold ? "portAndGold" : "portPriority") : undefined;
-    if (gold || portReward) beginGoldChoice(state, { [ownerId]: gold + portReward }, now, source);
+    if (gold || portReward) beginResourceChoice(state, { [ownerId]: gold + portReward }, now, source);
     return payouts;
   } else {
     const payouts = rewardDiscovery(state, ownerId, discovered, now);

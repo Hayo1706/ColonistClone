@@ -58,7 +58,7 @@ export function recordCardEffects(state: MatchState, effects: CardEffects) {
     const count = resourceCount(cards);
     activity(state)`${mention(id)} discarded ${count} ${count === 1 ? "card" : "cards"}${effects.discard?.automatic ? " when time ran out" : ""}.`;
   }
-  for (const [id, cards] of Object.entries(effects.goldPayouts ?? {})) {
+  for (const [id, cards] of Object.entries(effects.resourceChoicePayouts ?? {})) {
     const count = resourceCount(cards);
     activity(state)`${mention(id)} received ${count} bonus ${count === 1 ? "resource" : "resources"}.`;
   }

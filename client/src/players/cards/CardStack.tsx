@@ -1,5 +1,6 @@
 import type { CSSProperties, ReactNode } from "react";
 import { cardStackDepth } from "./cardStackDepth";
+import { ScoreboardTooltip } from "../scoreboard/ScoreboardTooltip";
 
 export const developmentCardColor = "#8d65ba";
 export const resourceBackColor = "#b9ccd8";
@@ -43,7 +44,6 @@ export function CardStack({
       aria-description={typeof scoreboardTooltip === "string" ? scoreboardTooltip : undefined}
       data-card-target={animationTarget}
       title={inspect || scoreboardTooltip ? undefined : description}
-      data-scoreboard-tooltip={!!scoreboardTooltip || undefined}
       data-dim-face={dimFace || undefined}
       className={`card-stack${(muted ?? (count === 0 && !faceDown)) ? " card-stack--empty" : ""}`}
       style={style}
@@ -82,10 +82,10 @@ export function CardStack({
               disabled={action.disabled} onClick={action.run}>{content}</button>
           : <div className="card-face">{content}</div>}
       </div>
-      {scoreboardTooltip && <span className="scoreboard-points-tooltip" aria-hidden="true">
+      {scoreboardTooltip && <ScoreboardTooltip>
         <strong>{count}</strong><span>{label}</span>
         {typeof scoreboardTooltip === "string" && <span>{scoreboardTooltip}</span>}
-      </span>}
+      </ScoreboardTooltip>}
       {controls}
       {faceDown && <span className="card-caption" aria-hidden="true">{label}</span>}
     </li>

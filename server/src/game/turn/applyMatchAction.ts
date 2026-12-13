@@ -3,13 +3,15 @@ import type { MatchAction } from "../../../../shared/match";
 import { applyBuild } from "../building";
 import type { CardEffects } from "../cardEffects";
 import { applyDevelopmentChoice, applyDevelopmentPlay, applyDevelopmentPurchase } from "../development";
-import { applyGoldChoice } from "../resources/gold";
+import { applyResourceChoice } from "../resources/resourceChoice";
 import { applyDiscard, applyRobberMove } from "../robber";
 import { applyTradeAction } from "../trading";
 import { applyEndTurn, applyRoll, turnClockOpen, type MatchState } from "./turns";
 
+type GameplayAction = Exclude<MatchAction, { type: "newGame" | "updateGameSetup" }>;
+
 export function applyMatchAction(
-  state: MatchState, ownerId: string, action: Exclude<MatchAction, { type: "newGame" }>, now: number,
+  state: MatchState, ownerId: string, action: GameplayAction, now: number,
   revision = state.revision, ready = true,
 ): false | CardEffects {
   const previousAwards = { ...state.awardHolders };
@@ -27,13 +29,13 @@ export function applyMatchAction(
 }
 
 function applyAction(
-  state: MatchState, ownerId: string, action: Exclude<MatchAction, { type: "newGame" }>, now: number,
+  state: MatchState, ownerId: string, action: GameplayAction, now: number,
   revision: number, ready: boolean,
 ): false | CardEffects {
   if (state.winnerId) return false;
   if (action.type === "roll") return applyRoll(state, ownerId, now, ready);
-  if (action.type === "chooseGold") return applyGoldChoice(state, ownerId, action, now, ready);
-  if (state.goldPhase) return false;
+  if (action.type === "chooseResources") return applyResourceChoice(state, ownerId, action, now, ready);
+  if (state.resourceChoicePhase) return false;
   if (action.type === "bankTrade" || action.type === "offerTrade" || action.type === "replyTrade") {
     return applyTradeAction(state, ownerId, action, now, revision, ready);
   }

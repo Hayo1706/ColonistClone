@@ -14,16 +14,28 @@ export function validSeatCount(value: unknown): value is number {
 }
 export const localGodMatchPrefix = "local-god~";
 
+export const localBotMatchPrefix = "local-bots~";
+export const localGodBotMatchPrefix = localGodMatchPrefix + "bots~";
+
 export function validMatchInstance(instance: string) {
   return /^[\w-]{1,128}$/.test(instance) ||
-    (instance.startsWith(localGodMatchPrefix) && /^[\w-]{1,110}$/.test(instance.slice(localGodMatchPrefix.length)));
+    [localGodMatchPrefix, localBotMatchPrefix, localGodBotMatchPrefix].some((prefix) =>
+      instance.startsWith(prefix) && /^[\w-]{1,110}$/.test(instance.slice(prefix.length)));
 }
 export const minTurnSeconds = 10;
 export const minSetupTurnSeconds = 30;
-export const maxTurnSeconds = 120;
 export const defaultMapId = "classic";
 export type MatchSettings = { expansionId?: ExpansionId; portCityOneToOne?: boolean; maxCards: number; winningPoints: number; turnSeconds: number; balancedDice?: boolean; friendlyRobber?: boolean; mapId?: string; dryStreakBonus?: boolean; dryStreakRolls?: number };
-export const maxDryStreakRolls = 20;
+export type GameSetupDraft = {
+  revision?: number;
+  settings?: MatchSettings;
+  seatCount?: number;
+  seatLineup?: (string | null)[];
+  previewCheats?: boolean;
+  previewKnights?: boolean;
+  previewAssignment?: "random" | "choose";
+};
+export type GameSetupChange = Omit<GameSetupDraft, "revision" | "settings"> & { settings?: Partial<MatchSettings> };
 export function dryStreakThreshold(settings: MatchSettings) {
   return settings.dryStreakRolls ?? (settings.dryStreakBonus ? 3 : 0);
 }
@@ -37,24 +49,39 @@ export const pieterMatchSettings: MatchSettings = {
   balancedDice: true,
 };
 export const tradeResponseMs = 20_000;
-export const maxCardLimit = 200;
 export const awardPoints = 2;
 export const developmentDeckCounts = { guard: 16, roadCrew: 2, harvest: 3, tradeControl: 3, bonusPoint: 6 } as const;
 export const maxWinningPoints = matchConfig.supply.settlement + 2 * matchConfig.supply.city + developmentDeckCounts.bonusPoint + 2 * awardPoints;
+
+export const matchSettingsBounds = {
+  maxCards: { min: 1, max: 200 },
+  winningPoints: { min: 1, max: maxWinningPoints },
+  turnSeconds: { min: minTurnSeconds, max: 120 },
+  dryStreakRolls: { min: 0, max: 20 },
+} as const;
+
+export const minEnabledDryStreakRolls = matchSettingsBounds.dryStreakRolls.min + 1;
+
+export function portCityOneToOneEnabled(settings: MatchSettings) {
+  return settings.portCityOneToOne ?? true;
+}
+
+function validSettingNumber(value: unknown, { min, max }: { min: number; max: number }) {
+  return typeof value === "number" && Number.isInteger(value) && value >= min && value <= max;
+}
 
 export function validMatchSettings(value: unknown): value is MatchSettings {
   if (!value || typeof value !== "object" || !("maxCards" in value) || !("winningPoints" in value) ||
       !("turnSeconds" in value)) return false;
   const { maxCards, winningPoints, turnSeconds } = value;
-  return typeof maxCards === "number" && Number.isInteger(maxCards) && maxCards >= 1 && maxCards <= maxCardLimit
-    && typeof winningPoints === "number" && Number.isInteger(winningPoints) && winningPoints >= 1 && winningPoints <= maxWinningPoints
-    && typeof turnSeconds === "number" && Number.isInteger(turnSeconds) && turnSeconds >= minTurnSeconds && turnSeconds <= maxTurnSeconds
+  return validSettingNumber(maxCards, matchSettingsBounds.maxCards)
+    && validSettingNumber(winningPoints, matchSettingsBounds.winningPoints)
+    && validSettingNumber(turnSeconds, matchSettingsBounds.turnSeconds)
     && (!("balancedDice" in value) || typeof value.balancedDice === "boolean")
     && (!("mapId" in value) || value.mapId === undefined || typeof value.mapId === "string")
     && (!("dryStreakBonus" in value) || value.dryStreakBonus === undefined || typeof value.dryStreakBonus === "boolean")
     && (!("dryStreakRolls" in value) || value.dryStreakRolls === undefined ||
-      typeof value.dryStreakRolls === "number" && Number.isInteger(value.dryStreakRolls) &&
-      value.dryStreakRolls >= 0 && value.dryStreakRolls <= maxDryStreakRolls)
+      validSettingNumber(value.dryStreakRolls, matchSettingsBounds.dryStreakRolls))
     && (!("portCityOneToOne" in value) || value.portCityOneToOne === undefined || typeof value.portCityOneToOne === "boolean")
     && (!("friendlyRobber" in value) || typeof value.friendlyRobber === "boolean");
 }
@@ -79,46 +106,19 @@ export function resourceCount(cards: ResourceCounts) {
 export function canCoverResources(hand: ResourceCounts, cards: ResourceCounts) {
   return resourceTypes.every((resource) => (hand[resource] ?? 0) >= (cards[resource] ?? 0));
 }
+export function validResourceCounts(value: unknown): value is ResourceCounts {
+  return !!value && typeof value === "object" && !Array.isArray(value) &&
+    Object.entries(value).every(([key, count]) =>
+      resourceTypes.some((resource) => resource === key) &&
+      typeof count === "number" && Number.isSafeInteger(count) && count >= 0);
+}
+
 export type PrivateHand = { resources: ResourceCounts; development: Partial<Record<DevelopmentCard, number>> };
 export const bankTradeRate = 4;
 export type BankTradeRate = { give: number; receive: number };
 export type BankTradeRates = Record<Resource, BankTradeRate[]>;
 export type PortUpgrade = BoardPosition & { rate: BankTradeRate };
 export const defaultBankTradeRate: BankTradeRate = { give: bankTradeRate, receive: 1 };
-
-function possibleTradeOutputs(paid: number, rates: BankTradeRate[], limit: number) {
-  const outputs = Array.from({ length: paid + 1 }, () => new Set<number>());
-  outputs[0].add(0);
-  for (let count = 1; count <= paid; count += 1) {
-    for (const rate of rates) {
-      if (count < rate.give) continue;
-      for (const output of outputs[count - rate.give]) {
-        if (output + rate.receive <= limit) outputs[count].add(output + rate.receive);
-      }
-    }
-  }
-  return outputs[paid];
-}
-
-export function validBankTrade(give: ResourceCounts, receive: ResourceCounts, bank: ResourceCounts, rates: BankTradeRates) {
-  const total = resourceCount(receive);
-  if (!total || !canCoverResources(bank, receive)) return false;
-  let totals = new Set([0]);
-  for (const resource of resourceTypes) {
-    // Payments of this resource can only fund cards of other resource types.
-    const limit = total - (receive[resource] ?? 0);
-    const outputs = possibleTradeOutputs(give[resource] ?? 0, rates[resource], limit);
-    const combined = new Set<number>();
-    for (const previous of totals) {
-      for (const output of outputs) {
-        if (previous + output <= total) combined.add(previous + output);
-      }
-    }
-    if (!combined.size) return false;
-    totals = combined;
-  }
-  return totals.has(total);
-}
 
 export const maxTradeOffers = 3;
 export const tradeReplies = ["accept", "confirm", "decline"] as const;
@@ -147,12 +147,29 @@ export const costs: Record<BuildKind | "development", ResourceCounts> = {
   development: { wool: 1, grain: 1, ore: 1 },
 };
 
+export function canAffordBuild(hand: ResourceCounts, kind: BuildKind, freePiece?: BuildKind) {
+  return kind === freePiece || canCoverResources(hand, costs[kind]);
+}
+
+export function canAffordDevelopment(hand: ResourceCounts, cardsRemaining: number) {
+  return cardsRemaining > 0 && canCoverResources(hand, costs.development);
+}
+
 export type Building = { ownerId: string; vertex: string; kind: "settlement" | "city" };
 export type Road = { ownerId: string; edge: string };
 export type BuildOptions = Record<BuildKind, string[]>;
 export type Setup = { index: number; total: number; piece: "settlement" | "road" };
 
 export type MatchPlayer = { id: string; name: string; avatar?: string };
+
+export function isMatchBot(id: string) {
+  return id.startsWith("playtest-bot-");
+}
+
+export function botForDraftSlot(id: string): MatchPlayer | undefined {
+  const slot = /^bot:([1-8])$/.exec(id)?.[1];
+  if (slot) return { id: `playtest-bot-${slot}`, name: `Bot ${slot}` };
+}
 type PlayerAward = { count: number; held: boolean };
 export type PlayerAwards = { longestRoad: PlayerAward; largestArmy: PlayerAward };
 export const awardMinimums = { longestRoad: 5, largestArmy: 3 } as const;
@@ -194,13 +211,19 @@ export type ActivityLogMention = { playerId: string; start: number; end: number 
 export type ActivityLogEntry = { id: number; message: string; mentions?: ActivityLogMention[] };
 
 export type MatchSnapshot = {
+  spectator?: true;
+  spectatorId?: string;
+  playtestBots?: true;
   awaitingNewGame?: true;
+  gameSetupDraft?: GameSetupDraft;
+  gameStartRevision?: number;
   seatCount: number;
   allowedActions: MatchActionAvailability;
   tradeReplyTargets: TradeReplyTargets;
   type: "snapshot";
   board: Board;
   players: PublicPlayer[];
+  connectedPlayers?: MatchPlayer[];
   yourId: string;
   activePlayerId: string | null;
   turn: number;
@@ -220,12 +243,12 @@ export type MatchSnapshot = {
   tradeMovement?: TradeMovement;
   takeAllMovements?: ResourceTransfer[];
   takeTwoCards?: ResourceCounts;
-  goldCards?: ResourceCounts;
+  resourceChoiceCards?: ResourceCounts;
   dryStreak?: number;
   bankTradeRates: BankTradeRates;
   portUpgrades?: PortUpgrade[];
   activityLog?: ActivityLogEntry[];
-  goldChoice?: { id: number; required: number; playerIds: string[]; deadline: number; source?: ResourceChoiceSource };
+  resourceChoice?: { id: number; required: number; playerIds: string[]; deadline: number; source?: ResourceChoiceSource };
   setupPayouts?: ResourcePayout[];
   discoveryPayouts?: ResourcePayout[];
   gameStarted?: true;
@@ -245,9 +268,12 @@ export type MatchSnapshot = {
 };
 
 export type MatchAction = { type: "end" } | { type: "roll" } | { type: "build"; kind: BuildKind; target: string }
-  | { type: "buyDevelopment"; purchaseId?: string } | { type: "newGame"; settings: MatchSettings; seatCount?: number }
+  | { type: "buyDevelopment"; purchaseId?: string }
+  | { type: "newGame"; settings: MatchSettings; seatCount?: number; seatPlayerIds?: string[];
+    seatLineup?: (string | null)[]; setupRevision?: number; confirmReset?: true }
+  | { type: "updateGameSetup"; change: GameSetupChange }
   | { type: "playDevelopment"; card: PlayableDevelopmentCard } | { type: "chooseDevelopment"; cards: ResourceCounts }
-  | { type: "chooseGold"; id: number; cards: ResourceCounts }
+  | { type: "chooseResources"; id: number; cards: ResourceCounts }
   | { type: "discard"; rollId: number; cards: ResourceCounts } | { type: "moveRobber"; target: BoardPosition }
   | { type: "chooseRobberVictim"; playerId: string }
   | TradeAction;

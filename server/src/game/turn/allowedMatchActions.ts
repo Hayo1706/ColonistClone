@@ -1,19 +1,19 @@
 import type { MatchActionAvailability, MatchSnapshot } from "../../../../shared/match";
 import type { buildOptions } from "../building";
-import { tradingOpen } from "../trading";
+import { canOpenTradeOffer, tradingOpen } from "../trading";
 import { canRoll, turnClockOpen, type MatchState } from "./turns";
 
-type Choices = Pick<MatchSnapshot, "robberStep" | "developmentStep" | "developmentAvailability" | "goldChoice"> & {
+type Choices = Pick<MatchSnapshot, "robberStep" | "developmentStep" | "developmentAvailability" | "resourceChoice"> & {
   build: ReturnType<typeof buildOptions>;
 };
 
 export function allowedMatchActions(
   state: MatchState, playerId: string, ready: boolean, now: number,
-  { build, robberStep, developmentStep, developmentAvailability, goldChoice }: Choices,
+  { build, robberStep, developmentStep, developmentAvailability, resourceChoice }: Choices,
 ): MatchActionAvailability {
-  const actions: MatchActionAvailability = { newGame: true };
+  const actions: MatchActionAvailability = { newGame: true, updateGameSetup: true };
   if (state.awaitingNewGame || state.winnerId) return actions;
-  if (goldChoice?.required) actions.chooseGold = true;
+  if (resourceChoice?.required) actions.chooseResources = true;
   if (!ready) return actions;
   if (robberStep?.type === "discard" && robberStep.required > 0) actions.discard = true;
 
@@ -21,7 +21,7 @@ export function allowedMatchActions(
   const clockOpen = turnClockOpen(state, now);
   if (active && tradingOpen(state, now)) {
     actions.bankTrade = true;
-    actions.offerTrade = true;
+    if (canOpenTradeOffer(state, playerId)) actions.offerTrade = true;
   }
   if (!active) return actions;
   if (canRoll(state, playerId, now, ready)) actions.roll = true;
@@ -29,7 +29,7 @@ export function allowedMatchActions(
     if (robberStep?.type === "move") actions.moveRobber = true;
     if (robberStep?.type === "victim") actions.chooseRobberVictim = true;
   }
-  if (state.goldPhase || state.robberPhase || state.rollDeadline !== undefined) return actions;
+  if (state.resourceChoicePhase || state.robberPhase || state.rollDeadline !== undefined) return actions;
   if (developmentStep?.type === "choose") actions.chooseDevelopment = true;
   if (state.developmentChoice || (!state.setup && !clockOpen)) return actions;
 

@@ -2,18 +2,19 @@ import { resetDryStreak } from "./resources/dryStreak";
 import { checkVictory } from "./scoring/scoring";
 import { resourceTypes, type Resource } from "../../../shared/board";
 import {
-  costs, playableDevelopmentCards, type MatchAction, type DevelopmentAvailability, type DevelopmentStatus,
+  costs, playableDevelopmentCards, resourceCount, validResourceCounts, type MatchAction, type DevelopmentAvailability, type DevelopmentStatus,
   type DevelopmentStep, type PlayableDevelopmentCard,
   type ResourceCounts,
 } from "../../../shared/match";
+import { selectedResource, validResourceSelection } from "../../../shared/resourceSelection";
 import { robberTargets } from "./robber";
-import { pauseTurn, startOrResumeTurn, turnClockOpen, type MatchState } from "./turn/turns";
-import { payResources, resourceBank, validResourceCounts } from "./resources/resourceBank";
+import { addActionTime, pauseTurn, startOrResumeTurn, turnClockOpen, type MatchState } from "./turn/turns";
+import { payResources, resourceBank } from "./resources/resourceBank";
 import type { CardEffects } from "./cardEffects";
 import { buildOptions } from "./building";
 
 function harvestSize(bank: Record<Resource, number>) {
-  return Math.min(2, Object.values(bank).reduce((sum, count) => sum + count, 0));
+  return Math.min(2, resourceCount(bank));
 }
 
 export function developmentAvailabilityFor(
@@ -46,6 +47,7 @@ export function playDevelopment(state: MatchState, playerId: string, card: Playa
   const hand = state.hands[playerId].development;
   hand[card] = (hand[card] ?? 0) - 1;
   state.developmentThisTurn.activated = true;
+  addActionTime(state);
   if (card === "guard") {
     state.robberCardsPlayed[playerId] = (state.robberCardsPlayed[playerId] ?? 0) + 1;
     state.robberPhase = { rollId: state.revision, discards: {}, discardDeadline: null };
@@ -61,21 +63,20 @@ export function playDevelopment(state: MatchState, playerId: string, card: Playa
 
 function resolveDevelopment(state: MatchState, playerId: string, cards: ResourceCounts): false | CardEffects {
   const choice = state.developmentChoice;
-  if (!choice || !validResourceCounts(cards)) return false;
-  const total = Object.values(cards).reduce((sum, count) => sum + count, 0);
+  if (!choice) return false;
   const hand = state.hands[playerId].resources;
   const effects: CardEffects = {};
   if (choice === "harvest") {
     const bank = resourceBank(state);
-    if (total !== harvestSize(bank) || resourceTypes.some((resource) => (cards[resource] ?? 0) > bank[resource])) return false;
+    const required = harvestSize(bank);
+    if (!validResourceSelection(cards, required, bank)) return false;
     for (const resource of resourceTypes) {
       const count = cards[resource] ?? 0;
       if (count > 0) hand[resource] = (hand[resource] ?? 0) + count;
     }
-    if (total > 0) effects.takeTwo = { playerId, cards };
+    if (required > 0) effects.takeTwo = { playerId, cards };
   } else {
-    if (total !== 1) return false;
-    const resource = resourceTypes.find((resource) => cards[resource] === 1);
+    const resource = selectedResource(cards);
     if (!resource) return false;
     for (const { id } of state.players) {
       if (id === playerId) continue;
@@ -130,6 +131,7 @@ export function applyDevelopmentPurchase(state: MatchState, ownerId: string, act
   const hand = state.hands[ownerId];
   const [card] = state.deck.splice(Math.floor(Math.random() * state.deck.length), 1);
   payResources(hand.resources, costs.development);
+  addActionTime(state);
   hand.development[card] = (hand.development[card] ?? 0) + 1;
   const effects: CardEffects = { purchase: { playerId: ownerId, card } };
   if (purchaseId) purchaseIds.push(purchaseId);

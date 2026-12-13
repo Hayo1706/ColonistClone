@@ -1,6 +1,6 @@
 import { PlayerName } from "../../players/PlayerName";
 import { PlayerAvatar } from "../../players/PlayerAvatar";
-import { useEffect, useRef, type CSSProperties } from "react";
+import { useEffect, type CSSProperties, type RefObject } from "react";
 import { scoreCategories, type PublicPlayer } from "../../../../shared/match";
 import { seatColor } from "../seatColors";
 import "./victory-dialog.css";
@@ -43,18 +43,18 @@ function DiceHistory({ counts, lastRolledTurn }: { counts: Record<number, number
   );
 }
 
-export function VictoryDialog({ winnerId, players, rollCounts = {}, lastRolledTurn, apiRoot }: {
+export function VictoryDialog({ winnerId, players, rollCounts = {}, lastRolledTurn, apiRoot, dialog }: {
   winnerId: string; players: PublicPlayer[]; rollCounts?: Record<number, number>; lastRolledTurn: number;
+  dialog: RefObject<HTMLDialogElement>;
   apiRoot: string;
 }) {
-  const dialog = useRef<HTMLDialogElement>(null);
   const winnerSeat = players.findIndex(({ id }) => id === winnerId);
   const winner = players[winnerSeat];
 
   useEffect(() => {
     const element = dialog.current;
     if (element && !element.open) element.showModal();
-  }, [winnerId]);
+  }, [dialog, winnerId]);
 
   return (
     <dialog ref={dialog} className="victory-dialog" aria-labelledby="victory-title">
@@ -63,32 +63,34 @@ export function VictoryDialog({ winnerId, players, rollCounts = {}, lastRolledTu
       </div>
       {winner && <PlayerAvatar player={winner} apiRoot={apiRoot} seat={winnerSeat} className="victory-avatar" />}
       <h2 id="victory-title"><PlayerName name={winner?.name ?? "Player"} seat={winnerSeat} /> wins!</h2>
-      <table className="victory-table" aria-label="Final score breakdown">
-        <thead>
-          <tr>
-            <th scope="col">Points from</th>
-            {players.map(({ id, name }, index) => (
-              <th key={id} scope="col" style={{ "--winner-seat-color": seatColor(index) } as CSSProperties}>
-                <span className="victory-seat" aria-hidden="true" /><PlayerName name={name} seat={index} />
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {scoreCategories.map(([category, label]) => (
-            <tr key={category}>
-              <th scope="row">{label}</th>
-              {players.map(({ id, finalScore }) => <td key={id}>{finalScore?.[category] ?? "–"}</td>)}
+      <div className="victory-table-scroll" role="region" aria-label="Final scores" tabIndex={0}>
+        <table className="victory-table" aria-label="Final score breakdown">
+          <thead>
+            <tr>
+              <th scope="col">Points from</th>
+              {players.map(({ id, name }, index) => (
+                <th key={id} scope="col" style={{ "--winner-seat-color": seatColor(index) } as CSSProperties}>
+                  <span className="victory-seat" aria-hidden="true" /><PlayerName name={name} seat={index} />
+                </th>
+              ))}
             </tr>
-          ))}
-        </tbody>
-        <tfoot>
-          <tr>
-            <th scope="row">Total</th>
-            {players.map(({ id, points }) => <td key={id} data-winner={id === winnerId || undefined}>{points}</td>)}
-          </tr>
-        </tfoot>
-      </table>
+          </thead>
+          <tbody>
+            {scoreCategories.map(([category, label]) => (
+              <tr key={category}>
+                <th scope="row">{label}</th>
+                {players.map(({ id, finalScore }) => <td key={id}>{finalScore?.[category] ?? "–"}</td>)}
+              </tr>
+            ))}
+          </tbody>
+          <tfoot>
+            <tr>
+              <th scope="row">Total</th>
+              {players.map(({ id, points }) => <td key={id} data-winner={id === winnerId || undefined}>{points}</td>)}
+            </tr>
+          </tfoot>
+        </table>
+      </div>
       <DiceHistory counts={rollCounts} lastRolledTurn={lastRolledTurn} />
       <button type="button" className="end-turn-button" onClick={() => dialog.current?.close()}>View board</button>
     </dialog>

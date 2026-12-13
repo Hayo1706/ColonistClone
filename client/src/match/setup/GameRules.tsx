@@ -1,5 +1,6 @@
-import { useState, type ReactNode } from "react";
-import { maxDryStreakRolls } from "../../../../shared/match";
+import { useId, useState, type ReactNode } from "react";
+import { matchSettingsBounds, minEnabledDryStreakRolls, type GameSetupChange } from "../../../../shared/match";
+import { InlineResourceCard } from "../../players/cards/InlineResourceCard";
 import { SettingsSlider } from "./SettingsSlider";
 import "./gameRules.css";
 
@@ -30,7 +31,8 @@ function abilityUnavailable(ability: typeof abilities[number], knights: boolean,
   if (ability.players && ability.players !== players) return "Requires exactly 4 players.";
 }
 
-export function GameRules({ portPriority, changePortPriority, portCityOneToOne, changePortCityOneToOne, players, dryStreakRolls, changeDryStreak }: {
+export function GameRules({ portPriority, changePortPriority, portCityOneToOne, changePortCityOneToOne,
+  players, dryStreakRolls, changeDryStreak, cheats, knights, assignment, changePreview }: {
   portPriority: boolean;
   changePortPriority: (enabled: boolean) => void;
   portCityOneToOne: boolean;
@@ -38,11 +40,12 @@ export function GameRules({ portPriority, changePortPriority, portCityOneToOne, 
   players: number;
   dryStreakRolls: number;
   changeDryStreak: (rolls: number) => void;
+  cheats: boolean;
+  knights: boolean;
+  assignment: "random" | "choose";
+  changePreview: (change: GameSetupChange) => void;
 }) {
   const [lastDryStreak, setLastDryStreak] = useState(3);
-  const [cheats, setCheats] = useState(false);
-  const [knights, setKnights] = useState(false);
-  const [assignment, setAssignment] = useState("random");
   const replacedAbilities = abilities.filter((ability) => ability.requiresDevelopmentCards).length;
 
   return (
@@ -55,7 +58,7 @@ export function GameRules({ portPriority, changePortPriority, portCityOneToOne, 
           changeDryStreak(enabled ? lastDryStreak : 0);
         }}
         settings={
-          <SettingsSlider name="dryStreakRolls" label="Rolls without resources" min={1} max={maxDryStreakRolls}
+          <SettingsSlider name="dryStreakRolls" label="Rolls without resources" min={minEnabledDryStreakRolls} max={matchSettingsBounds.dryStreakRolls.max}
             value={dryStreakRolls} unit="rolls" change={changeDryStreak} />
         }>
         <p>Choose one resource after the configured number of consecutive rolls without receiving resources.</p>
@@ -76,18 +79,18 @@ export function GameRules({ portPriority, changePortPriority, portCityOneToOne, 
         </ul>
       </GameRule>
       <GameRule title="Cheat Mode" description="Start with a unique ability." preview
-        checked={cheats} change={setCheats}
+        checked={cheats} change={(enabled) => changePreview({ previewCheats: enabled })}
         settings={
           <>
             <label>
               Starting ability
-              <select value={assignment} onChange={(event) => setAssignment(event.currentTarget.value)}>
+              <select value={assignment} onChange={(event) =>
+                changePreview({ previewAssignment: event.currentTarget.value === "choose" ? "choose" : "random" })}>
                 <option value="random">Random assignment</option>
                 <option value="choose">Choose 1 of 3</option>
               </select>
             </label>
-            <details>
-              <summary>Preview ability pool</summary>
+            <RuleDetails title="Preview ability pool">
               <ul className="game-rule-abilities">
                 {abilities.map((ability) => {
                   const reason = abilityUnavailable(ability, knights, players);
@@ -100,14 +103,14 @@ export function GameRules({ portPriority, changePortPriority, portCityOneToOne, 
                   );
                 })}
               </ul>
-            </details>
+            </RuleDetails>
           </>
         }>
         <p>Each ability changes a specific game rule. The available abilities depend on the enabled rules and player count.</p>
       </GameRule>
       <GameRule title="Knights Mode" description="Play with knights on the board." preview
-        checked={knights} change={setKnights}>
-        <p>Spend wheat, ore, and wool to place a knight on a tile you border. Placing a knight on the robber’s tile drives the robber away.</p>
+        checked={knights} change={(enabled) => changePreview({ previewKnights: enabled })}>
+        <p>Spend <InlineResourceCard resource="grain" />, <InlineResourceCard resource="ore" />, and <InlineResourceCard resource="wool" /> to place a knight on a tile you border. Placing a knight on the robber’s tile drives the robber away.</p>
         <p>Sacrifice a knight to remove a rival knight on an adjacent tile.</p>
       </GameRule>
       <div role="status" className="game-rule-unavailable">
@@ -132,11 +135,35 @@ function GameRule({ title, description, checked, change, children, settings, pre
         <input type="checkbox" checked={checked} onChange={(event) => change(event.currentTarget.checked)} />
         <span><strong>{title}</strong>{preview && <small className="game-rule-preview">Preview</small>}<span className="game-rules-note">{description}</span></span>
       </label>
-      {checked && settings && <div className="game-rule-options">{settings}</div>}
-      <details>
-        <summary>{title} details</summary>
+      {settings && <RuleReveal expanded={checked}>
+        <div className="game-rule-options">{settings}</div>
+      </RuleReveal>}
+      <RuleDetails title={`${title} details`}>
         <div className="game-rule-details">{children}</div>
+      </RuleDetails>
+    </div>
+  );
+}
+
+function RuleDetails({ title, children }: { title: string; children: ReactNode }) {
+  const [expanded, setExpanded] = useState(false);
+  const id = useId();
+  return (
+    <>
+      <details onToggle={(event) => setExpanded(event.currentTarget.open)}>
+        <summary aria-controls={id}>{title}</summary>
       </details>
+      <RuleReveal id={id} expanded={expanded}>{children}</RuleReveal>
+    </>
+  );
+}
+
+function RuleReveal({ id, expanded, children }: { id?: string; expanded: boolean; children: ReactNode }) {
+  return (
+    <div id={id} className="game-rule-reveal" data-expanded={expanded} aria-hidden={!expanded}>
+      <div className="game-rule-reveal-content" ref={(element) => { if (element) element.inert = !expanded; }}>
+        {children}
+      </div>
     </div>
   );
 }

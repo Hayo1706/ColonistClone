@@ -1,4 +1,4 @@
-import { longestRoadPath } from "../../../../shared/longestRoad";
+import { playerLongestRoadPath } from "../../../../shared/longestRoad";
 import { boardGraph } from "../../../../shared/boardGraph";
 import { awardMinimums, type PlayerAwards } from "../../../../shared/match";
 import type { MatchState } from "../turn/turns";
@@ -16,14 +16,11 @@ function awardHolder(players: AwardProgress[], award: keyof PlayerAwards, minimu
 
 function awardProgress(state: MatchState): AwardProgress[] {
   const { edges } = boardGraph(state.board);
-  return state.players.map(({ id }) => {
-    const roads = state.roads.flatMap(({ ownerId, edge }) => {
-      const road = ownerId === id ? edges.get(edge) : undefined;
-      return road ? [road] : [];
-    });
-    const blocked = new Set(state.buildings.filter(({ ownerId }) => ownerId !== id).map(({ vertex }) => vertex));
-    return { id, longestRoad: longestRoadPath(roads, blocked).length, largestArmy: state.robberCardsPlayed[id] ?? 0 };
-  });
+  return state.players.map(({ id }) => ({
+    id,
+    longestRoad: playerLongestRoadPath(id, state.roads, state.buildings, edges).length,
+    largestArmy: state.robberCardsPlayed[id] ?? 0,
+  }));
 }
 
 export function updateAwardHolders(state: MatchState) {

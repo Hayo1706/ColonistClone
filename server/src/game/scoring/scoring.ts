@@ -1,10 +1,10 @@
-import { awardPoints, type PrivateHand, type ScoreBreakdown } from "../../../../shared/match";
+import { awardPoints, resourceCount, type PrivateHand, type ScoreBreakdown } from "../../../../shared/match";
 import { updateAwardHolders } from "./awards";
 import type { MatchState } from "../turn/turns";
 
 export function cardCounts(hand: PrivateHand) {
   return {
-    resourceCount: Object.values(hand.resources).reduce((total, count) => total + count, 0),
+    resourceCount: resourceCount(hand.resources),
     developmentCount: Object.values(hand.development).reduce((total, count) => total + count, 0),
   };
 }
@@ -35,7 +35,7 @@ export function checkVictory(state: MatchState) {
   state.deadline = null;
   state.robberPhase = null;
   state.developmentChoice = null;
-  state.goldPhase = undefined;
+  state.resourceChoicePhase = undefined;
   state.roadBuildingRemaining = undefined;
   state.tradeOffers = [];
 }

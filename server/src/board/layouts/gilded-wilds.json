@@ -1,5 +1,6 @@
 {
   "name": "Gilded Wilds",
+  "description": "Explore a sprawling, port-free wilderness in search of gold.",
   "labelModifiers": {
     "interior": {
       "minimum": {

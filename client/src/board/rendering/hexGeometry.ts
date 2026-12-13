@@ -1,5 +1,5 @@
 import type { BoardPosition } from "../../../../shared/board";
-import { latticeCorners, tileVertices } from "../../../../shared/boardGraph";
+import { hexLatticeCenter, latticeCorners, tileVertices } from "../../../../shared/boardGraph";
 
 type Point = { x: number; y: number };
 type Edge = { from: Point; to: Point };
@@ -17,8 +17,8 @@ export function latticePoint({ x, y }: Point): Point {
 
 export const hexCorners = latticeCorners.map(([x, y]) => latticePoint({ x, y }));
 
-export function hexCenter({ q, r }: BoardPosition): Point {
-  return latticePoint({ x: 2 * q + r, y: 3 * r });
+export function hexCenter(position: BoardPosition): Point {
+  return latticePoint(hexLatticeCenter(position));
 }
 
 function pointKey({ x, y }: Point) {

@@ -10,7 +10,7 @@ import {
   type ProductionNumber,
   type TradeBoat,
 } from "../../../shared/board";
-import { tileVertices } from "../../../shared/boardGraph";
+import { hexLatticeCenter, tileVertices } from "../../../shared/boardGraph";
 
 type Cell = { labels?: string[] } & (
   | { type: "land"; resource?: string; fog?: boolean }
@@ -24,6 +24,7 @@ type ShipSlot = BoardPosition & { resource?: string };
 
 export type BoardLayout = {
   name?: string;
+  description?: string;
   randomDeserts?: number;
   labelModifiers?: Record<string, { minimum?: Partial<Record<string, number>> }>;
 } & (
@@ -199,9 +200,10 @@ function createBoats(slots: ShipSlot[], tiles: BoardTile[], traders: BoardPositi
       return [{ shore: { q: tile.q, r: tile.r }, side, x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, corners: [a.id, b.id] }];
     });
   });
-  const candidates = slots.map(({ q, r }) => {
+  const candidates = slots.map((slot) => {
+    const center = hexLatticeCenter(slot);
     const distance = ({ x, y }: { x: number; y: number }) =>
-      Math.hypot(Math.sqrt(3) * (x - (2 * q + r)), y - 3 * r);
+      Math.hypot(Math.sqrt(3) * (x - center.x), y - center.y);
     const nearest = Math.min(...coast.map(distance));
     // Lattice distances are twice board units. Keep alternatives within one hex radius of the nearest edge.
     return coast.map((edge) => ({ edge, distance: distance(edge) }))

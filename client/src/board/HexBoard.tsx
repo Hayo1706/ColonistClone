@@ -9,12 +9,13 @@ import { BoardFog } from "./BoardFog";
 import { useBoardCamera } from "./useBoardCamera";
 import "./hex-board.css";
 
-export function HexBoard({ board, rolledNumber, pieces, cameraControlsTarget, robberLanded }: {
+export function HexBoard({ board, rolledNumber, pieces, cameraControlsTarget, robberLanded, sound }: {
   board: Board;
   rolledNumber?: number;
   pieces?: PieceOverlay;
   cameraControlsTarget: HTMLElement | null;
   robberLanded?: () => void;
+  sound?: { volume: number; changeVolume: (volume: number) => void };
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [size, setSize] = useState({ width: 0, height: 0, frameHeight: 0, frameTop: 0, pixelRatio: 1 });
@@ -105,10 +106,19 @@ export function HexBoard({ board, rolledNumber, pieces, cameraControlsTarget, ro
   }, [board, canvasBounds, drawingCamera, fontReady, frameHeight, frameTop, pixelRatio, portUpgrades, sprites, width]);
 
   const cameraControls = (
-    <div className="board-camera-controls" role="group" aria-label="Board zoom">
-      <button type="button" aria-label="Zoom out" disabled={!canZoomOut} onClick={() => zoomBy(0.8)}>−</button>
-      <button type="button" aria-label="Zoom in" disabled={!canZoomIn} onClick={() => zoomBy(1.25)}>+</button>
-      <button type="button" aria-label="Reset board view" onClick={reset}>Reset</button>
+    <div className="board-camera-controls" role="group" aria-label="Board controls">
+      {sound && (
+        <label className="board-sound-control">
+          <span>Volume <span aria-hidden="true">{sound.volume}%</span></span>
+          <input type="range" min={0} max={100} value={sound.volume} aria-label="Sound volume" aria-valuetext={`${sound.volume}%`}
+            onChange={(event) => sound.changeVolume(event.currentTarget.valueAsNumber)} />
+        </label>
+      )}
+      <div className="board-zoom-controls" role="group" aria-label="Board zoom">
+        <button type="button" aria-label="Zoom out" disabled={!canZoomOut} onClick={() => zoomBy(0.8)}>−</button>
+        <button type="button" aria-label="Zoom in" disabled={!canZoomIn} onClick={() => zoomBy(1.25)}>+</button>
+        <button type="button" aria-label="Reset board view" onClick={reset}>Reset</button>
+      </div>
     </div>
   );
 

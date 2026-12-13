@@ -1,5 +1,6 @@
 {
   "name": "Classic",
+  "description": "A compact island with a balanced resource mix and ports around the coast.",
   "randomDeserts": 1,
   "labelModifiers": {
     "classic": {

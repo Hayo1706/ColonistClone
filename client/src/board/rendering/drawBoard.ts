@@ -1,7 +1,8 @@
 import type { PortUpgrade } from "../../../../shared/match";
 import { resources, terrains, type Board, type BoardPosition, type BoardTile, type Terrain, type TradeBoat } from "../../../../shared/board";
+import { boatVertices } from "../../../../shared/boardGraph";
 import { drawProductionBadge } from "./drawProductionBadge";
-import { coastline, hexCenter, hexCorners, shorelineOffset } from "./hexGeometry";
+import { coastline, hexCenter, hexCorners, latticePoint, shorelineOffset } from "./hexGeometry";
 import { drawTileArtwork, type TileSprites } from "./tileArtwork";
 
 const sandColor = "#deb56a";
@@ -322,10 +323,10 @@ function drawBoat(context: CanvasRenderingContext2D, boat: TradeBoat, sprites: T
   const contourInset = Math.min(0.035, 0.9 / pixelsPerApothem);
   const borderInset = Math.min(0.14, 4 / pixelsPerApothem);
   context.lineCap = "butt";
-  for (const side of [boat.side, (boat.side + 1) % hexCorners.length]) {
-    const corner = hexCorners[side];
-    const endX = shore.x + corner.x * tileRadius;
-    const endY = shore.y + corner.y * tileRadius;
+  for (const vertex of boatVertices(boat)) {
+    const corner = latticePoint(vertex);
+    const endX = shore.x + (corner.x - shore.x) * tileRadius;
+    const endY = shore.y + (corner.y - shore.y) * tileRadius;
     const gap = 0.13 / Math.hypot(endX - x, endY - y);
     const bridgeX = endX + (x - endX) * gap;
     const bridgeY = endY + (y - endY) * gap;

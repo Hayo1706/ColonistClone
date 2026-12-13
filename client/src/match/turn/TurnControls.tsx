@@ -25,13 +25,14 @@ export function Countdown({ deadline, serverNow, label, onTick, warn = true }: {
   return <span className="turn-timer" data-urgent={urgent || undefined} role="timer" aria-label={label}>{seconds}s</span>;
 }
 
-export function TurnControls({ snapshot, connected, message, canEndTurn, chooseVictim, countdownTick }: {
+export function TurnControls({ snapshot, connected, message, canEndTurn, chooseVictim, countdownTick, showVictory }: {
   snapshot?: MatchSnapshot;
   connected: boolean;
   message?: string;
   canEndTurn: boolean;
   chooseVictim: (playerId: string) => void;
   countdownTick: () => void;
+  showVictory?: () => void;
 }) {
   const controls = useRef<HTMLElement>(null);
 
@@ -52,26 +53,26 @@ export function TurnControls({ snapshot, connected, message, canEndTurn, chooseV
   }, []);
 
   const discard = snapshot?.robberStep?.type === "discard" ? snapshot.robberStep : undefined;
-  const gold = snapshot?.goldChoice;
+  const resourceChoice = snapshot?.resourceChoice;
   const waitingToRoll = snapshot?.rollDeadline !== undefined;
   const movingRobber = snapshot?.robberStep?.type === "move";
   const victims = snapshot?.robberStep?.type === "victim" ? snapshot.robberStep.playerIds : undefined;
-  const deadline = snapshot?.rollDeadline ?? gold?.deadline ?? discard?.deadline ?? snapshot?.deadline ?? null;
+  const deadline = snapshot?.rollDeadline ?? resourceChoice?.deadline ?? discard?.deadline ?? snapshot?.deadline ?? null;
   const tradePause = snapshot?.ready ? snapshot.tradePauseMs : undefined;
   const activeSeat = snapshot?.players.findIndex(({ id }) => id === snapshot.activePlayerId) ?? -1;
   const winnerSeat = snapshot?.players.findIndex(({ id }) => id === snapshot.winnerId) ?? -1;
   const active = snapshot?.players[activeSeat];
   const winner = snapshot?.players[winnerSeat];
   const waitingForResources = snapshot?.players.flatMap(({ id, name }, seat) =>
-    gold?.playerIds?.includes(id) ? [{ id, name, seat }] : []) ?? [];
+    resourceChoice?.playerIds?.includes(id) ? [{ id, name, seat }] : []) ?? [];
   const activeName = active ? <PlayerName name={active.name} seat={activeSeat} /> : "Other player";
   const unfilledSeats = snapshot ? snapshot.seatCount - snapshot.players.length : 0;
-  const status = !connected || !snapshot ? "Connecting to match?"
-    : snapshot.awaitingNewGame ? "Choose game settings"
+  const status = !connected || !snapshot ? "Connecting to match"
+    : snapshot.awaitingNewGame ? (snapshot.spectator ? "Waiting for players to start the game" : "Choose game settings")
     : winner ? <><PlayerName name={winner.name} seat={winnerSeat} /> wins ({winner.points} points)</>
-    : gold ? (gold.required ? (gold.source === "dryStreak" ? "Choose your dry-streak resource"
-      : gold.source === "portPriority" ? "Choose your free port resource"
-      : gold.source === "portAndGold" ? "Choose your port and gold resources" : "Choose your gold resources")
+    : resourceChoice ? (resourceChoice.required ? (resourceChoice.source === "dryStreak" ? "Choose your dry-streak resource"
+      : resourceChoice.source === "portPriority" ? "Choose your free port resource"
+      : resourceChoice.source === "portAndGold" ? "Choose your port and gold resources" : "Choose your gold resources")
       : <>Waiting for {waitingForResources.length === 0 ? "players" : waitingForResources.map(({ id, name, seat }, index) => (
         <Fragment key={id}>
           {index === 0 ? "" : index === waitingForResources.length - 1 ? " and " : ", "}
@@ -80,7 +81,7 @@ export function TurnControls({ snapshot, connected, message, canEndTurn, chooseV
       ))} to choose resources</>)
     : !snapshot.ready ? unfilledSeats > 0
       ? `Waiting for ${unfilledSeats} more ${unfilledSeats === 1 ? "player" : "players"}` : "Waiting for players to reconnect"
-    : snapshot.setup ? <>Setup {snapshot.setup.index + 1}/{snapshot.setup.total} ? {active?.id === snapshot.yourId
+    : snapshot.setup ? <>Setup {snapshot.setup.index + 1}/{snapshot.setup.total} · {active?.id === snapshot.yourId
       ? `Place a ${snapshot.setup.piece}` : <>{activeName} is placing a {snapshot.setup.piece}</>}</>
     : waitingToRoll ? (active?.id === snapshot.yourId ? "Roll the dice" : <>Waiting for {activeName} to roll</>)
     : discard ? discard.required > 0
@@ -97,12 +98,13 @@ export function TurnControls({ snapshot, connected, message, canEndTurn, chooseV
   return (
     <section ref={controls} className="turn-controls" aria-label="Match turn">
       <div className="turn-status">
-        <strong role="status">{message ?? status}</strong>
+        <strong role="status">{snapshot?.spectator && "Spectating · "}{message ?? status}</strong>
+        {showVictory && <button type="button" className="end-turn-button" onClick={showVictory}>Show victory screen</button>}
         {connected && deadline !== null && snapshot && (
           <Countdown key={deadline} deadline={deadline} serverNow={snapshot.serverNow}
             warn={!waitingToRoll}
-            onTick={!waitingToRoll && (gold ? gold.required > 0 : snapshot.ready && (discard ? discard.required > 0 : active?.id === snapshot.yourId)) ? countdownTick : undefined}
-            label={waitingToRoll ? "Seconds until automatic roll" : gold ? "Resource choice seconds remaining" : discard ? "Discard seconds remaining" : movingRobber ? "Robber move seconds remaining"
+            onTick={!waitingToRoll && (resourceChoice ? resourceChoice.required > 0 : snapshot.ready && (discard ? discard.required > 0 : active?.id === snapshot.yourId)) ? countdownTick : undefined}
+            label={waitingToRoll ? "Seconds until automatic roll" : resourceChoice ? "Resource choice seconds remaining" : discard ? "Discard seconds remaining" : movingRobber ? "Robber move seconds remaining"
               : snapshot.setup ? "Setup placement seconds remaining" : "Seconds remaining"} />
         )}
         {connected && tradePause !== undefined && (

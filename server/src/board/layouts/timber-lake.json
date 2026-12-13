@@ -1,5 +1,6 @@
 {
   "name": "Timber Lake",
+  "description": "Lumber surrounds a lake lined with lumber ports, while fog hides the outer terrain.",
   "tiles": [
     [
       null,

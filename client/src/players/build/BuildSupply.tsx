@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { resources, resourceTypes } from "../../../../shared/board";
 import { buildKinds, costs, matchConfig, type BuildKind, type MatchSnapshot } from "../../../../shared/match";
+import { canAffordMatchBuild, canAffordMatchDevelopment } from "../../match/buildAffordability";
 import { BuildingIcon } from "../../board/pieces/BuildingIcon";
 import { BuildCost } from "./BuildCost";
 import { buildCostAnchor, type BuildCostAnchor } from "./buildCostAnchor";
@@ -36,7 +37,9 @@ export function BuildSupply({ snapshot, selection, canAct, select, buy }: {
       <ul className="card-row" onScroll={hideCost}>
         {[...buildKinds, "development" as const].map((kind) => {
           const isDevelopment = kind === "development";
-          const enabled = canAct && (isDevelopment ? snapshot?.canBuyDevelopment : !!snapshot?.options[kind].length);
+          const enabled = canAct && !!snapshot && (isDevelopment
+            ? snapshot.canBuyDevelopment && canAffordMatchDevelopment(snapshot)
+            : snapshot.options[kind].length > 0 && canAffordMatchBuild(snapshot, kind));
           const count = isDevelopment ? snapshot?.developmentCardsRemaining : (snapshot?.supply ?? matchConfig.supply)[kind];
           const priceLabel = kind === freePiece ? freeLabel : costLabel(kind);
           const description = `${labels[kind]}${count === undefined ? "" : `, ${count} remaining`}${priceLabel ? `. ${priceLabel}` : ""}`;

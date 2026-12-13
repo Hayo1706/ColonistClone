@@ -1,10 +1,10 @@
 import type { MatchAction } from "../../../shared/match";
 import { parseTurnAction } from "../game/turn/turns";
 import { parseDevelopmentAction } from "../game/development";
-import { parseNewGameAction } from "./newGame";
+import { parseGameSetupChange, parseNewGameAction } from "./newGame";
 import { parseBuildAction } from "../game/building";
 import { parseTradeAction } from "../game/trading";
-import { parseGoldAction } from "../game/resources/gold";
+import { parseResourceChoiceAction } from "../game/resources/resourceChoice";
 import { parseRobberAction } from "../game/robber";
 
 export function parseMatchAction(command: { type: unknown }): MatchAction | undefined {
@@ -21,7 +21,9 @@ export function parseMatchAction(command: { type: unknown }): MatchAction | unde
     case "discard":
     case "moveRobber":
     case "chooseRobberVictim": return parseRobberAction(command);
-    case "chooseGold": return parseGoldAction(command);
+    case "chooseGold":
+    case "chooseResources": return parseResourceChoiceAction(command);
     case "newGame": return parseNewGameAction(command);
+    case "updateGameSetup": return parseGameSetupChange(command);
   }
 }

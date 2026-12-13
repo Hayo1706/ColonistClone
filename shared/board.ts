@@ -73,6 +73,10 @@ export function visibleBoard(board: Board): Board {
   };
 }
 
+export function tileMatchesRoll(tile: BoardTile, total: number, robber: BoardPosition | null) {
+  return !tile.fogged && tile.productionNumber === total && !samePosition(tile, robber);
+}
+
 export function samePosition(tile: BoardPosition, other: BoardPosition | null) {
   return other !== null && tile.q === other.q && tile.r === other.r;
 }

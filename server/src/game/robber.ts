@@ -1,10 +1,10 @@
-import { validResourceCounts } from "./resources/resourceBank";
 import { resetDryStreak } from "./resources/dryStreak";
 import { resourceTypes, samePosition, type BoardPosition } from "../../../shared/board";
 import { tileVertices } from "../../../shared/boardGraph";
-import { matchConfig, type MatchAction, type ResourceCounts, type RobberStep } from "../../../shared/match";
+import { matchConfig, resourceCount, validResourceCounts, type MatchAction, type ResourceCounts, type RobberStep } from "../../../shared/match";
+import { validResourceSelection } from "../../../shared/resourceSelection";
 import type { CardEffects, DiscardEffect } from "./cardEffects";
-import { cardCounts, score } from "./scoring/scoring";
+import { score } from "./scoring/scoring";
 import { startOrResumeTurn, type MatchState } from "./turn/turns";
 
 export type RobberPhase = { rollId: number; discards: Record<string, number>; discardDeadline: number | null; victims?: string[] };
@@ -24,8 +24,8 @@ export function robberTargets(state: MatchState): BoardPosition[] {
 export function beginRobberPhase(state: MatchState, now: number): RobberPhase {
   const discards: Record<string, number> = {};
   for (const { id } of state.players) {
-    const { resourceCount } = cardCounts(state.hands[id]);
-    if (resourceCount > state.settings.maxCards) discards[id] = Math.floor(resourceCount / 2);
+    const total = resourceCount(state.hands[id].resources);
+    if (total > state.settings.maxCards) discards[id] = Math.floor(total / 2);
   }
   const discardDeadline = Object.keys(discards).length > 0 ? now + robberDiscardDuration(state) : null;
   return { rollId: state.revision, discards, discardDeadline };
@@ -51,15 +51,9 @@ function discardForRobber(state: MatchState, playerId: string, rollId: number, c
   const phase = state.robberPhase;
   const required = phase?.discards[playerId] ?? 0;
   if (!phase || phase.rollId !== rollId || phase.discardDeadline === null || now >= phase.discardDeadline ||
-      required === 0 || !validResourceCounts(cards)) return false;
+      required === 0) return false;
   const hand = state.hands[playerId].resources;
-  let total = 0;
-  for (const resource of resourceTypes) {
-    const count = cards[resource] ?? 0;
-    if (count > (hand[resource] ?? 0)) return false;
-    total += count;
-  }
-  if (total !== required) return false;
+  if (!validResourceSelection(cards, required, hand)) return false;
   for (const resource of resourceTypes) {
     const count = cards[resource] ?? 0;
     if (count > 0) hand[resource] = (hand[resource] ?? 0) - count;
@@ -70,7 +64,7 @@ function discardForRobber(state: MatchState, playerId: string, rollId: number, c
 }
 
 function takeRandomResource(hand: ResourceCounts) {
-  const available = resourceTypes.reduce((total, resource) => total + (hand[resource] ?? 0), 0);
+  const available = resourceCount(hand);
   let index = Math.floor(Math.random() * available);
   for (const resource of resourceTypes) {
     const count = hand[resource] ?? 0;
@@ -107,7 +101,7 @@ export function moveRobber(state: MatchState, playerId: string, target: BoardPos
 
   const vertices = new Set(tileVertices(target).map(({ id }) => id));
   const neighbors = new Set(state.buildings.filter(({ vertex }) => vertices.has(vertex)).map(({ ownerId }) => ownerId));
-  const victims = state.players.filter(({ id }) => id !== playerId && neighbors.has(id) && cardCounts(state.hands[id]).resourceCount > 0);
+  const victims = state.players.filter(({ id }) => id !== playerId && neighbors.has(id) && resourceCount(state.hands[id].resources) > 0);
   state.robber = { q: target.q, r: target.r };
   if (victims.length > 1) {
     state.robberPhase.victims = victims.map(({ id }) => id);

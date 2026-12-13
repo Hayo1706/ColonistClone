@@ -15,18 +15,22 @@ import placeRoad from "./sounds/place-road.mp3";
 import placeSettlement from "./sounds/place-settlement.mp3";
 import victory from "./sounds/victory.mp3";
 import yourTurn from "./sounds/your-turn.mp3";
-import { useSoundPlayer } from "./useSoundPlayer";
+import pop1 from "./sounds/pop1.mp3";
+import pop2 from "./sounds/Pop2.mp3";
+import pop3 from "./sounds/Pop3.mp3";
+import { defaultSoundVolume, useSoundPlayer } from "./useSoundPlayer";
 
 const diceSounds = [diceRoll1, diceRoll2, diceRoll3, diceRoll4];
 const placementSounds = { road: placeRoad, city: placeCity, settlement: placeSettlement };
+const cardSounds = [pop1, pop2, pop3];
 
 const gameSounds = [
-  ...diceSounds, ...Object.values(placementSounds), largestArmy, longestRoad, clockTick, discardNotification,
+  ...diceSounds, ...cardSounds, ...Object.values(placementSounds), largestArmy, longestRoad, clockTick, discardNotification,
   gameStarted, moveRobber, victory, yourTurn,
 ];
 
-export function useGameSounds(snapshot: MatchSnapshot | undefined, connected: boolean) {
-  const { play, stop } = useSoundPlayer(gameSounds);
+export function useGameSounds(snapshot: MatchSnapshot | undefined, connected: boolean, highlightHand: () => void) {
+  const { play, stop, soundVolume, changeSoundVolume } = useSoundPlayer(gameSounds);
   const previous = useRef<MatchSnapshot>();
   const startRevision = useRef<number>();
 
@@ -38,6 +42,7 @@ export function useGameSounds(snapshot: MatchSnapshot | undefined, connected: bo
       if (startRevision.current !== snapshot.revision) {
         startRevision.current = snapshot.revision;
         stop(gameStarted);
+        if (!snapshot.spectator && snapshot.ready && snapshot.activePlayerId === snapshot.yourId) highlightHand();
         play(gameStarted);
       }
       return;
@@ -57,19 +62,25 @@ export function useGameSounds(snapshot: MatchSnapshot | undefined, connected: bo
     }
     const regularTurn = !snapshot.setup && (before.setup || before.turn !== snapshot.turn);
     const setupTurn = snapshot.setup && before.setup && before.activePlayerId !== snapshot.activePlayerId;
-    if ((regularTurn || setupTurn) && snapshot.activePlayerId === snapshot.yourId) play(yourTurn);
+    if (!snapshot.spectator && (regularTurn || setupTurn) && snapshot.activePlayerId === snapshot.yourId) {
+      highlightHand();
+      play(yourTurn, 2);
+    }
     if (snapshot.roll && snapshot.roll.turn !== before.roll?.turn) {
       play(diceSounds[(snapshot.roll.turn - 1) % diceSounds.length], 0.38);
     }
     const discard = snapshot.robberStep;
     if (discard?.type === "discard" && discard.required > 0 &&
         (before.robberStep?.type !== "discard" || before.robberStep.rollId !== discard.rollId)) play(discardNotification);
-  }, [connected, snapshot, play, stop]);
+  }, [connected, snapshot, play, stop, highlightHand]);
 
   const countdownTick = useCallback(() => play(clockTick, 0.35), [play]);
   const pieceLanded = useCallback((kind: BuildKind) => {
     play(placementSounds[kind]);
   }, [play]);
   const robberLanded = useCallback(() => play(moveRobber), [play]);
-  return { countdownTick, pieceLanded, robberLanded };
+  const cardLanded = useCallback(() => {
+    play(cardSounds[Math.floor(Math.random() * cardSounds.length)], 200 * defaultSoundVolume, 0.06);
+  }, [play]);
+  return { countdownTick, pieceLanded, robberLanded, cardLanded, soundVolume, changeSoundVolume };
 }

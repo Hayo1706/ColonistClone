@@ -1,7 +1,7 @@
 import { resourceTypes, type TradeBoat } from "../../../../shared/board";
 import { boatVertices } from "../../../../shared/boardGraph";
 import {
-  defaultBankTradeRate, type BankTradeRate, type BankTradeRates, type PortUpgrade,
+  defaultBankTradeRate, portCityOneToOneEnabled, type BankTradeRate, type BankTradeRates, type PortUpgrade,
 } from "../../../../shared/match";
 import type { MatchState } from "../turn/turns";
 
@@ -21,7 +21,7 @@ export function portSettlementReward(state: MatchState, vertex: string) {
 function cityUpgrade(state: MatchState, boat: TradeBoat) {
   if (!enabled(state)) return;
   if (boat.resource === "any") return upgradedGeneralPort;
-  if (state.settings.portCityOneToOne !== false) return upgradedSpecializedPort;
+  if (portCityOneToOneEnabled(state.settings)) return upgradedSpecializedPort;
 }
 
 export function portBenefitsFor(state: MatchState, playerId: string) {

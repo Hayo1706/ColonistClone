@@ -1,6 +1,6 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
-import { samePosition, terrains, type Board, type BoardPosition } from "../../../../shared/board";
+import { samePosition, terrains, tileMatchesRoll, type Board, type BoardPosition } from "../../../../shared/board";
 import { boardGraph, tileVertices, type BoardEdge, type Vertex } from "../../../../shared/boardGraph";
 import type { BuildKind, MatchSnapshot } from "../../../../shared/match";
 import { getBoardView, type BoardCamera } from "../rendering/drawBoard";
@@ -10,7 +10,8 @@ import { BuildingIcon } from "./BuildingIcon";
 import { animatePlacement } from "./animatePlacement";
 import { BuildCost } from "../../players/build/BuildCost";
 import { buildCostAnchor, type BuildCostAnchor } from "../../players/build/buildCostAnchor";
-import { longestRoadPath } from "../../../../shared/longestRoad";
+import { canAffordMatchBuild } from "../../match/buildAffordability";
+import { playerLongestRoadPath } from "../../../../shared/longestRoad";
 
 export type PieceOverlay = {
   snapshot: MatchSnapshot;
@@ -88,12 +89,7 @@ export const BoardPieces = memo(function BoardPieces({ board, width, height, top
   const roadPath = useMemo(() => {
     const playerId = hoveredRoad?.ownerId ?? highlightedRoadOwner;
     if (!playerId) return new Set<string>();
-    const playerRoads = roads.flatMap(({ ownerId, edge }) => {
-      const segment = ownerId === playerId ? edges.get(edge) : undefined;
-      return segment ? [segment] : [];
-    });
-    const blocked = new Set(buildings.filter(({ ownerId }) => ownerId !== playerId).map(({ vertex }) => vertex));
-    return new Set(longestRoadPath(playerRoads, blocked, hoveredRoad?.edge));
+    return new Set(playerLongestRoadPath(playerId, roads, buildings, edges, hoveredRoad?.edge));
   }, [hoveredRoad, highlightedRoadOwner, roads, edges, buildings]);
   const { scale, originX, originY } = getBoardView(board, width, height, camera);
   const point = (vertex: Vertex) => {
@@ -110,6 +106,10 @@ export const BoardPieces = memo(function BoardPieces({ board, width, height, top
       width: Math.hypot(b.x - a.x, b.y - a.y) * 0.94,
       transform: `translate(-50%, -50%) rotate(${Math.atan2(b.y - a.y, b.x - a.x)}rad)`,
     };
+  }
+
+  function canPlacePiece(kind: BuildKind, target: string) {
+    return snapshot.options[kind].includes(target) && canAffordMatchBuild(snapshot, kind);
   }
 
   const kinds: BuildKind[] = selection ? [selection] : directBuild ? ["road", "settlement", "city"] : [];
@@ -146,8 +146,11 @@ export const BoardPieces = memo(function BoardPieces({ board, width, height, top
     return () => document.removeEventListener("pointerdown", dismissOutside, true);
   }, [touchPreviewActive]);
 
+  const pulseTotal = pulseRoll?.roll?.total;
+
   return (
-    <div className="board-pieces" ref={layer} style={{ insetBlockStart: top }}>
+    <div className="board-pieces" ref={layer}
+      style={{ insetBlockStart: top, "--board-hex-radius": `${scale}px` } as CSSProperties}>
       {board.tiles.map((tile) => {
         const { x, y } = hexCenter(tile);
         const id = `${tile.q},${tile.r}`;
@@ -163,8 +166,8 @@ export const BoardPieces = memo(function BoardPieces({ board, width, height, top
           )}
         </span>;
       })}
-      {pulseRoll?.roll && pulseRoll.board.tiles.filter((tile) => !tile.fogged && tile.productionNumber === pulseRoll.roll?.total &&
-        !samePosition(tile, pulseRoll.robber)).map((tile) => {
+      {pulseRoll && pulseTotal !== undefined && pulseRoll.board.tiles.filter((tile) =>
+        tileMatchesRoll(tile, pulseTotal, pulseRoll.robber)).map((tile) => {
         const { x, y } = hexCenter(tile);
         return <span key={`pulse:${pulseRoll.turn}:${tile.q},${tile.r}`} className="board-roll-pulse" aria-hidden="true"
           style={{ left: originX + x * scale, top: originY + y * scale, width: scale * 1.86 }} />;
@@ -185,10 +188,10 @@ export const BoardPieces = memo(function BoardPieces({ board, width, height, top
           onPointerDown={() => setRoadHover(undefined)}
           onFocus={(event) => { if (event.currentTarget.matches(":focus-visible")) showRoute(event.currentTarget); }}
           onBlur={() => setRoadHover(undefined)}
-          style={{ ...roadStyle(segment), color: color(ownerId) }} />;
+          style={{ ...roadStyle(segment), color: color(ownerId), "--road-thickness": `${scale * 0.12}px` } as CSSProperties} />;
       })}
       {hoveredRoad && roadPath.size > 0 && createPortal(
-        <div className="scoreboard-points-tooltip road-route-tooltip" aria-hidden="true"
+        <div className="info-tooltip road-route-tooltip" aria-hidden="true"
           style={{ left: `clamp(4.5rem, ${hoveredRoad.x}px, calc(100vw - 4.5rem))`, top: hoveredRoad.y + 7 }}>
           <strong>{roadPath.size} {roadPath.size === 1 ? "road" : "roads"}</strong>
           <span>Connected route</span>
@@ -200,8 +203,9 @@ export const BoardPieces = memo(function BoardPieces({ board, width, height, top
         const owner = snapshot.players.find(({ id }) => id === ownerId);
         const key = `${kind}:${vertex}`;
         return (
-          <span key={key} data-board-piece={key} className={`board-building board-building--${kind}`} role="img"
-            aria-label={`${owner?.name ?? "Player"}'s ${kind}`} style={{ left: x, top: y, color: color(ownerId) }}>
+          <span key={key} data-board-piece={key} className="board-building" role="img"
+            aria-label={`${owner?.name ?? "Player"}'s ${kind}`}
+            style={{ left: x, top: y, width: scale * (kind === "city" ? 0.53 : 0.44), color: color(ownerId) }}>
             <BuildingIcon kind={kind} />
           </span>
         );
@@ -210,24 +214,24 @@ export const BoardPieces = memo(function BoardPieces({ board, width, height, top
         const edge = kind === "road" ? edges.get(target) : undefined;
         const vertex = vertices.get(target);
         if (!edge && !vertex) return null;
-        const location = vertex && point(vertex);
-        const style = edge ? roadStyle(edge) : { left: location?.x, top: location?.y };
-        const affordable = snapshot.options[kind].includes(target);
+        const location = edge ? roadStyle(edge) : undefined;
+        const spot = vertex && point(vertex);
+        const style = { left: location?.left ?? spot?.x, top: location?.top ?? spot?.y };
+        const affordable = canPlacePiece(kind, target);
         const key = `${kind}:${target}`;
         const isPreviewed = previewed?.target === target && previewed.kind === kind;
         function trackPointer(event: React.PointerEvent<HTMLButtonElement>) {
           if (event.pointerType === "touch" || coarsePointer.matches) return;
           const element = event.currentTarget;
           const bounds = element.getBoundingClientRect();
-          const ring = getComputedStyle(element, "::before");
-          const radius = parseFloat(ring.width) * (parseFloat(ring.scale) || 1) / 2;
+          const radius = bounds.width / 2;
           const distance = Math.hypot(event.clientX - bounds.left - bounds.width / 2,
             event.clientY - bounds.top - bounds.height / 2);
           if (distance <= radius) {
             if (!isPreviewed || touchPreviewActive) previewPlacement();
             showCost(kind, element);
           } else {
-            setHover(undefined);
+            clearPreview();
           }
         }
         function previewPlacement() {
@@ -248,7 +252,7 @@ export const BoardPieces = memo(function BoardPieces({ board, width, height, top
               targets.find((option) => `${option.kind}:${option.target}` === button.dataset.buildTarget);
             if (!picked) return;
             const confirmed = previewed?.touch && previewed.kind === picked.kind && previewed.target === picked.target;
-            const canPlace = snapshot.options[picked.kind].includes(picked.target);
+            const canPlace = canPlacePiece(picked.kind, picked.target);
             if (touch && !snapshot.setup && !confirmed && (!selection || !canPlace)) {
               setPlacementPreview({ ...picked, revision: snapshot.revision, camera, touch: true });
               showCost(picked.kind, button);
@@ -259,10 +263,7 @@ export const BoardPieces = memo(function BoardPieces({ board, width, height, top
               selectTarget(picked.kind, picked.target);
             }
           }}
-          onPointerEnter={(event) => {
-            if (event.pointerType !== "touch" && !coarsePointer.matches) previewPlacement();
-            trackPointer(event);
-          }}
+          onPointerEnter={trackPointer}
           onPointerMove={trackPointer}
           onPointerDown={(event) => {
             placementInput.current = event.pointerType === "touch" || coarsePointer.matches ? "touch" : "pointer";
@@ -280,7 +281,7 @@ export const BoardPieces = memo(function BoardPieces({ board, width, height, top
           onBlur={() => { if (!touchPreviewActive) clearPreview(); }} />;
       })}
       {hover && previewed && hover.revision === snapshot.revision && hover.camera === camera &&
-        createPortal(<BuildCost anchor={hover.anchor} snapshot={snapshot} />, document.body)}
+        <BuildCost anchor={hover.anchor} snapshot={snapshot} />}
       {moveRobber && snapshot.robberStep?.type === "move" && snapshot.robberStep.targets.map((target) => {
         const tile = board.tiles.find((tile) => samePosition(tile, target));
         if (!tile) return null;

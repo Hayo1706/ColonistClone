@@ -2,6 +2,8 @@
   grid-column: 2;
   grid-row: 1;
   display: grid;
+  grid-template-columns: minmax(0, max-content);
+  justify-content: end;
   min-inline-size: 0;
   inline-size: 100%;
   justify-items: end;
@@ -13,22 +15,50 @@
   justify-self: end;
 }
 
+.scoreboard[data-stacked] .scoreboard-bank {
+  grid-column: 3;
+  grid-template-columns: minmax(0, 1fr);
+  inline-size: var(--stacked-side-width);
+}
+
+.scoreboard[data-stacked] .scoreboard-bank > .resource-bank {
+  inline-size: 100%;
+  justify-content: start;
+}
+
+@media (width <= 380px) {
+  .scoreboard:not([data-stacked]) .scoreboard-bank {
+    container-type: inline-size;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .scoreboard:not([data-stacked]) .resource-bank {
+    --card-width: min(clamp(1.09rem, 4.65vw, 1.2rem), calc((100cqi - 2rem) / 5));
+  }
+}
+
 .scoreboard-side {
   position: relative;
   inline-size: 100%;
   max-inline-size: 18rem;
   min-inline-size: 0;
+  contain: inline-size;
+}
+
+.scoreboard[data-stacked] .scoreboard-side {
+  max-inline-size: none;
 }
 
 .activity-log {
+  position: relative;
   inline-size: 100%;
   min-inline-size: 0;
   overflow: hidden;
   border: 1px solid var(--hud-border);
-  border-radius: 0.5rem;
+  border-radius: var(--panel-radius);
   background: var(--hud-bg);
   color: var(--hud-text);
-  font-size: clamp(0.7rem, 1vw, 0.9rem);
+  font-size: var(--hud-font-size);
   pointer-events: auto;
 }
 
@@ -55,7 +85,29 @@
   overflow: auto;
   overscroll-behavior: contain;
   list-style: none;
-  scrollbar-width: thin;
+}
+
+.activity-log-body {
+  block-size: var(--activity-entries-height, auto);
+  overflow: clip;
+  transition: block-size 200ms ease, opacity 180ms ease, visibility 200ms;
+}
+
+.activity-log-body[data-collapsed] {
+  block-size: 0;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .activity-log-body {
+    transition: none;
+  }
+}
+
+.activity-log button:disabled {
+  cursor: default;
 }
 
 .activity-log li {
@@ -63,19 +115,12 @@
   overflow-wrap: anywhere;
 }
 
-.activity-log li + li {
-  border-block-start: 1px solid var(--hud-border);
+.activity-resource {
+  white-space: nowrap;
 }
 
-@media (max-width: 650px) {
-  .scoreboard-bank {
-    grid-template-columns: minmax(0, max-content);
-    justify-content: end;
-  }
-
-  .scoreboard-bank .scoreboard-side {
-    contain: inline-size;
-  }
+.activity-log li + li {
+  border-block-start: 1px solid var(--hud-border);
 }
 
 @media (min-width: 651px) {
@@ -100,10 +145,6 @@
   .scoreboard:not([data-stacked]):has(.activity-log) {
     --card-width: clamp(1.05rem, 2.45vw, 1.4rem);
     padding-inline-end: 8.5rem;
-  }
-
-  .scoreboard:not([data-stacked]):has(.activity-log) .resource-bank {
-    --card-width: clamp(1.15rem, 2.75vw, 1.65rem);
   }
 
   .scoreboard:not([data-stacked]) .scoreboard-side {

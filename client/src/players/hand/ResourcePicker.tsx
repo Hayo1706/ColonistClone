@@ -4,6 +4,7 @@ import {
   resourceCount, type DevelopmentAvailability, type PlayableDevelopmentCard, type PrivateHand, type ResourceCounts,
   type ResourceDevelopmentCard,
 } from "../../../../shared/match";
+import { selectedResource, validResourceSelection } from "../../../../shared/resourceSelection";
 import { ResourceCardStack } from "../cards/ResourceCardStack";
 import { PlayerHand } from "./PlayerHand";
 import { ResourceCardPicker } from "../cards/ResourceCardPicker";
@@ -18,13 +19,13 @@ type PickerProps = {
   playDevelopment: (card: PlayableDevelopmentCard) => void;
   developmentAvailability: DevelopmentAvailability;
   bank?: ResourceCounts;
-  dryStreak?: { count: number; limit: number };
   tradeResource?: (resource: Resource) => void;
   tradeGive?: ResourceCounts;
   children?: ReactNode;
 };
 
 const fadeDuration = 185;
+const fullBank: ResourceCounts = Object.fromEntries(resourceTypes.map((resource) => [resource, copiesPerResource]));
 const titles = {
   discard: "Discard resource cards", gold: "Choose your gold resources", dryStreak: "Choose your dry-streak resource",
   portPriority: "Choose your free port resource", portAndGold: "Choose your port and gold resources",
@@ -54,7 +55,6 @@ export function ResourcePicker({ request, ...props }: PickerProps) {
   return shown
     ? <ResourcePickerSession key={shown.id} {...props} request={shown} closing={!request} />
     : <PlayerHand hand={handWithoutSelection(props.hand, props.tradeGive)}
-        dryStreak={props.dryStreak}
         playDevelopment={props.playDevelopment} developmentAvailability={props.developmentAvailability}
         pickResource={props.tradeResource} resourceActionLabel="Offer">
         {props.children}
@@ -62,7 +62,7 @@ export function ResourcePicker({ request, ...props }: PickerProps) {
 }
 
 function ResourcePickerSession({
-  hand, request, enabled, confirm, playDevelopment, developmentAvailability, bank, tradeResource, tradeGive, children, closing, dryStreak,
+  hand, request, enabled, confirm, playDevelopment, developmentAvailability, bank, tradeResource, tradeGive, children, closing,
 }:
   Omit<PickerProps, "request"> & { request: ResourcePick; closing: boolean }) {
   const { kind, required } = request;
@@ -73,9 +73,8 @@ function ResourcePickerSession({
   const [selected, setSelected] = useState<ResourceCounts>({});
   const total = resourceCount(selected);
   const visibleHand = handWithoutSelection(hand, closing ? tradeGive : isDiscard ? selected : undefined);
-  const limitFor = (resource: Resource) => isDiscard
-    ? (hand.resources[resource] ?? 0)
-    : (bank?.[resource] ?? copiesPerResource);
+  const available = isDiscard ? hand.resources : bank ?? fullBank;
+  const limitFor = (resource: Resource) => available[resource] ?? 0;
 
   function pick(resource: Resource) {
     setSelected((previous) => {
@@ -94,6 +93,7 @@ function ResourcePickerSession({
     const sources: DiscardSources = {};
     if (isDiscard) {
       for (const resource of resourceTypes) {
+        if (!selected[resource]) continue;
         const card = menu.current?.querySelector(`[data-card-target="discard-${resource}"] .card-face`);
         if (card) sources[resource] = card.getBoundingClientRect();
       }
@@ -102,7 +102,7 @@ function ResourcePickerSession({
   }
 
   return (
-    <PlayerHand hand={visibleHand} dryStreak={dryStreak} pickResource={closing ? tradeResource : isDiscard ? pick : undefined}
+    <PlayerHand hand={visibleHand} pickResource={closing ? tradeResource : isDiscard ? pick : undefined}
       canPick={closing ? undefined : () => canSelect && total < required} resourceActionLabel={closing ? "Offer" : undefined}
       playDevelopment={playDevelopment} developmentAvailability={developmentAvailability}>
       <section className="discard-menu" aria-labelledby="resource-picker-title" ref={menu}
@@ -113,23 +113,24 @@ function ResourcePickerSession({
           canPick={(resource) => canSelect && (selectsResourceType ||
             (total < required && (selected[resource] ?? 0) < limitFor(resource)))}
           remove={selectsResourceType ? undefined : remove} removeDisabled={!canSelect} />}
-        {isDiscard && total > 0 && (
-          <ul className="card-row" aria-label="Cards set aside">
-            {resourceTypes.filter((resource) => (selected[resource] ?? 0) > 0).map((resource) => {
+        {isDiscard && (
+          <ul className="card-row discard-selection" aria-label="Cards set aside">
+            {resourceTypes.map((resource) => {
               const { label } = resources[resource];
+              const count = selected[resource] ?? 0;
               return (
-                <ResourceCardStack key={resource} resource={resource} count={selected[resource] ?? 0}
+                <ResourceCardStack key={resource} resource={resource} count={count}
                   animationTarget={`discard-${resource}`}
                   action={{
                     label: `Return ${label} to hand`,
-                    run: () => remove(resource), disabled: closing,
+                    run: () => remove(resource), disabled: !canSelect || count === 0,
                   }} />
               );
             })}
           </ul>
         )}
-        <button type="button" className="end-turn-button" disabled={!canSelect || total !== required ||
-          (!selectsResourceType && resourceTypes.some((resource) => (selected[resource] ?? 0) > limitFor(resource)))}
+        <button type="button" className="end-turn-button" disabled={!canSelect ||
+          !(selectsResourceType ? selectedResource(selected) !== undefined : validResourceSelection(selected, required, available))}
           onClick={submit}>
           {isDiscard ? "Confirm discard" : "Confirm"}
         </button>

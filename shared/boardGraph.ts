@@ -4,10 +4,15 @@ export const latticeCorners = [[0, -2], [1, -1], [1, 1], [0, 2], [-1, 1], [-1, -
 export type Vertex = { id: string; x: number; y: number };
 export type BoardEdge = { id: string; from: Vertex; to: Vertex };
 
-export function tileVertices({ q, r }: BoardPosition): Vertex[] {
+export function hexLatticeCenter({ q, r }: BoardPosition) {
+  return { x: 2 * q + r, y: 3 * r };
+}
+
+export function tileVertices(position: BoardPosition): Vertex[] {
+  const center = hexLatticeCenter(position);
   return latticeCorners.map(([dx, dy]) => {
-    const x = 2 * q + r + dx;
-    const y = 3 * r + dy;
+    const x = center.x + dx;
+    const y = center.y + dy;
     return { id: `${x},${y}`, x, y };
   });
 }

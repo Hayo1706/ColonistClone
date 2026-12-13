@@ -1,5 +1,6 @@
 {
   "name": "Twin Peaks",
+  "description": "Two islands each have a gold tile and a port-rich coastline.",
   "randomDeserts": 1,
   "tiles": [
     [
@@ -10,7 +11,10 @@
       null,
       null,
       null,
-      {"type": "ship"}
+      {"type": "ship"},
+      {"q": 1, "r": 0, "type": "ship"},
+      {"q": 3, "r": 0, "type": "ship"},
+      {"q": 9, "r": 0, "type": "ship"}
     ],
     [
       null,
@@ -22,7 +26,8 @@
       null,
       {"type": "land"},
       {"type": "land"},
-      {"type": "land"}
+      {"type": "land"},
+      {"q": 6, "r": 1, "type": "ship"}
     ],
     [
       {"type": "ship"},
@@ -35,7 +40,9 @@
       {"type": "land"},
       {"type": "land"},
       {"type": "land"},
-      {"type": "land"}
+      {"type": "land"},
+      {"q": 4, "r": 2, "type": "ship"},
+      {"q": 10, "r": 2, "type": "ship"}
     ],
     [
       {"type": "land"},
@@ -48,7 +55,9 @@
       {"type": "land"},
       {"type": "land", "resource": "gold"},
       {"type": "land"},
-      {"type": "land"}
+      {"type": "land"},
+      {"q": -2, "r": 3, "type": "ship"},
+      {"q": 10, "r": 3, "type": "ship"}
     ],
     [
       null,
@@ -62,7 +71,8 @@
       {"type": "land"},
       {"type": "land"},
       {"type": "land"},
-      {"type": "ship"}
+      {"type": "ship"},
+      {"q": 3, "r": 4, "type": "ship"}
     ],
     [
       null,
@@ -74,14 +84,17 @@
       null,
       {"type": "land"},
       {"type": "land"},
-      {"type": "land"}
+      {"type": "land"},
+      {"q": -2, "r": 5, "type": "ship"},
+      {"q": 8, "r": 5, "type": "ship"}
     ],
     [
       null,
       null,
       null,
       null,
-      {"type": "ship"}
+      {"type": "ship"},
+      {"q": 5, "r": 6, "type": "ship"}
     ]
   ]
 }

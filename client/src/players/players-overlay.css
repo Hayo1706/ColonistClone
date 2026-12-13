@@ -7,7 +7,7 @@
   border: 1px solid #c8e8ff66;
   border-radius: 0.55rem;
   background: transparent;
-  color: #f5faf7;
+  color: var(--dark-text);
   line-height: 1.2;
 }
 
@@ -18,7 +18,6 @@
 
 .scoreboard {
   --card-width: 1.04rem;
-  --stacked-panel-width: min(100%, 10.75rem);
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   align-items: start;
@@ -35,7 +34,8 @@
   justify-self: start;
   grid-row: 1;
   display: grid;
-  inline-size: var(--stacked-panel-width);
+  inline-size: max-content;
+  max-inline-size: 100%;
   gap: inherit;
   padding: 0;
   margin: 0;
@@ -43,6 +43,7 @@
 }
 
 .scoreboard[data-stacked] .opponent-list {
+  gap: 0.3rem;
   max-block-size: min(18rem, 42dvh);
   overflow-y: auto;
   overscroll-behavior-y: contain;
@@ -50,12 +51,14 @@
   pointer-events: auto;
 }
 
+.scoreboard[data-stacked] {
+  grid-template-columns: minmax(0, 1fr) var(--stacked-status-width) minmax(0, 1fr);
+  gap: var(--stacked-column-gap);
+}
+
 @media (min-width: 651px) {
   .scoreboard[data-stacked] {
     --card-width: clamp(1.15rem, min(2.35vw, 4dvh), 2.45rem);
-    --stacked-panel-width: min(100%, calc(6.25 * var(--card-width) + 6.25rem));
-    --stacked-text-size: clamp(0.8rem, min(1.2vw, 2dvh), 1.15rem);
-    gap: clamp(0.35rem, 0.65vw, 0.65rem);
   }
 
   .scoreboard[data-stacked] .opponent-list {
@@ -67,7 +70,6 @@
   }
 
   .scoreboard[data-stacked] .resource-bank {
-    --card-width: clamp(1.3rem, min(2.5vw, 4.2dvh), 2.6rem);
     gap: clamp(0.4rem, 0.75vw, 0.8rem);
   }
 
@@ -79,17 +81,6 @@
     max-inline-size: 100%;
   }
 
-  .scoreboard[data-stacked] :is(h2, .scoreboard-points-trigger) {
-    font-size: var(--stacked-text-size);
-  }
-
-  .scoreboard[data-stacked] .scoreboard-points-trigger {
-    min-inline-size: calc(var(--card-width) * 0.85);
-  }
-
-  .scoreboard[data-stacked] .card-quantity {
-    font-size: clamp(0.66rem, calc(var(--stacked-text-size) * 0.78), 0.9rem);
-  }
 }
 
 @media (min-width: 651px) {
@@ -101,7 +92,6 @@
   }
 
   .scoreboard:not([data-stacked]) .resource-bank {
-    --card-width: clamp(1.4rem, 2.55vw, 1.85rem);
     grid-column: 2;
     grid-row: 1;
     justify-self: center;
@@ -142,16 +132,14 @@
     gap: 0.36rem;
   }
 
-  .scoreboard:not([data-stacked]) .scoreboard-identity h2 {
-    font-size: 0.9rem;
-  }
 }
 
 .resource-bank {
-  --card-width: 1.25rem;
-  display: flex;
+  display: grid;
+  grid-template-rows: max-content 1fr;
   align-items: center;
-  gap: 0.3rem;
+  justify-items: start;
+  gap: 0.1rem;
   max-inline-size: 100%;
   padding: 0.18rem 0.38rem 0.23rem;
   border-color: var(--hud-border);
@@ -161,13 +149,12 @@
 }
 
 .resource-bank h2 {
-  font-size: 0.75rem;
+  font-size: var(--hud-font-size);
 }
 
 .resource-bank .card-row {
   flex-wrap: nowrap;
   gap: 0.25rem;
-  padding-block-start: 0.18rem;
 }
 
 .card-row {
@@ -194,10 +181,14 @@
   max-inline-size: 100%;
   padding: 0.18rem 0.28rem;
   border: 1px solid var(--hud-border);
-  border-radius: 0.5rem;
+  border-radius: var(--panel-radius);
   background: var(--hud-bg);
   color: var(--hud-text);
   pointer-events: auto;
+}
+
+.opponent[data-seat-active] {
+  background: #fff1aa;
 }
 
 .opponent .card-row {
@@ -206,6 +197,32 @@
   justify-content: flex-start;
   align-items: center;
   gap: 0.25rem;
+}
+
+.scoreboard[data-stacked] .opponent .card-row {
+  gap: 0.3rem;
+}
+
+.scoreboard[data-stacked] .opponent .card-row > .card-stack:nth-child(-n + 2) {
+  flex: 0 0 calc(var(--card-width) + var(--stack-depth-limit));
+  justify-items: start;
+}
+
+.opponent .card-row > :not([data-card-target^="award-"]) + [data-card-target^="award-"] {
+  --award-divider-spacing: clamp(0.2rem, 0.75vw, 0.35rem);
+  margin-inline-start: var(--award-divider-spacing);
+}
+
+.opponent .card-row > :not([data-card-target^="award-"]) + [data-card-target^="award-"]::before {
+  content: "";
+  position: absolute;
+  inset-inline-start: calc(-0.15rem - var(--award-divider-spacing) / 2);
+  inset-block-start: 50%;
+  inline-size: 1px;
+  block-size: var(--card-width);
+  transform: translateY(-50%);
+  background: var(--hud-border);
+  pointer-events: none;
 }
 
 .scoreboard .card-caption {
@@ -252,11 +269,12 @@
   display: grid;
   justify-items: start;
   min-inline-size: 0;
+  contain: inline-size;
   gap: 0.1rem;
 }
 
 .scoreboard-identity h2 {
-  font-size: 0.72rem;
+  font-size: var(--hud-font-size);
   max-inline-size: min(100%, 8rem);
 }
 
@@ -268,50 +286,31 @@
 }
 
 .scoreboard-points {
-  position: relative;
   grid-area: points;
 }
 
 .scoreboard-points-trigger {
-  display: block;
-  min-inline-size: 1.18rem;
-  padding: 0.15rem;
+  display: grid;
+  place-items: center;
+  min-inline-size: var(--card-width);
+  block-size: calc(var(--card-width) * 1.25);
+  padding: 0 0.14rem;
   border: 0;
   border-radius: 0.35rem;
   background: var(--hud-inset);
   color: inherit;
   font: inherit;
-  font-size: 0.8rem;
+  font-size: calc(var(--card-width) * 0.5);
   font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
   text-align: center;
   cursor: pointer;
 }
 
-.scoreboard-points-tooltip {
-  position: absolute;
-  z-index: 5;
-  inset: calc(100% + 0.4rem) auto auto 50%;
-  display: grid;
-  gap: 0.12rem;
-  align-items: center;
-  inline-size: max-content;
-  padding: 0.45rem 0.7rem;
-  border: 1px solid #d5b965;
-  border-radius: 0.5rem;
-  background: #193644;
-  color: #f5faf7;
-  box-shadow: 0 0.25rem 0.8rem #04172580;
-  font-weight: 500;
-  text-align: center;
-  transform: translateX(-50%);
-  visibility: hidden;
-  pointer-events: none;
-}
 
-.scoreboard-points-tooltip strong {
-  color: #f4d781;
-  font-size: 1rem;
-  font-variant-numeric: tabular-nums;
+.scoreboard[data-stacked] .scoreboard-points-trigger {
+  min-inline-size: max(var(--card-width), calc(2ch + 0.28rem));
 }
 
 .scoreboard-points-breakdown {
@@ -329,31 +328,8 @@
   gap: 0.7rem;
 }
 
-.scoreboard-points[data-open] .scoreboard-points-tooltip,
-.scoreboard-identity:hover .scoreboard-points-tooltip,
-.scoreboard-identity:focus-visible .scoreboard-points-tooltip,
-[data-scoreboard-tooltip]:hover .scoreboard-points-tooltip,
-[data-scoreboard-tooltip]:focus-visible .scoreboard-points-tooltip {
-  visibility: visible;
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .scoreboard-points:hover .scoreboard-points-tooltip {
-    visibility: visible;
-  }
-}
-
-[data-scoreboard-tooltip] {
-  position: relative;
-}
-
 .card-stack[data-dim-face="true"] .card-face {
   filter: brightness(0.65);
-}
-
-.scoreboard:not([data-stacked]) .opponent:first-child .scoreboard-identity .scoreboard-points-tooltip {
-  inset-inline-start: 0;
-  transform: none;
 }
 
 .match-bottom {
@@ -362,7 +338,7 @@
   grid-row: footer;
   display: grid;
   gap: 0.22rem;
-  margin-block-end: max(0.38rem, env(safe-area-inset-bottom));
+  margin: 0 var(--window-inset) var(--window-inset);
   pointer-events: none;
 }
 
@@ -377,11 +353,11 @@
     + 2 * var(--footer-panel-padding) + 0.5rem + 2px);
   --hand-stack-depth: clamp(5px, 1.5vw, 11px);
   --footer-gap: 0.45rem;
-  --hand-room: calc(100dvw - 1rem - var(--build-panel-width) - 2 * var(--footer-gap));
+  --hand-room: calc(100dvw - 2 * var(--window-inset) - var(--build-panel-width) - 2 * var(--footer-gap));
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto minmax(var(--build-panel-width), 1fr);
   justify-self: center;
-  inline-size: calc(100% - 1rem);
+  inline-size: 100%;
   gap: var(--footer-gap);
 }
 
@@ -417,10 +393,10 @@
 
 .match-footer .player-hand {
   --hand-card-count: 5;
-  --hand-stack-space: 0px;
+  --hand-stack-space: calc(var(--hand-card-count) * var(--hand-stack-depth));
   --hand-extra-width: calc(var(--hand-stack-space) + (var(--hand-card-count) - 1) * var(--hand-card-gap)
     + 2 * var(--footer-panel-padding) + 2 * var(--hand-row-padding) + 2px);
-  --hand-min-card-width: clamp(1.4rem, 7.2vw, 1.8rem);
+  --hand-min-card-width: 0px;
   --card-width: min(var(--buy-card-width), max(var(--hand-min-card-width),
     (var(--hand-room) - var(--hand-extra-width)) / var(--hand-card-count)));
   position: relative;
@@ -430,16 +406,18 @@
   transition: inline-size 220ms ease;
 }
 
-.dry-streak-counter {
+.match-footer .player-hand[data-development] {
+  --hand-min-card-width: clamp(1.4rem, 7.2vw, 1.8rem);
+}
+
+.hand-turn-highlight {
   position: absolute;
-  inset: auto 0.3rem calc(100% + 0.25rem) auto;
-  padding: 0.12rem 0.38rem;
-  border: 1px solid var(--hud-border);
-  border-radius: 0.35rem;
-  background: var(--hud-bg);
-  color: var(--hud-text);
-  font-size: 0.72rem;
-  white-space: nowrap;
+  inset: -2px;
+  border: 3px solid #fff6a0;
+  border-radius: 0.65rem;
+  box-shadow: 0 0 1rem #ffe15a, inset 0 0 0.45rem #ffe15aa6;
+  opacity: 0;
+  pointer-events: none;
 }
 
 .match-footer .build-supply {
@@ -470,16 +448,26 @@
 
 .match-footer .player-hand > .card-row {
   --stack-depth-limit: var(--hand-stack-depth);
-  padding-block-start: 0.42rem;
+  padding-block: 0.5rem 0.25rem;
   padding-inline: var(--hand-row-padding);
 }
 
+.player-hand .card-stack[data-card-target^="hand-"] .card-face img {
+  inline-size: 84%;
+}
+
+.match-footer .player-hand > .card-row > .card-stack {
+  flex-basis: calc(var(--card-width) + var(--hand-stack-depth));
+  justify-items: start;
+}
+
 .discard-menu {
-  --picker-width: min(20rem, calc(100dvw - 1rem));
+  --picker-width: min(20rem, calc(100dvw - 2 * var(--window-inset)));
+  container-type: inline-size;
   position: absolute;
   z-index: 1;
   inset-block-end: calc(100% + 0.4rem + var(--resource-picker-clearance, 0px)
-    + var(--mobile-status-clearance, 0px) + var(--dry-streak-clearance, 0px));
+    + var(--mobile-status-clearance, 0px));
   inset-inline-start: max(50%, calc(var(--picker-width) / 2));
   inline-size: var(--picker-width);
   transform: translateX(-50%);
@@ -492,11 +480,30 @@
 
 .discard-menu p {
   margin: 0.25rem 0 0.45rem;
-  font-size: 0.8rem;
+  font-size: var(--hud-font-size);
 }
 
 .discard-menu .end-turn-button {
   background: var(--hud-button);
+  font-size: var(--hud-font-size);
+}
+
+.match-footer .discard-menu .card-row {
+  --picker-row-padding: 0.25rem;
+  --picker-card-width: calc((100cqi - 2 * var(--picker-row-padding) - 4 * var(--hand-card-gap)) / 5);
+  --card-width: min(var(--buy-card-width), calc(var(--picker-card-width) - var(--picker-stack-space, 0px)));
+  overflow: visible;
+  padding-inline: var(--picker-row-padding);
+}
+
+.match-footer .discard-menu .discard-selection {
+  --stack-depth-limit: var(--hand-stack-depth);
+  --picker-stack-space: var(--stack-depth-limit);
+}
+
+.discard-selection .card-stack {
+  flex-basis: calc(var(--card-width) + var(--stack-depth-limit, 18px));
+  justify-items: start;
 }
 
 .discard-menu[data-closing] {
@@ -531,6 +538,7 @@
   background: var(--hud-button);
   color: var(--hud-text);
   font: inherit;
+  font-size: var(--hud-font-size);
   cursor: pointer;
 }
 
@@ -555,68 +563,49 @@
   pointer-events: none;
 }
 
-.development-tooltip {
-  position: fixed;
-  z-index: 2;
+.info-tooltip.development-tooltip {
   inline-size: min(18.5rem, calc(100vw - 1rem));
-  padding: 0.5rem 0.65rem;
   transform: translate(-50%, calc(-100% - 0.35rem));
-  border: 1px solid var(--hud-border);
-  border-radius: 0.4rem;
-  background: var(--hud-button);
-  color: var(--hud-text);
-  box-shadow: 0 2px 6px #00151d66;
-  font-size: 0.77rem;
-  pointer-events: none;
+  text-align: start;
 }
 
 .development-tooltip p {
   margin: 0;
 }
 
-.development-tooltip strong {
-  display: block;
-  margin-block-end: 0.25rem;
-}
-
 .development-tooltip p + p {
-  margin-block-start: 0.35rem;
-  font-weight: 700;
-}
-
-@media (max-width: 64rem) {
-  .scoreboard .scoreboard-points-tooltip,
-  .scoreboard:not([data-stacked]) .opponent:first-child .scoreboard-identity .scoreboard-points-tooltip {
-    position: fixed;
-    inset: auto 0.5rem;
-    max-inline-size: calc(100% - 1rem);
-    margin-inline: auto;
-    transform: none;
-    overflow-wrap: anywhere;
-  }
-}
-
-@media (min-width: 1025px) {
-  .scoreboard[data-stacked] .scoreboard-points-tooltip {
-    position: fixed;
-    inset-inline: 0.6rem;
-    margin-inline-end: auto;
-    transform: none;
-  }
+  margin-block-start: 0.2rem;
+  color: var(--dark-muted-text);
 }
 
 @media (max-width: 650px) {
-  .dry-streak-counter {
-    inset-inline: 0 auto;
-  }
-
   .scoreboard {
     --card-width: clamp(1.09rem, 4.65vw, 1.2rem);
-    --stacked-panel-width: min(100%, 10.75rem);
   }
 
-  .scoreboard .resource-bank {
-    --card-width: clamp(1.32rem, 5.6vw, 1.42rem);
+  .scoreboard[data-stacked] {
+    --card-width: clamp(0.78rem, 3.7vw, 1.12rem);
+  }
+
+  .scoreboard[data-stacked] .resource-bank {
+    --card-width: min(clamp(0.78rem, 3.7vw, 1.12rem), calc((var(--stacked-side-width) - 1.65rem) / 5));
+    gap: 0.12rem;
+  }
+
+  .scoreboard[data-stacked] .resource-bank .card-row {
+    gap: 0.18rem;
+  }
+
+  .scoreboard[data-stacked] .opponent {
+    --stack-depth-limit: 5px;
+    grid-template-areas:
+      "avatar name points"
+      "cards cards cards";
+    grid-template-columns: max-content minmax(0, 1fr) max-content;
+  }
+
+  .scoreboard[data-stacked] .opponent .card-row {
+    gap: 0.22rem;
   }
 
   .scoreboard .card-quantity {
@@ -628,18 +617,12 @@
 }
 
 @media (max-width: 380px) {
-  .scoreboard {
+  .scoreboard:not([data-stacked]) {
     grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr);
   }
 
   .scoreboard[data-stacked] .opponent-list {
     scrollbar-width: none;
-  }
-
-  .scoreboard .resource-bank {
-    display: grid;
-    justify-items: center;
-    gap: 0.15rem;
   }
 
   .scoreboard .opponent {
@@ -687,9 +670,9 @@
 .card-face,
 .card-layer {
   inline-size: var(--card-width);
-  aspect-ratio: 4 / 5;
+  aspect-ratio: var(--card-aspect-ratio);
   border: 1px solid #172626b3;
-  border-radius: 0.3rem;
+  border-radius: var(--card-radius);
   background-color: var(--card-color);
   background-image: linear-gradient(160deg, #fff2 0%, transparent 50%, #0002 100%);
   box-shadow: inset 0 1px 0 #fff6, inset 0 -2px 0 #0003, 0 1px 2px #00151d66;
@@ -803,7 +786,7 @@
     + var(--cost-gap) * (var(--cost-card-count) - 1)) / 2);
   --cost-edge: calc(var(--cost-half) + 0.35rem);
   position: fixed;
-  z-index: 3;
+  z-index: var(--hover-popup-layer);
   left: clamp(var(--cost-edge), var(--cost-anchor), calc(100% - var(--cost-edge)));
   inline-size: max-content;
   transform: translate(-50%, calc(-100% - 0.35rem));

@@ -1,0 +1,15 @@
+.inline-resource-card {
+  display: inline-grid;
+  place-items: center;
+  inline-size: 1.08em;
+  block-size: 1.35em;
+  border: 1px solid #0004;
+  border-radius: 0.18em;
+  box-shadow: inset 0 1px #fff4;
+  vertical-align: text-bottom;
+}
+
+.inline-resource-card img {
+  display: block;
+  inline-size: 100%;
+}

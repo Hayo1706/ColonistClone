@@ -4,9 +4,10 @@ import { getBoardView, type BoardCamera } from "../rendering/drawBoard";
 import { hexCenter } from "../rendering/hexGeometry";
 import { RobberPawn } from "./RobberPawn";
 
-type PawnPosition = { x: number; y: number; size: number };
+type PawnPosition = { x: number; y: number };
 type PawnMotion = { from: PawnPosition; to: PawnPosition; startedAt: number };
 const duration = 300;
+const pawnSize = 0.50;
 
 export function BoardRobber({ board, tile, width, height, top, camera, animate, onMoveEnd }: {
   board: Board;
@@ -28,12 +29,11 @@ export function BoardRobber({ board, tile, width, height, top, camera, animate, 
   const hasBadge = tile.productionNumber !== undefined;
   const x = center.x + (hasBadge ? 0.55 : 0);
   const y = center.y + 0.27;
-  const size = hasBadge ? 0.46 : 0.56;
 
   useLayoutEffect(() => {
     const element = marker.current;
     if (!element) return;
-    const next = { x, y, size };
+    const next = { x, y };
     const before = destination.current;
     const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
     const moved = animate && wasLive.current && before !== undefined && (before.x !== x || before.y !== y);
@@ -44,7 +44,6 @@ export function BoardRobber({ board, tile, width, height, top, camera, animate, 
     }
     wasLive.current = animate;
     destination.current = next;
-    element.style.width = `${size * scale}px`;
     let frame = 0;
 
     function render(now: number) {
@@ -58,7 +57,6 @@ export function BoardRobber({ board, tile, width, height, top, camera, animate, 
         point = {
           x: from.x + (to.x - from.x) * progress,
           y: from.y + (to.y - from.y) * progress,
-          size: from.size + (to.size - from.size) * progress,
         };
         if (progress === 1) {
           motion.current = undefined;
@@ -67,14 +65,16 @@ export function BoardRobber({ board, tile, width, height, top, camera, animate, 
         else frame = requestAnimationFrame(render);
       }
       current.current = point;
-      element.style.transform = `translate3d(${originX + point.x * scale}px, ${top + originY + point.y * scale}px, 0) translate(-50%, -50%) scale(${point.size / size})`;
+      element.style.transform = `translate3d(${originX + point.x * scale}px, ${top + originY + point.y * scale}px, 0) translate(-50%, -50%)`;
       if (landed) onMoveEnd?.();
     }
 
     render(performance.now());
     if (reducedMotion && moved) onMoveEnd?.();
     return () => cancelAnimationFrame(frame);
-  }, [animate, x, y, size, scale, originX, originY, top, onMoveEnd]);
+  }, [animate, x, y, scale, originX, originY, top, onMoveEnd]);
 
-  return <div ref={marker} className="board-robber" aria-hidden="true"><RobberPawn /></div>;
+  return <div ref={marker} className="board-robber" style={{ width: pawnSize * scale }} aria-hidden="true">
+    <RobberPawn />
+  </div>;
 }

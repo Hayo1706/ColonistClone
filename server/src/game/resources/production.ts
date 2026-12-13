@@ -1,4 +1,4 @@
-import { resources, samePosition, type BoardTile, type Resource } from "../../../../shared/board";
+import { resources, tileMatchesRoll, type BoardTile, type Resource } from "../../../../shared/board";
 import { tileVertices } from "../../../../shared/boardGraph";
 import type { ResourcePayout } from "../../../../shared/match";
 import type { MatchState } from "../turn/turns";
@@ -31,7 +31,7 @@ export function distributeResources(state: MatchState, total: number) {
   const claims = new Map<Resource, ResourcePayout[]>();
   const buildings = new Map(state.buildings.map((building) => [building.vertex, building]));
   for (const tile of state.board.tiles) {
-    if (tile.fogged || tile.productionNumber !== total || samePosition(tile, state.robber) || !(tile.terrain in resources)) continue;
+    if (!tileMatchesRoll(tile, total, state.robber) || !(tile.terrain in resources)) continue;
     const resource = tile.terrain as Resource;
     for (const { id } of tileVertices(tile)) {
       const building = buildings.get(id);

@@ -1,9 +1,29 @@
 :root {
-  --hud-bg: #f4d781;
+  --window-inset: max(1.2rem, env(safe-area-inset-top), env(safe-area-inset-right),
+    env(safe-area-inset-bottom), env(safe-area-inset-left));
+  --accent-gold: #f4d781;
+  --highlight-glow: 0 0 0.4rem color-mix(in srgb, var(--accent-gold) 55%, transparent);
+  --hud-bg: var(--accent-gold);
   --hud-border: #a68a45;
   --hud-text: #192b28;
   --hud-inset: #60481820;
   --hud-button: #fff3cc;
+  --hud-font-size: 0.85rem;
+  --hud-detail-font-size: 0.75rem;
+  --panel-radius: 0.5rem;
+  --dialog-radius: 1rem;
+  --dialog-backdrop: #081c26b8;
+  --dark-surface: #193644;
+  --dark-text: #f5faf7;
+  --dark-muted-text: #c3d7dd;
+  --setup-surface: #193e50;
+  --setup-surface-deep: #102b3b;
+  --setup-border: #6faac080;
+  --setup-inset-border: #6faac04d;
+  --setup-inset-bg: #071e2b55;
+  --card-aspect-ratio: 4 / 5;
+  --card-radius: 0.3rem;
+  --hover-popup-layer: 10;
   font-family: system-ui, sans-serif;
   color: #f2f6ec;
   color-scheme: dark;
@@ -12,6 +32,66 @@
 
 * {
   box-sizing: border-box;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+::selection {
+  color: inherit;
+  background: transparent;
+}
+
+.info-tooltip {
+  position: fixed;
+  z-index: var(--hover-popup-layer);
+  display: grid;
+  gap: 0.12rem;
+  align-items: center;
+  inline-size: max-content;
+  max-inline-size: calc(100% - 1rem);
+  padding: 0.45rem 0.7rem;
+  border: 1px solid #d5b965;
+  border-radius: var(--panel-radius);
+  background: var(--dark-surface);
+  color: var(--dark-text);
+  box-shadow: 0 0.25rem 0.8rem #04172580;
+  font-weight: 500;
+  font-size: var(--hud-font-size);
+  text-align: center;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+}
+
+.info-tooltip strong {
+  color: var(--accent-gold);
+  font-size: 1rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.new-game-dialog .player-seat-slot[data-selected="true"] .player-seat-card,
+.new-game-dialog .map-picker label:has(input:checked),
+.new-game-dialog .map-picker label:has(input:focus-visible),
+.opponent[data-seat-active],
+.board-road[data-route-highlight="true"] {
+  border-color: var(--accent-gold);
+  box-shadow: var(--highlight-glow);
+}
+
+@media (hover: hover) {
+  .new-game-dialog .map-picker label:has(input:enabled):hover,
+  .new-game-dialog .player-seat-slot:has(.player-seat-tile:enabled:hover) .player-seat-card,
+  .new-game-actions button:enabled:hover,
+  .board-camera-controls button:enabled:hover,
+  .end-turn-button:enabled:hover {
+    border-color: var(--accent-gold);
+    box-shadow: var(--highlight-glow);
+  }
+}
+
+:where(html, *) {
+  scrollbar-width: thin;
+  scrollbar-color: #9e885f99 transparent;
 }
 
 body {
@@ -23,7 +103,7 @@ body {
   min-block-size: 100dvh;
   place-items: center;
   padding: 1rem;
-  background: #193644;
+  background: var(--dark-surface);
   text-align: center;
 }
 
@@ -34,6 +114,19 @@ body {
   grid-template-rows: [scoreboard] auto [top-status] auto [board-space] minmax(0, 1fr) [bottom-status] auto [footer] auto;
   block-size: 100vh;
   block-size: 100dvh;
+}
+
+.activity[data-stacked-scoreboard] {
+  --stacked-status-width: clamp(5.5rem, 27vw, 22rem);
+  --stacked-column-gap: 0.3rem;
+  --stacked-side-width: min(19rem, calc((100dvw - var(--stacked-status-width)) / 2
+    - var(--window-inset) - var(--stacked-column-gap)));
+}
+
+@media (width >= 651px) {
+  .activity[data-stacked-scoreboard] {
+    --stacked-column-gap: clamp(0.35rem, 0.65vw, 0.65rem);
+  }
 }
 
 .activity > .board-panel {

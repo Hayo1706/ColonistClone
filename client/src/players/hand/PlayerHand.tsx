@@ -1,8 +1,8 @@
 import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { resources, resourceTypes, type Resource } from "../../../../shared/board";
 import { ResourceCardStack } from "../cards/ResourceCardStack";
 import { CardStack, developmentCardColor } from "../cards/CardStack";
-import { cardStackDepth } from "../cards/cardStackDepth";
 import { DevelopmentCardIcon } from "../cards/DevelopmentCardIcon";
 import {
   developmentCards, type DevelopmentAvailability, type DevelopmentCard, type DevelopmentStatus,
@@ -25,7 +25,7 @@ const locked: Record<Exclude<DevelopmentStatus, "ready" | "turn" | "noTarget">, 
   bank: "The bank has fewer than two resource cards.",
 };
 
-export function PlayerHand({ hand, pickResource, canPick, resourceActionLabel = "Set aside", playDevelopment, developmentAvailability, children, dryStreak }: {
+export function PlayerHand({ hand, pickResource, canPick, resourceActionLabel = "Set aside", playDevelopment, developmentAvailability, children }: {
   hand: PrivateHand;
   pickResource?: (resource: Resource) => void;
   canPick?: (resource: Resource) => boolean;
@@ -33,19 +33,11 @@ export function PlayerHand({ hand, pickResource, canPick, resourceActionLabel = 
   playDevelopment?: (card: PlayableDevelopmentCard) => void;
   developmentAvailability?: DevelopmentAvailability;
   children?: ReactNode;
-  dryStreak?: { count: number; limit: number };
 }) {
   const [inspection, setInspection] = useState<{ card: DevelopmentCard; x: number; y: number }>();
   const panel = useRef<HTMLElement>(null);
   const ownedDevelopment = developmentTypes.filter((card) => (hand.development[card] ?? 0) > 0);
-  const stackDepths = [
-    ...resourceTypes.map((resource) => cardStackDepth(hand.resources[resource] ?? 0)),
-    ...ownedDevelopment.map((card) => cardStackDepth(hand.development[card] ?? 0)),
-  ];
-  const handSize = {
-    "--hand-card-count": stackDepths.length,
-    "--hand-stack-space": `calc(${stackDepths.map((depth) => `min(${depth}px, var(--hand-stack-depth))`).join(" + ")})`,
-  } as CSSProperties;
+  const handSize = { "--hand-card-count": resourceTypes.length + ownedDevelopment.length } as CSSProperties;
 
   useLayoutEffect(() => {
     const element = panel.current;
@@ -78,12 +70,9 @@ export function PlayerHand({ hand, pickResource, canPick, resourceActionLabel = 
   }
 
   return (
-    <aside ref={panel} className="player-hand card-bar" aria-label="Your hand" style={handSize}>
-      {dryStreak !== undefined && (
-        <span className="dry-streak-counter" title="Production rolls without receiving a resource">
-          Dry streak <strong>{dryStreak.count}/{dryStreak.limit}</strong>
-        </span>
-      )}
+    <aside ref={panel} className="player-hand card-bar" aria-label="Your hand" style={handSize}
+      data-development={ownedDevelopment.length > 0 || undefined}>
+      <span className="hand-turn-highlight" aria-hidden="true" />
       <ul className="card-row" aria-label="Your cards" onScroll={() => setInspection(undefined)}>
         {resourceTypes.map((resource) => {
           const { label } = resources[resource];
@@ -118,13 +107,13 @@ export function PlayerHand({ hand, pickResource, canPick, resourceActionLabel = 
           </CardStack>
         ))}
       </ul>
-      {inspection && ownedDevelopment.includes(inspection.card) && (
-        <div className="development-tooltip" role="tooltip"
+      {inspection && ownedDevelopment.includes(inspection.card) && createPortal(
+        <div className="info-tooltip development-tooltip" role="tooltip"
           style={{ left: `clamp(min(9.5rem, 50vw), ${inspection.x}px, max(50vw, calc(100vw - 9.5rem)))`, top: inspection.y }}>
           <strong>{developmentCards[inspection.card]}</strong>
           <p>{effects[inspection.card]}</p>
           {lockMessage(inspection.card) && <p>{lockMessage(inspection.card)}</p>}
-        </div>
+        </div>, document.body
       )}
       {children}
     </aside>

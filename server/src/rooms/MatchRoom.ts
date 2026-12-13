@@ -1,6 +1,6 @@
 import { activity, mention } from "../game/turn/activityLog";
 import { verifyActivityPlayer } from "../auth/verifyActivityPlayer";
-import { createRoomLobby, matchLifetimeMs, restartMatch } from "./newGame";
+import { createRoomLobby, matchLifetimeMs, restartMatch, updateGameSetup } from "./newGame";
 import { applyMatchAction } from "../game/turn/applyMatchAction";
 import type { CardEffects } from "../game/cardEffects";
 import { robberDiscardDuration } from "../game/robber";
@@ -8,18 +8,21 @@ import { checkVictory } from "../game/scoring/scoring";
 import { restockGodHands } from "../game/resources/resourceBank";
 import { advanceExpiredDeadline, createMatch, emptyHand, nextDeadline, pauseTurn, startOrResumeTurn, waitingForTrade, type MatchState } from "../game/turn/turns";
 import { startingRobberTile } from "../../../shared/board";
-import { defaultMatchSettings, localGodMatchPrefix, matchConfig, minTurnSeconds, tradeResponseMs, type MatchMessage, type MatchPlayer } from "../../../shared/match";
+import { botForDraftSlot, defaultMatchSettings, isMatchBot, localBotMatchPrefix, localGodBotMatchPrefix, localGodMatchPrefix, matchConfig, minTurnSeconds, tradeResponseMs, type MatchMessage, type MatchPlayer } from "../../../shared/match";
 import { matchSnapshotForPlayers } from "./matchSnapshot";
+import { playtestBotAction } from "./playtestBots";
 import { parseMatchAction } from "./parseMatchAction";
 
 type Bindings = { CLIENT_ID: string; DISCORD_BOT_TOKEN?: string; LOCAL_MATCHES?: string };
 type Attachment =
-  | { playerId: string; verifiedActivity: true }
+  | { playerId: string; verifiedActivity: true; joinedAt?: number }
+  | { spectator: true; verifiedActivity: true; identity?: MatchPlayer; joinedAt?: number }
   | { instance: string; authDeadline: number; joining?: boolean };
 const stateKey = "match";
 const authWindowMs = 15_000;
 const maxPendingSockets = 4;
-const maxRoomSockets = 2 * matchConfig.maxSeatCount + maxPendingSockets;
+const maxSpectatorSockets = matchConfig.maxSeatCount;
+const maxRoomSockets = 2 * matchConfig.maxSeatCount + maxSpectatorSockets + maxPendingSockets;
 
 function socketState(socket: WebSocket): Attachment | null {
   return socket.deserializeAttachment() as Attachment | null;
@@ -44,13 +47,16 @@ export class MatchRoom {
       const openSockets = this.ctx.getWebSockets().filter((socket) => {
         if (socket.readyState !== WebSocket.OPEN) return false;
         const attachment = socketState(socket);
-        if (!attachment || ("playerId" in attachment && !attachment.verifiedActivity)) {
+        if (!attachment || (!("instance" in attachment) && !attachment.verifiedActivity)) {
           socket.close(1012, "Match sign-in required");
           return false;
         }
         return true;
       });
-      const pending = openSockets.filter((socket) => !socketPlayerId(socket));
+      const pending = openSockets.filter((socket) => {
+        const attachment = socketState(socket);
+        return attachment && "instance" in attachment;
+      });
       if (openSockets.length >= maxRoomSockets || pending.length >= maxPendingSockets) {
         return new Response("Too many match connections", { status: 429 });
       }
@@ -100,7 +106,9 @@ export class MatchRoom {
           return;
         }
         const godMode = this.env.LOCAL_MATCHES === "true" && attachment.instance.startsWith(localGodMatchPrefix);
-        return this.join(socket, identity, godMode);
+        const playtestBots = this.env.LOCAL_MATCHES === "true" &&
+          (attachment.instance.startsWith(localBotMatchPrefix) || attachment.instance.startsWith(localGodBotMatchPrefix));
+        return this.join(socket, identity, godMode, playtestBots);
       });
       return;
     }
@@ -109,6 +117,7 @@ export class MatchRoom {
       socket.close(1012, "Match sign-in required");
       return;
     }
+    if ("spectator" in attachment) return;
     if (!("revision" in command) || typeof command.revision !== "number" ||
         !Number.isSafeInteger(command.revision) || command.revision < 0) return;
     const { revision } = command;
@@ -117,24 +126,77 @@ export class MatchRoom {
     const playerId = attachment.playerId;
     await this.ctx.blockConcurrencyWhile(async () => {
       const state = await this.load();
-      if (!state) return;
+      if (!state || !state.players.some(({ id }) => id === playerId)) return;
+      if (action.type === "updateGameSetup") {
+        if (revision > state.revision || revision < (state.gameStartRevision ?? 0) ||
+            !updateGameSetup(state, action.change, action.change.seatLineup ? this.roomRoster(state).roster : undefined)) {
+          this.send(socket, { type: "error", message: "The settings could not be updated. Review the current setup and try again." });
+          return;
+        }
+        await this.ctx.storage.put(stateKey, state);
+        this.broadcast(state);
+        return;
+      }
       if (action.type === "newGame") {
-        if (revision !== state.revision || !state.players.some(({ id }) => id === playerId)) {
+        if (revision !== state.revision) {
           this.send(socket, { type: "error", message: "The match changed. Try starting a new game again." });
           return;
         }
-        const seatCount = action.seatCount ?? Math.max(state.seatCount, state.players.length);
-        if (seatCount < state.players.length) {
-          this.send(socket, { type: "error", message: `Choose at least ${state.players.length} seats for this room.` });
+        if (!state.awaitingNewGame && !state.winnerId && !action.confirmReset) {
+          this.send(socket, { type: "error", message: "Confirm that you want to reset the current game." });
           return;
         }
-        const next = restartMatch(state, action.settings, seatCount);
+        if (action.setupRevision !== undefined && action.setupRevision !== (state.gameSetupDraft?.revision ?? 0)) {
+          this.send(socket, { type: "error", message: "The settings changed. Review them before starting a new game." });
+          return;
+        }
+        const seatCount = action.seatCount ?? Math.max(state.seatCount, state.players.length);
+        const { roster, identities } = this.roomRoster(state);
+        const defaultPlayers = roster.slice(0, seatCount);
+        if (action.seatPlayerIds &&
+            (action.seatPlayerIds.length !== defaultPlayers.length ||
+              defaultPlayers.some(({ id }, index) => id !== action.seatPlayerIds?.[index]))) {
+          this.send(socket, { type: "error", message: "The connected players changed. Review the seats and try again." });
+          return;
+        }
+        const rosterById = new Map(roster.map((player) => [player.id, player]));
+        const botsById = new Map(state.players.filter(({ id }) => isMatchBot(id)).map((bot) => [bot.id, bot]));
+        const players = action.seatLineup ? [] : defaultPlayers;
+        const picked = new Set<string>();
+        for (const id of action.seatLineup?.slice(0, seatCount) ?? []) {
+          if (id === null) continue;
+          const player = rosterById.get(id) ?? botsById.get(id) ?? botForDraftSlot(id);
+          if (!player || picked.has(player.id)) {
+            this.send(socket, { type: "error", message: "The lineup changed. Review the seats and try again." });
+            return;
+          }
+          picked.add(player.id);
+          players.push(player);
+        }
+        if (!players.some(({ id }) => rosterById.has(id))) {
+          this.send(socket, { type: "error", message: "Include at least one connected player in the selected seats." });
+          return;
+        }
+        if (players.length < seatCount && (action.seatLineup || !state.playtestBots)) {
+          this.send(socket, { type: "error", message: "Fill every selected seat with a connected player or a bot." });
+          return;
+        }
+        const next = restartMatch(state, action.settings, seatCount, players);
         if (!next) {
           this.send(socket, { type: "error", message: "That map is unavailable." });
           return;
         }
-        if (this.allSeatedOnline(next)) startOrResumeTurn(next, Date.now());
-        await this.save(next);
+        const connected = new Set(roster.map(({ id }) => id));
+        const ready = this.allSeatedOnline(next, connected);
+        const seated = new Set(next.players.map(({ id }) => id));
+        next.spectatorIds = roster.filter(({ id }) => !seated.has(id)).map(({ id }) => id);
+        if (ready) startOrResumeTurn(next, Date.now());
+        await this.save(next, ready);
+        for (const [peer, { identity, joinedAt }] of identities) {
+          peer.serializeAttachment(seated.has(identity.id)
+            ? { playerId: identity.id, verifiedActivity: true, joinedAt } satisfies Attachment
+            : { spectator: true, verifiedActivity: true, identity, joinedAt } satisfies Attachment);
+        }
         this.broadcast(next, undefined, { gameStarted: true });
         return;
       }
@@ -151,14 +213,14 @@ export class MatchRoom {
         if (action.type === "roll" && state.roll?.turn === state.turn) return;
         if (action.type === "discard" && action.rollId === expired.discard?.rollId &&
             expired.discard.players[playerId]) return;
-        if (action.type === "chooseGold" && expired.goldPayouts) return;
+        if (action.type === "chooseResources" && expired.resourceChoicePayouts) return;
       }
       // Discards and independent offers can arrive from the same snapshot.
-      const independent = action.type === "discard" || action.type === "chooseGold" || action.type === "offerTrade" || action.type === "replyTrade";
+      const independent = action.type === "discard" || action.type === "chooseResources" || action.type === "offerTrade" || action.type === "replyTrade";
       const purchaseInTurn = action.type === "buyDevelopment" && action.purchaseId !== undefined &&
         revision >= state.turnStartRevision;
       const validRevision = revision === state.revision || (revision < state.revision && (independent || purchaseInTurn));
-      const allowed = ready || action.type === "chooseGold" || (action.type === "replyTrade" && action.reply === "decline");
+      const allowed = ready || action.type === "chooseResources" || (action.type === "replyTrade" && action.reply === "decline");
       const effects = allowed && validRevision &&
         applyMatchAction(state, playerId, action, now, revision, ready);
       if (!effects) {
@@ -174,10 +236,15 @@ export class MatchRoom {
     this.clearSignInTimer(socket);
     const attachment = socketState(socket);
     if (socket.readyState !== WebSocket.CLOSED && code !== 1006 && code !== 1005) socket.close(code, reason);
-    if (!attachment || !("playerId" in attachment) || !attachment.verifiedActivity) return;
+    if (!attachment || "instance" in attachment || !attachment.verifiedActivity) return;
     await this.ctx.blockConcurrencyWhile(async () => {
       const state = await this.load();
-      if (!state || this.allSeatedOnline(state, socket)) return;
+      if (!state) return;
+      if ("spectator" in attachment) {
+        this.broadcast(state, socket);
+        return;
+      }
+      if (this.allSeatedOnline(state, this.connectedPlayerIds(socket))) return;
       const now = Date.now();
       const expired = advanceExpiredDeadline(state, now, false);
       const paused = state.deadline !== null;
@@ -197,15 +264,18 @@ export class MatchRoom {
       const state = await this.load();
       if (!state) return;
       const deadline = nextDeadline(state);
-      if (deadline === null || deadline > now) {
+      const ready = this.allSeatedOnline(state);
+      if (deadline !== null && deadline <= now) {
+        const expired = advanceExpiredDeadline(state, now, ready);
+        if (!ready) pauseTurn(state, now);
         await this.save(state);
+        this.broadcast(state, undefined, expired);
         return;
       }
-      const ready = this.allSeatedOnline(state);
-      const expired = advanceExpiredDeadline(state, now, ready);
-      if (!ready) pauseTurn(state, now);
+      const bot = ready ? playtestBotAction(state, now) : undefined;
+      const effects = bot ? applyMatchAction(state, bot.playerId, bot.action, now) : undefined;
       await this.save(state);
-      this.broadcast(state, undefined, expired);
+      if (effects) this.broadcast(state, undefined, effects);
     });
   }
 
@@ -219,25 +289,47 @@ export class MatchRoom {
     return verifyActivityPlayer(this.env, instance, token);
   }
 
-  private async join(socket: WebSocket, identity: MatchPlayer, godMode: boolean) {
+  private async join(socket: WebSocket, identity: MatchPlayer, godMode: boolean, playtestBots: boolean) {
     if (socket.readyState !== WebSocket.OPEN) return;
-    const state = await this.load() ?? createRoomLobby(godMode);
+    const state = await this.load() ?? createRoomLobby(godMode, playtestBots);
     const seat = state.players.findIndex(({ id }) => id === identity.id);
+    if (!identity.name) {
+      const { roster } = this.roomRoster(state);
+      const players = [...state.players, ...roster];
+      const existing = players.find(({ id, name }) => id === identity.id && name && name !== "Spectator");
+      const occupied = new Set(players.map(({ name }) => name));
+      let number = 1;
+      while (occupied.has(`Player ${number}`)) number += 1;
+      identity = { ...identity, name: existing?.name ?? `Player ${number}` };
+    }
     if (seat === -1) {
-      const seatLimit = state.awaitingNewGame ? matchConfig.maxSeatCount : state.seatCount;
-      if (state.players.length >= seatLimit) {
-        this.reject(socket, "All match seats are already taken.");
+      const seatLimit = state.playtestBots ? 1 : state.awaitingNewGame ? matchConfig.maxSeatCount : state.seatCount;
+      if (state.players.length >= seatLimit || state.spectatorIds?.includes(identity.id)) {
+        const spectators = this.ctx.getWebSockets().filter((peer) => {
+          const attachment = socketState(peer);
+          return peer.readyState === WebSocket.OPEN && attachment && "spectator" in attachment;
+        });
+        if (spectators.length >= maxSpectatorSockets) {
+          this.reject(socket, "All spectator slots are in use.");
+          return;
+        }
+        this.clearSignInTimer(socket);
+        socket.serializeAttachment({
+          spectator: true, verifiedActivity: true, identity,
+          joinedAt: Date.now(),
+        } satisfies Attachment);
+        this.broadcast(state);
         return;
       }
-      state.players.push({ ...identity, name: identity.name || `Player ${state.players.length + 1}` });
+      state.players.push(identity);
       activity(state)`${mention(identity.id)} joined the room.`;
-    } else if (identity.name) {
+    } else {
       state.players[seat] = identity;
     }
     state.hands[identity.id] ??= emptyHand();
 
     this.clearSignInTimer(socket);
-    socket.serializeAttachment({ playerId: identity.id, verifiedActivity: true } satisfies Attachment);
+    socket.serializeAttachment({ playerId: identity.id, verifiedActivity: true, joinedAt: Date.now() } satisfies Attachment);
     const now = Date.now();
     const expired = advanceExpiredDeadline(state, now, this.allSeatedOnline(state));
     if (!state.winnerId && this.allSeatedOnline(state)) startOrResumeTurn(state, now);
@@ -252,16 +344,18 @@ export class MatchRoom {
       .filter((playerId) => playerId !== undefined));
   }
 
-  private allSeatedOnline(state: MatchState, excluded?: WebSocket) {
+  private allSeatedOnline(state: MatchState, connected = this.connectedPlayerIds()) {
     if (state.awaitingNewGame) return false;
-    const connected = this.connectedPlayerIds(excluded);
-    return state.players.length === state.seatCount && state.players.every(({ id }) => connected.has(id));
+    return state.players.length === state.seatCount &&
+      state.players.every(({ id }) => connected.has(id) || isMatchBot(id));
   }
 
-  private async save(state: MatchState) {
+  private async save(state: MatchState, ready = this.allSeatedOnline(state)) {
     restockGodHands(state);
     const expiresAt = state.expiresAt ??= Date.now() + matchLifetimeMs;
-    const deadline = Math.min(nextDeadline(state) ?? Infinity, expiresAt);
+    const now = Date.now();
+    const botPending = ready && playtestBotAction(state, now);
+    const deadline = Math.min(nextDeadline(state) ?? Infinity, expiresAt, botPending ? now : Infinity);
     await this.ctx.storage.transaction(async (storage) => {
       await storage.put(stateKey, state);
       await storage.setAlarm(deadline);
@@ -269,7 +363,7 @@ export class MatchRoom {
   }
 
   private async load() {
-    const state = await this.ctx.storage.get<MatchState>(stateKey);
+    const state = await this.ctx.storage.get<MatchState & { goldPhase?: MatchState["resourceChoicePhase"] }>(stateKey);
     if (!state) return;
     const now = Date.now();
     if (state.expiresAt !== undefined && state.expiresAt <= now) {
@@ -278,7 +372,8 @@ export class MatchRoom {
         await storage.deleteAlarm();
       });
       for (const socket of this.ctx.getWebSockets()) {
-        if (!socketPlayerId(socket)) continue;
+        const attachment = socketState(socket);
+        if (!attachment || "instance" in attachment) continue;
         socket.serializeAttachment(null);
         this.reject(socket, "This match expired. Reopen the game to start a new one.");
       }
@@ -289,8 +384,13 @@ export class MatchRoom {
     // Every match saved before seat counts were persisted was a duel.
     const migratedSeatCount = state.seatCount === undefined;
     state.seatCount ??= 2;
+    const migratedResourceChoice = state.goldPhase !== undefined;
+    if (migratedResourceChoice) {
+      state.resourceChoicePhase ??= state.goldPhase;
+      delete state.goldPhase;
+    }
     if (state.setup !== undefined) {
-      let migrated = migratedSeatCount || migratedExpiry;
+      let migrated = migratedSeatCount || migratedExpiry || migratedResourceChoice;
       const needsVictoryCheck = !state.settings || state.awardHolders === undefined;
       if (state.setup && state.setup.vertex === undefined) {
         const { index, city } = state.setup as unknown as { index: number; city: string | null };
@@ -405,14 +505,45 @@ export class MatchRoom {
     return migrated;
   }
 
+  private roomRoster(state: MatchState, excluded?: WebSocket) {
+    const seated = new Map(state.players.map((player) => [player.id, player]));
+    const identities = new Map<WebSocket, { identity: MatchPlayer; joinedAt: number }>();
+    const sockets = this.ctx.getWebSockets().filter((socket) => socket !== excluded && socket.readyState === WebSocket.OPEN);
+    for (const socket of sockets) {
+      const attachment = socketState(socket);
+      if (!attachment || "instance" in attachment || !attachment.verifiedActivity) continue;
+      if ("spectator" in attachment && !attachment.identity) {
+        socket.close(1012, "Reconnect to update the room roster.");
+        continue;
+      }
+      const identity = "spectator" in attachment ? attachment.identity : seated.get(attachment.playerId);
+      if (identity) identities.set(socket, { identity, joinedAt: attachment.joinedAt ?? 0 });
+    }
+    const ordered = [...identities.values()].sort((a, b) => a.joinedAt - b.joinedAt || a.identity.id.localeCompare(b.identity.id));
+    const connected = new Map(ordered.map(({ identity }) => [identity.id, identity]));
+    const roster = [
+      ...state.players.filter(({ id }) => connected.has(id)),
+      ...[...connected.values()].filter(({ id }) => !seated.has(id)),
+    ];
+    return { sockets, roster, identities };
+  }
+
   private broadcast(state: MatchState, excluded?: WebSocket, effects?: CardEffects) {
     const serverNow = Date.now();
-    const ready = this.allSeatedOnline(state, excluded);
-    const snapshotFor = matchSnapshotForPlayers(state, ready, serverNow, effects);
-    for (const socket of this.ctx.getWebSockets()) {
-      if (socket === excluded) continue;
+    const ready = this.allSeatedOnline(state, this.connectedPlayerIds(excluded));
+    const { sockets, roster } = this.roomRoster(state, excluded);
+    const snapshotFor = matchSnapshotForPlayers(state, ready, serverNow, roster, effects);
+    let spectatorSnapshot: ReturnType<typeof snapshotFor> | undefined;
+    for (const socket of sockets) {
       const playerId = socketPlayerId(socket);
       if (playerId) this.send(socket, snapshotFor(playerId));
+      else {
+        const attachment = socketState(socket);
+        if (attachment && "spectator" in attachment && attachment.verifiedActivity) {
+          spectatorSnapshot ??= snapshotFor();
+          this.send(socket, { ...spectatorSnapshot, spectatorId: attachment.identity?.id });
+        }
+      }
     }
   }
 

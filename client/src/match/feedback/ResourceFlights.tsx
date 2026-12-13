@@ -6,7 +6,7 @@ import { terrainIconUrls } from "../../board/rendering/tileArtwork";
 import { developmentCardColor, resourceBackColor } from "../../players/cards/CardStack";
 import type { DiscardSources } from "../../players/hand/ResourcePicker";
 import { rollPayoutDelay } from "./rollFeedback";
-import type { CardFlight } from "./cardArrivals";
+import { arrivingResources, type CardFlight } from "./cardArrivals";
 
 type Point = { x: number; y: number };
 type CardAnchor = Point & { width: number; face: Element };
@@ -146,8 +146,9 @@ function animateExchange(layer: HTMLElement, activity: Element, trade: Omit<Trad
   }
 }
 
-function animateMovement(layer: HTMLElement, activity: Element, update: MatchSnapshot, landResource: LandResource, pendingDiscard?: PendingDiscard) {
-  const bankPayout = update.goldCards ?? update.takeTwoCards;
+function animateMovement(layer: HTMLElement, activity: Element, update: MatchSnapshot, landResource: LandResource,
+  landDevelopment: () => void, pendingDiscard?: PendingDiscard) {
+  const bankPayout = update.resourceChoiceCards ?? update.takeTwoCards;
   if (bankPayout) {
     animateExchange(layer, activity, { give: {}, receive: bankPayout }, landResource);
     return;
@@ -177,7 +178,7 @@ function animateMovement(layer: HTMLElement, activity: Element, update: MatchSna
     const icon = stack?.face.querySelector(".development-icon");
     if (from && to) {
       animateCard(layer, to.width, { icon: icon ?? undefined, color: developmentCardColor },
-        flightFrames(from, to, from.width / to.width), cardFlightDuration);
+        flightFrames(from, to, from.width / to.width), cardFlightDuration, 0, 1, landDevelopment);
     }
     return;
   }
@@ -218,16 +219,18 @@ function animateTransfer(
   if (!from || !to) return;
   const frames = flightFrames(from, to, from.width / to.width);
   const interval = Math.min(75, 935 / Math.max(1, count - 1));
+  const onArrival = toPlayerId === viewerId && resource ? () => landResource(resource) : undefined;
   for (let index = 0; index < count; index++) {
     animateCard(layer, to.width, resource, frames, cardFlightDuration, index * interval,
-      1, toPlayerId === viewerId && resource ? () => landResource(resource) : undefined);
+      1, onArrival);
   }
 }
 
-export function ResourceFlights({ cardMovements, consumeCardMovements, landResourceCard, pendingDiscard }: {
+export function ResourceFlights({ cardMovements, consumeCardMovements, landResourceCard, cardLanded, pendingDiscard }: {
   cardMovements: CardFlight[];
   consumeCardMovements: (revision: number) => void;
   landResourceCard: (revision: number, resource: Resource) => void;
+  cardLanded: () => void;
   pendingDiscard?: PendingDiscard;
 }) {
   const layerRef = useRef<HTMLDivElement>(null);
@@ -244,21 +247,39 @@ export function ResourceFlights({ cardMovements, consumeCardMovements, landResou
     }
     for (const update of cardMovements) {
       if (flights.current.has(update.revision)) continue;
+      let remaining = resourceCount(arrivingResources(update)) + Number(update.cardMovement?.type === "purchase");
+      function playArrival() {
+        if (remaining <= 0) return;
+        remaining -= 1;
+        cardLanded();
+      }
+
       if (!layer || !activity || reducedMotion) {
+        flights.current.set(update.revision, []);
+        while (remaining > 0) playArrival();
         consumeCardMovements(update.revision);
         continue;
       }
       const before = new Set(layer.getAnimations({ subtree: true }));
-      const landResource: LandResource = (resource) => landResourceCard(update.revision, resource);
+      const landResource: LandResource = (resource) => {
+        landResourceCard(update.revision, resource);
+        playArrival();
+      };
       if (update.animateRoll && update.roll?.payouts?.length) {
         animatePayouts(layer, activity, update, update.roll.payouts, landResource, rollPayoutDelay);
       }
-      animateMovement(layer, activity, update, landResource, pendingDiscard);
+      animateMovement(layer, activity, update, landResource, playArrival, pendingDiscard);
       const animations = layer.getAnimations({ subtree: true }).filter((animation) => !before.has(animation));
       flights.current.set(update.revision, animations);
-      void Promise.allSettled(animations.map((animation) => animation.finished)).then(() => consumeCardMovements(update.revision));
+      void Promise.allSettled(animations.map((animation) => animation.finished)).then((results) => {
+        if (flights.current.get(update.revision) !== animations) return;
+        if (results.every(({ status }) => status === "fulfilled")) {
+          while (remaining > 0) playArrival();
+        }
+        consumeCardMovements(update.revision);
+      });
     }
-  }, [cardMovements, consumeCardMovements, landResourceCard, pendingDiscard]);
+  }, [cardMovements, consumeCardMovements, landResourceCard, cardLanded, pendingDiscard]);
 
   return <div ref={layerRef} className="resource-flight-layer" aria-hidden="true" />;
 }

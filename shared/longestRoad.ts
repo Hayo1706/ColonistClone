@@ -1,4 +1,20 @@
 import type { BoardEdge } from "./boardGraph";
+import type { Building, Road } from "./match";
+
+export function playerLongestRoadPath(
+  playerId: string,
+  roads: readonly Road[],
+  buildings: readonly Building[],
+  edges: ReadonlyMap<string, BoardEdge>,
+  through?: string,
+): string[] {
+  const segments = roads.flatMap(({ ownerId, edge }) => {
+    const segment = ownerId === playerId ? edges.get(edge) : undefined;
+    return segment ? [segment] : [];
+  });
+  const blocked = new Set(buildings.filter(({ ownerId }) => ownerId !== playerId).map(({ vertex }) => vertex));
+  return longestRoadPath(segments, blocked, through);
+}
 
 export function longestRoadPath(roads: BoardEdge[], blocked: ReadonlySet<string>, through?: string): string[] {
   const adjacent = new Map<string, BoardEdge[]>();

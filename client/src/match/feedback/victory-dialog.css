@@ -1,33 +1,36 @@
 .victory-dialog {
   isolation: isolate;
-  inline-size: min(36rem, calc(100vw - 1.5rem));
-  max-block-size: calc(100dvh - 2rem);
+  inline-size: min(52rem, calc(100dvw - 2 * var(--window-inset)));
+  max-block-size: calc(100dvh - 2 * var(--window-inset));
   padding: clamp(0.85rem, 4vw, 2rem);
   border: 2px solid #c7a15c;
-  border-radius: 1rem;
-  background: #193644;
-  color: #fff3d4;
+  border-radius: var(--dialog-radius);
+  background: var(--dark-surface);
+  color: var(--dark-text);
   box-shadow: 0 1rem 4rem #07171eaa;
 }
 
 .victory-dialog::backdrop {
-  background: #081c26b8;
+  background: var(--dialog-backdrop);
 }
 
 .victory-dialog h2 {
   margin: 0 0 0.7rem;
-  color: #f4d781;
+  color: var(--accent-gold);
   font: normal clamp(1.7rem, 6vw, 2.8rem) "Luckiest Guy", system-ui, sans-serif;
   text-align: center;
   overflow-wrap: anywhere;
 }
 
-.victory-table {
-  --winner-seat-color: #f4d781;
-  inline-size: 100%;
+.victory-table-scroll {
   margin-block-end: 1rem;
+  overflow-x: auto;
+}
+
+.victory-table {
+  --winner-seat-color: var(--accent-gold);
+  inline-size: 100%;
   border-collapse: collapse;
-  table-layout: fixed;
   font-variant-numeric: tabular-nums;
 }
 
@@ -38,8 +41,11 @@
 }
 
 .victory-table tr > :first-child {
-  inline-size: 44%;
   text-align: start;
+}
+
+.victory-table thead th:not(:first-child) {
+  white-space: nowrap;
 }
 
 .victory-table thead {
@@ -57,7 +63,7 @@
 }
 
 .victory-table td[data-winner] {
-  color: #f4d781;
+  color: var(--accent-gold);
 }
 
 .victory-seat {
@@ -85,7 +91,7 @@
 
 .victory-confetti span {
   --confetti-x: 50%;
-  --confetti-color: #f4d781;
+  --confetti-color: var(--accent-gold);
   --confetti-duration: 1.5s;
   --confetti-delay: 0ms;
   --confetti-drift: 0px;
@@ -173,6 +179,6 @@
   inline-size: 4rem;
   block-size: 4rem;
   margin: 0 auto 0.45rem;
-  border: 2px solid #f4d781;
+  border: 2px solid var(--accent-gold);
   font-size: 2rem;
 }

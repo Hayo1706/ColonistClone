@@ -13,7 +13,7 @@ export type CardEffects = {
   discoveryPayouts?: ResourcePayout[];
   takeAllMovements?: ResourceTransfer[];
   takeTwo?: { playerId: string; cards: ResourceCounts };
-  goldPayouts?: Record<string, ResourceCounts>;
+  resourceChoicePayouts?: Record<string, ResourceCounts>;
 };
 
 export function cardMovementFor(effects: CardEffects | undefined, playerId: string): CardMovement | undefined {

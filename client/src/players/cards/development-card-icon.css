@@ -29,7 +29,7 @@
   display: grid;
   place-items: center;
   inline-size: 53%;
-  aspect-ratio: 4 / 5;
+  aspect-ratio: var(--card-aspect-ratio);
   border: 1px solid #392e46;
   border-radius: 0.14rem;
   background: #e2ebcc;
