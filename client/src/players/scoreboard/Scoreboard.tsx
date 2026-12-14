@@ -137,34 +137,6 @@ export function Scoreboard({ players, stacked, compact, centerDice, apiRoot, vie
           <h2><PlayerName name={active && ownSeat ? "You · Your turn" : label} seat={index} /></h2>
           <ScoreboardTooltip><strong><PlayerName name={label} seat={index} /></strong></ScoreboardTooltip>
         </div>
-        <span className="scoreboard-points" data-points-player={id}>
-          <button type="button" className="card-face scoreboard-points-trigger"
-            aria-label={`${label}, ${points} of ${winningPoints} points to win`}
-            aria-controls={pointsAnchor?.id === id ? `points-breakdown-${id}` : undefined}
-            aria-expanded={pointsAnchor?.id === id}
-            onPointerEnter={({ pointerType, currentTarget }) => {
-              if (pointerType === "mouse") setPreviewPoints({ id, button: currentTarget });
-            }}
-            onPointerLeave={({ currentTarget }) => {
-              if (!currentTarget.matches(":focus-visible")) setPreviewPoints(undefined);
-            }}
-            onFocus={({ currentTarget }) => {
-              if (currentTarget.matches(":focus-visible")) setPreviewPoints({ id, button: currentTarget });
-            }}
-            onBlur={() => setPreviewPoints(undefined)}
-            onClick={({ currentTarget }) => {
-              const button = currentTarget;
-              setOpenPoints((current) => current?.id === id ? undefined : { id, button });
-            }}
-            onKeyDown={(event) => {
-              if (event.key !== "Escape") return;
-              setOpenPoints(undefined);
-              setPreviewPoints(undefined);
-            }}>
-            <span className="scoreboard-points-label" aria-hidden="true">VP</span>
-            <strong>{points}</strong>
-          </button>
-        </span>
         <ul className="card-row" aria-label={ownSeat ? "Your card totals" : `${name}'s card totals`}>
           <CardStack label="Resources" color={resourceBackColor} count={resourceCount} stack={false} faceDown scoreboardTooltip
             animationTarget={!ownSeat ? `player-${id}-resources` : undefined} />
@@ -186,6 +158,34 @@ export function Scoreboard({ players, stacked, compact, centerDice, apiRoot, vie
               </CardStack>
             );
           })}
+          <li className="scoreboard-points" data-points-player={id}>
+            <button type="button" className="card-face scoreboard-points-trigger"
+              aria-label={`${label}, ${points} of ${winningPoints} points to win`}
+              aria-controls={pointsAnchor?.id === id ? `points-breakdown-${id}` : undefined}
+              aria-expanded={pointsAnchor?.id === id}
+              onPointerEnter={({ pointerType, currentTarget }) => {
+                if (pointerType === "mouse") setPreviewPoints({ id, button: currentTarget });
+              }}
+              onPointerLeave={({ currentTarget }) => {
+                if (!currentTarget.matches(":focus-visible")) setPreviewPoints(undefined);
+              }}
+              onFocus={({ currentTarget }) => {
+                if (currentTarget.matches(":focus-visible")) setPreviewPoints({ id, button: currentTarget });
+              }}
+              onBlur={() => setPreviewPoints(undefined)}
+              onClick={({ currentTarget }) => {
+                const button = currentTarget;
+                setOpenPoints((current) => current?.id === id ? undefined : { id, button });
+              }}
+              onKeyDown={(event) => {
+                if (event.key !== "Escape") return;
+                setOpenPoints(undefined);
+                setPreviewPoints(undefined);
+              }}>
+              <span className="scoreboard-points-label" aria-hidden="true">VP</span>
+              <strong>{points}</strong>
+            </button>
+          </li>
         </ul>
         {active && railTimer && <div className="player-rail-clock">{railTimer}</div>}
       </li>
@@ -199,17 +199,15 @@ export function Scoreboard({ players, stacked, compact, centerDice, apiRoot, vie
       <div className="scoreboard-rail"
         style={{ "--seat-count": Math.max(1, players.length) } as CSSProperties}>
         <section className="rail-section rail-settings" aria-label="Settings">{actions}</section>
-        <div className="scoreboard-players">
-          <div className="scoreboard-roster rail-section">
-            <ul ref={playerList} className="opponent-list" aria-label="Players"
-              onScroll={(event) => {
-                railDice.current?.style.setProperty("--rail-scroll", `${event.currentTarget.scrollTop}px`);
-                setOpenPoints(undefined);
-                setPreviewPoints(undefined);
-              }}>
-              {seats}
-            </ul>
-          </div>
+        <div className="scoreboard-roster rail-section">
+          <ul ref={playerList} className="opponent-list" aria-label="Players"
+            onScroll={(event) => {
+              railDice.current?.style.setProperty("--rail-scroll", `${event.currentTarget.scrollTop}px`);
+              setOpenPoints(undefined);
+              setPreviewPoints(undefined);
+            }}>
+            {seats}
+          </ul>
         </div>
         <div className="scoreboard-center">
           <ResourceBank counts={bank} developmentSupply={developmentSupply} />

@@ -5,7 +5,6 @@ import { PlayerName } from "../PlayerName";
 import { InlineResourceCard } from "../cards/InlineResourceCard";
 import "./activityLog.css";
 
-const desktopLogQuery = "(min-width: 651px) and (hover: hover) and (pointer: fine)";
 const resourceCountPattern = new RegExp(`\\b(\\d+) (${resourceTypes.join("|")})\\b`, "g");
 
 export function ActivityLog({ entries, players, currentTurn, tradeDock = false }: {
@@ -14,7 +13,7 @@ export function ActivityLog({ entries, players, currentTurn, tradeDock = false }
   currentTurn?: number;
   tradeDock?: boolean;
 }) {
-  const [expanded, setExpanded] = useState(() => matchMedia(desktopLogQuery).matches);
+  const [expanded, setExpanded] = useState(tradeDock);
   const [crowded, setCrowded] = useState(false);
   const temporarilyCollapsed = tradeDock && crowded;
   const open = expanded && !temporarilyCollapsed;
@@ -46,11 +45,7 @@ export function ActivityLog({ entries, players, currentTurn, tradeDock = false }
         return;
       }
       const bottom = footer?.getBoundingClientRect().top ?? activity.getBoundingClientRect().bottom;
-      const tradeBounds = trades?.getBoundingClientRect();
-      const overlaps = tradeBounds && tradeBounds.left < header.right && tradeBounds.right > header.left &&
-        tradeBounds.top > header.bottom;
-      const limit = overlaps ? Math.min(bottom, tradeBounds.top) : bottom;
-      logBody.style.setProperty("--activity-entries-limit", `${Math.max(0, limit - header.bottom - 8)}px`);
+      logBody.style.setProperty("--activity-entries-limit", `${Math.max(0, bottom - header.bottom - 8)}px`);
       logBody.style.setProperty("--activity-entries-height", `${entries.getBoundingClientRect().height}px`);
     };
     const observer = new ResizeObserver(update);
@@ -59,7 +54,7 @@ export function ActivityLog({ entries, players, currentTurn, tradeDock = false }
       if (element) observer.observe(element);
     }
     const observeTrades = () => {
-      const next = (dock ?? activity).querySelector<HTMLElement>(":scope > .trade-offers");
+      const next = dock?.querySelector<HTMLElement>(":scope > .trade-offers") ?? null;
       if (trades !== next) {
         if (trades) observer.unobserve(trades);
         trades = next;
@@ -83,9 +78,8 @@ export function ActivityLog({ entries, players, currentTurn, tradeDock = false }
       update();
     };
     observeTrades();
-    update();
     const children = new MutationObserver(observeTrades);
-    children.observe(dock ?? activity, { childList: true, subtree: !!dock });
+    if (dock) children.observe(dock, { childList: true, subtree: true });
     return () => {
       children.disconnect();
       observer.disconnect();

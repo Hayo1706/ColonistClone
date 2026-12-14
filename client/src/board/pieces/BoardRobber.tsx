@@ -5,8 +5,8 @@ import { hexCenter } from "../rendering/hexGeometry";
 import { RobberPawn } from "./RobberPawn";
 
 type PawnPosition = { x: number; y: number };
-type PawnMotion = { from: PawnPosition; to: PawnPosition; startedAt: number };
-const duration = 300;
+type PawnMotion = { from: PawnPosition; to: PawnPosition; startedAt: number; duration: number };
+const speed = 0.011;
 const pawnSize = 0.50;
 
 export function BoardRobber({ board, tile, width, height, top, camera, animate, onMoveEnd }: {
@@ -40,7 +40,9 @@ export function BoardRobber({ board, tile, width, height, top, camera, animate, 
     if (!animate || !wasLive.current || reducedMotion) {
       motion.current = undefined;
     } else if (current.current && moved) {
-      motion.current = { from: current.current, to: next, startedAt: performance.now() };
+      const from = current.current;
+      const distance = Math.hypot(next.x - from.x, next.y - from.y);
+      motion.current = { from, to: next, startedAt: performance.now(), duration: distance / speed };
     }
     wasLive.current = animate;
     destination.current = next;
@@ -52,7 +54,7 @@ export function BoardRobber({ board, tile, width, height, top, camera, animate, 
       let point = next;
       let landed = false;
       if (movement) {
-        const progress = Math.min(1, (now - movement.startedAt) / duration);
+        const progress = movement.duration === 0 ? 1 : Math.min(1, (now - movement.startedAt) / movement.duration);
         const { from, to } = movement;
         point = {
           x: from.x + (to.x - from.x) * progress,

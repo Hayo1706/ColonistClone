@@ -197,15 +197,21 @@
   pointer-events: none;
 }
 
+@property --placement-orbit-angle {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: -45deg;
+}
+
 .board-target::before {
   inline-size: var(--target-indicator-size);
   block-size: var(--target-indicator-size);
-  /* Keep the stroke proportional when zoom switches from scaling to redrawing. */
-  background: conic-gradient(from -45deg, var(--accent-gold) 50%, #153643 0);
+  /* Rotate the colors inside the stationary ring to keep its edge pixel-aligned. */
+  background: conic-gradient(from var(--placement-orbit-angle, -45deg), var(--accent-gold) 50%, #153643 0);
   mask-image: radial-gradient(circle closest-side,
     transparent calc(81.818% - 0.5px), black calc(81.818% + 0.5px),
     black calc(100% - 0.5px), transparent 100%);
-  animation: placement-orbit 1.8s ease-in-out infinite;
+  animation: placement-orbit 1.8s linear infinite;
 }
 
 .board-target--road {
@@ -213,7 +219,8 @@
 }
 
 @keyframes placement-orbit {
-  to { rotate: 1turn; }
+  from { --placement-orbit-angle: -45deg; }
+  to { --placement-orbit-angle: 315deg; }
 }
 
 @media (prefers-reduced-motion: reduce) {

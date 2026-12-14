@@ -2,10 +2,9 @@
   .activity[data-player-rail] {
     --window-inset: max(0.45rem, env(safe-area-inset-top), env(safe-area-inset-right),
       env(safe-area-inset-bottom), env(safe-area-inset-left));
-    --player-rail-width: clamp(7rem, 32vw, 14.25rem);
+    --player-rail-width: max(6.1rem, 5 * var(--rail-card-width) + 2 * var(--rail-card-group-gap) + 2 * var(--rail-card-gap) + 0.74rem);
     --rail-card-gap: clamp(0.14rem, 0.48vw, 0.28rem);
-    --rail-card-width: min(clamp(0.94rem, 4.7vw, 1.95rem),
-      (var(--player-rail-width) - 0.4rem - 5 * var(--rail-card-gap)) / 6);
+    --rail-card-width: clamp(0.75rem, calc(3.9vw - 1px), 1.95rem);
     --mobile-avatar-size: clamp(1.92rem, 8.16vw, 2.32rem);
     --rail-min-seat: calc(var(--rail-card-height) + var(--mobile-avatar-size) + 0.77rem);
     --mobile-hand-card-width: 2.6rem;
@@ -16,12 +15,14 @@
     --mobile-touch-height: 2.75rem;
     --track-width: 0.32rem;
     --mobile-rail-gap: clamp(0.25rem, 0.8dvh, 0.55rem);
-    --mobile-log-min-width: 4.5rem;
+    --mobile-log-width: clamp(5.5rem, 31vw, 15rem);
+    --mobile-bank-padding: 6px;
+    overflow: clip;
   }
 
   .activity[data-player-rail] .scoreboard-rail {
     display: grid;
-    grid-template-columns: var(--player-rail-width) max-content minmax(var(--mobile-log-min-width), 1fr);
+    grid-template-columns: var(--player-rail-width) minmax(0, 1fr) var(--mobile-log-width);
     grid-template-rows: var(--rail-settings-height) minmax(0, 1fr) auto;
     inline-size: calc(100dvw - 2 * var(--window-inset));
     gap: var(--mobile-rail-gap);
@@ -69,17 +70,14 @@
   }
 
   .activity[data-player-rail] .scoreboard .opponent {
-    --card-width: min(var(--rail-card-width), (100cqi - 1.65rem - 3 * var(--rail-card-gap)) / 5);
+    --card-width: min(var(--rail-card-width),
+      (100cqi - 0.75rem - 2 * var(--rail-card-group-gap) - 2 * var(--rail-card-gap)) / 5);
     --seat-avatar-width: var(--mobile-avatar-size);
-    grid-template-areas: "avatar name clock" "cards cards points";
+    grid-template-areas: "avatar name clock" "cards cards cards";
     grid-template-rows: max-content max-content;
     align-content: center;
     gap: 0.2rem 0.12rem;
-    padding: 0.08rem 0.46rem 0.12rem 0.18rem;
-  }
-
-  .activity[data-player-rail] .scoreboard .opponent .card-row > :not([data-card-target^="award-"]) + [data-card-target^="award-"] {
-    --award-divider-spacing: 0.3rem;
+    padding: 0.08rem clamp(0.36rem, 1.65vw, 0.46rem) 0.12rem clamp(0.1rem, 0.55vw, 0.18rem);
   }
 
   .activity[data-player-rail] .scoreboard .opponent:has(+ .opponent)::after {
@@ -88,6 +86,10 @@
 
   .activity[data-player-rail] .player-rail-clock .turn-timer {
     font-size: 0.74rem;
+  }
+
+  .activity[data-player-rail] .player-rail-clock {
+    margin-inline-end: 0.18rem;
   }
 
   .activity[data-player-rail] .scoreboard .scoreboard-center {
@@ -99,9 +101,12 @@
   }
 
   .activity[data-player-rail] .scoreboard-center .resource-bank {
-    --card-width: min(var(--rail-card-width),
+    --card-width: min(
       (100dvw - 2 * var(--window-inset) - var(--player-rail-width)
-        - var(--mobile-log-min-width) - 2 * var(--mobile-rail-gap) - 0.6rem - 8px) / 6);
+        - var(--mobile-log-width) - 2 * var(--mobile-rail-gap) - 0.6rem - 2px - 2 * var(--mobile-bank-padding)) / 6,
+      (var(--rail-settings-height) - 2px - 2 * var(--mobile-bank-padding)) * (var(--card-aspect-ratio)));
+    inline-size: max-content;
+    justify-self: center;
     grid-template-rows: 1fr;
   }
 
@@ -111,7 +116,7 @@
 
   .activity[data-player-rail] .scoreboard-center .resource-bank .card-row {
     gap: 0.12rem;
-    padding: 2px 3px;
+    padding: var(--mobile-bank-padding);
   }
 
   .activity[data-player-rail] .scoreboard-center .scoreboard-dice {
@@ -148,20 +153,53 @@
     max-block-size: min(17dvh, var(--activity-entries-limit, 17dvh));
   }
 
+  .activity[data-player-rail] .match-bars:has([data-trade-dock] .trade-offers) {
+    z-index: calc(var(--hover-popup-layer) + 2);
+  }
+
+  .activity[data-player-rail] .scoreboard [data-trade-dock]:has(.trade-offers) {
+    inset: 50% auto auto 50%;
+    inline-size: min(22rem, calc(100dvw - 2 * var(--window-inset)));
+    block-size: auto;
+    min-block-size: 0;
+    transform: translate(-50%, -50%);
+  }
+
   .activity[data-player-rail] [data-trade-dock] .trade-offers {
     container-type: inline-size;
+    max-block-size: calc(100dvh - 2 * var(--window-inset));
   }
 
   .activity[data-player-rail] > .match-bottom {
-    margin-inline-start: var(--player-rail-space);
-  }
-
-  .activity[data-player-rail] .match-footer {
-    --card-width: var(--mobile-hand-card-width);
     --footer-panel-padding: 0.16rem;
     --hand-row-padding: 0.1rem;
     --hand-card-gap: 0.18rem;
     --hand-stack-depth: 4px;
+    --mobile-hand-room: calc(100dvw - var(--player-rail-space) - var(--window-inset));
+    --mobile-hand-width: min(var(--mobile-hand-room),
+      var(--hand-card-count) * (var(--mobile-hand-card-width) + var(--hand-stack-depth))
+      + (var(--hand-card-count) - 1) * var(--hand-card-gap)
+      + 2 * (var(--footer-panel-padding) + var(--hand-row-padding)) + 2px);
+    --mobile-hand-offset: clamp(0px,
+      (100dvw - var(--mobile-hand-width)) / 2 - var(--player-rail-space),
+      var(--mobile-hand-room) - var(--mobile-hand-width));
+    margin-inline-start: var(--player-rail-space);
+    column-gap: 0;
+    grid-template-columns: var(--mobile-hand-offset) minmax(0, var(--mobile-hand-width)) minmax(0, 1fr);
+  }
+
+  .activity[data-player-rail] > .match-bottom > .match-footer {
+    grid-column: 2;
+  }
+
+  .activity[data-player-rail] > .match-bottom > .match-bottom-controls {
+    grid-column: 1 / -1;
+    inline-size: calc(100dvw - 2 * var(--window-inset));
+    margin-inline-start: calc(var(--window-inset) - var(--player-rail-space));
+  }
+
+  .activity[data-player-rail] .match-footer {
+    --card-width: var(--mobile-hand-card-width);
     grid-template-columns: minmax(0, 1fr);
   }
 
@@ -173,9 +211,26 @@
     justify-content: safe center;
   }
 
-  .activity[data-player-rail] .match-footer .discard-menu {
-    inset-inline: auto 0;
-    transform: none;
+  .activity[data-player-rail] .match-bottom:has(.discard-menu, .turn-victims) {
+    z-index: calc(var(--hover-popup-layer) + 3);
+  }
+
+  .activity[data-player-rail] :is(.match-footer .discard-menu, .turn-victims) {
+    position: fixed;
+    inset: 50% auto auto 50%;
+    max-block-size: calc(100dvh - 2 * var(--window-inset));
+    overflow: auto;
+    transform: translate(-50%, -50%);
+  }
+
+  .activity[data-player-rail] .turn-victims {
+    inline-size: max-content;
+    max-inline-size: calc(100dvw - 2 * var(--window-inset));
+    padding: 0.6rem;
+    border: 1px solid var(--hud-border);
+    border-radius: var(--panel-radius);
+    background: var(--hud-bg);
+    pointer-events: auto;
   }
 
   .activity[data-player-rail] .rail-section.rail-build {

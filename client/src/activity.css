@@ -117,10 +117,7 @@ body {
 }
 
 .activity[data-stacked-scoreboard] {
-  --stacked-status-width: clamp(5.5rem, 27vw, 22rem);
   --stacked-column-gap: 0.3rem;
-  --stacked-side-width: min(19rem, calc((100dvw - var(--stacked-status-width) - var(--settings-space)) / 2
-    - var(--window-inset) - var(--stacked-column-gap)));
 }
 
 @media (width >= 651px) {

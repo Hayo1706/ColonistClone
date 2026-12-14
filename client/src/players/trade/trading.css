@@ -87,14 +87,6 @@
   pointer-events: auto;
 }
 
-.activity[data-stacked-scoreboard] > .trade-offers {
-  container-type: inline-size;
-  inline-size: var(--stacked-side-width);
-  min-inline-size: 0;
-  max-inline-size: none;
-  overflow-wrap: anywhere;
-}
-
 .trade-offers .trade-offers-heading {
   margin: 0;
   padding: 0.16rem 0.3rem;

@@ -93,11 +93,29 @@ function animateCard(
   }, () => flying.remove());
 }
 
+function bounceCardPile(pile: Element | null | undefined) {
+  if (!pile?.isConnected) return;
+  pile.animate([
+    { transform: "translateY(0) scale(1)" },
+    { transform: "translateY(-3px) scale(1.09)", offset: 0.38 },
+    { transform: "translateY(0) scale(1)" },
+  ], { duration: 230, easing: "ease-out" });
+}
+
+function resourceArrival(target: CardAnchor, bounce: boolean, updateCount?: () => void) {
+  const pile = target.face.parentElement;
+  return () => {
+    updateCount?.();
+    if (bounce) bounceCardPile(pile);
+  };
+}
+
 function animatePayouts(layer: HTMLElement, activity: Element, update: MatchSnapshot, payouts: ResourcePayout[],
   landResource: LandResource) {
   const viewport = activity.querySelector(".board-viewport");
   if (!viewport) return;
   const bounds = viewport.getBoundingClientRect();
+  const arrivals = new Set<Element>();
   let order = 0;
   for (const { tile, playerId, count } of payouts) {
     const source = update.board.tiles.find(({ q, r }) => q === tile.q && r === tile.r);
@@ -117,8 +135,10 @@ function animatePayouts(layer: HTMLElement, activity: Element, update: MatchSnap
     const frames = flightFrames(from, to, 1.5, true);
 
     for (let index = 0; index < count; index++) {
+      const bounce = !arrivals.has(to.face);
+      arrivals.add(to.face);
       animateCard(layer, to.width, resource, frames, 1850, Math.min(order++ * 90, 935),
-        1, own ? () => landResource(resource) : undefined);
+        1, resourceArrival(to, bounce, own ? () => landResource(resource) : undefined));
     }
   }
 }
@@ -140,7 +160,7 @@ function animateExchange(layer: HTMLElement, activity: Element, trade: Omit<Trad
 
       for (let index = 0; index < count; index++) {
         animateCard(layer, to.width, resource, frames, cardFlightDuration, delay,
-          1, returning ? () => landResource(resource) : undefined);
+          1, resourceArrival(to, index === 0, returning ? () => landResource(resource) : undefined));
         delay += interval;
       }
     }
@@ -223,7 +243,7 @@ function animateTransfer(
   const onArrival = toPlayerId === viewerId && resource ? () => landResource(resource) : undefined;
   for (let index = 0; index < count; index++) {
     animateCard(layer, to.width, resource, frames, cardFlightDuration, index * interval,
-      1, onArrival);
+      1, resourceArrival(to, index === 0, onArrival));
   }
 }
 
@@ -275,10 +295,19 @@ export function ResourceFlights({ cardMovements, deferRollFeedback, consumeCardM
       flights.current.set(update.revision, animations);
       void Promise.allSettled(animations.map((animation) => animation.finished)).then((results) => {
         if (flights.current.get(update.revision) !== animations) return;
-        if (results.every(({ status }) => status === "fulfilled")) {
+        const completed = results.every(({ status }) => status === "fulfilled");
+        if (completed) {
           while (remaining > 0) playArrival();
         }
-        consumeCardMovements(update.revision);
+        const movement = update.cardMovement;
+        if (completed && animations.length > 0 && movement?.type === "purchase") {
+          // The first card of a development type mounts when the purchase flight is consumed.
+          flushSync(() => consumeCardMovements(update.revision));
+          const target = cardAnchor(activity, `hand-development-${movement.card}`, true);
+          bounceCardPile(target?.face.parentElement);
+        } else {
+          consumeCardMovements(update.revision);
+        }
       });
     }
   }, [cardMovements, deferRollFeedback, consumeCardMovements, landResourceCard, cardLanded, pendingDiscard]);

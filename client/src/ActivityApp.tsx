@@ -13,7 +13,7 @@ import { TradeComposer } from "./players/trade/TradeComposer";
 import { TradeOffers } from "./players/trade/TradeOffers";
 import { createPlayerCardView } from "./players/playerPreview";
 import { resourceTypes, type Resource } from "../../shared/board";
-import { defaultMatchSettings, dryStreakThreshold, isMatchBot, matchConfig, type BuildKind, type ResourceCounts, type TradeOffer } from "../../shared/match";
+import { defaultMatchSettings, dryStreakThreshold, isMatchBot, matchConfig, type BuildKind, type ResourceCounts } from "../../shared/match";
 import { TurnControls } from "./match/turn/TurnControls";
 import { useMatch } from "./match/useMatch";
 import { NewGame } from "./match/setup/NewGame";
@@ -26,7 +26,6 @@ import { VictoryDialog } from "./match/feedback/VictoryDialog";
 import { handBeforeArrivals } from "./match/feedback/cardArrivals";
 import "./players/mobileActivity.css";
 
-const noTradeOffers: TradeOffer[] = [];
 const compactRailQuery = "(width < 960px)";
 
 export function ActivityApp() {
@@ -177,7 +176,7 @@ export function ActivityApp() {
       }} buy={() => match.act({ type: "buyDevelopment" })} />
   );
   const tradeOffers = snapshot && !spectator && (
-    <TradeOffers offers={snapshot.tradeOffers ?? noTradeOffers}
+    <TradeOffers offers={snapshot.tradeOffers}
       players={snapshot.players} viewerId={snapshot.yourId} apiRoot={apiRoot} hand={snapshot.hand.resources}
       replyTargets={match.connected ? snapshot.tradeReplyTargets : undefined} serverNow={snapshot.serverNow}
       reply={(offerId, reply, partnerId) => match.act({ type: "replyTrade", offerId, reply, partnerId })} />
@@ -244,7 +243,9 @@ export function ActivityApp() {
       ) : !inDiscord && import.meta.env.DEV ? <LocalBoardPreview /> : (
         <section className="board-panel" aria-label="Waiting for match board" />
       )}
-      <div className="match-bottom">
+      <div className="match-bottom" style={hand ? {
+        "--hand-card-count": resourceTypes.length + Object.values(hand.development).filter((count) => count > 0).length,
+      } as CSSProperties : undefined}>
         <div className="match-bottom-controls">
           <div className="match-turn-bar">
             {!spectator && hand && <button type="button" className="end-turn-button match-end-turn" disabled={!match.canEndTurn}
@@ -256,9 +257,7 @@ export function ActivityApp() {
             showVictory={snapshot?.winnerId ? () => victoryDialog.current?.showModal() : undefined}
             chooseVictim={(playerId) => match.act({ type: "chooseRobberVictim", playerId })} />
         </div>
-        {!spectator && hand && <div className="match-footer" style={{
-          "--hand-card-count": resourceTypes.length + Object.values(hand.development).filter((count) => count > 0).length,
-        } as CSSProperties}>
+        {!spectator && hand && <div className="match-footer">
           <ResourcePicker hand={hand} request={resourcePick} bank={snapshot?.resourceBank}
             enabled={discard ? match.canDiscard : resourceChoice ? match.canChooseResources : match.canChooseDevelopment}
             tradeResource={match.canStartTrade ? (resource) => changeTradeGive(resource, 1) : undefined}

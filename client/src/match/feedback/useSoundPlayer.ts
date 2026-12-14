@@ -10,16 +10,30 @@ function createAudioContext() {
   }
 }
 
-function createSoundPlayer(urls: readonly string[]) {
+function createSoundPlayer(urls: readonly string[], foregroundUrls: readonly string[]) {
   const context = createAudioContext();
   const masterGain = context?.createGain();
+  const effectsGain = context?.createGain();
   if (masterGain && context) masterGain.connect(context.destination);
+  if (effectsGain && masterGain) effectsGain.connect(masterGain);
+  const foreground = new Set(foregroundUrls);
   const controller = new AbortController();
   const decoded = new Map<string, AudioBuffer>();
   const sources = new Map<AudioBufferSourceNode, string>();
   const media = new Map<HTMLAudioElement, { url: string; refreshVolume: () => void; stop: () => void }>();
   let enabled = false;
   let masterVolume = 1;
+  let effectsVolume = 1;
+
+  function updateMix() {
+    const foregroundPlaying = [...sources.values()].some((url) => foreground.has(url)) ||
+      [...media.values()].some(({ url }) => foreground.has(url));
+    const nextVolume = foregroundPlaying ? 0.3 : 1;
+    if (effectsVolume === nextVolume) return;
+    effectsVolume = nextVolume;
+    if (effectsGain && context) effectsGain.gain.setTargetAtTime(nextVolume, context.currentTime, 0.025);
+    for (const clip of media.values()) clip.refreshVolume();
+  }
 
   if (context) {
     for (const url of new Set(urls)) {
@@ -62,12 +76,14 @@ function createSoundPlayer(urls: readonly string[]) {
         gain.gain.setValueAtTime(volume, start + buffer.duration - fade);
         gain.gain.linearRampToValueAtTime(0, start + buffer.duration);
       }
-      source.connect(gain).connect(masterGain);
+      source.connect(gain).connect(foreground.has(url) ? masterGain : effectsGain ?? masterGain);
       sources.set(source, url);
+      updateMix();
       source.onended = () => {
         source.disconnect();
         gain.disconnect();
         sources.delete(source);
+        updateMix();
       };
       source.start(start);
       return;
@@ -78,7 +94,7 @@ function createSoundPlayer(urls: readonly string[]) {
     function refreshVolume() {
       const fade = Number.isFinite(clip.duration) ? Math.min(fadeOut, clip.duration * 0.4) : 0;
       const tail = fade > 0 ? Math.max(0, Math.min(1, (clip.duration - clip.currentTime) / fade)) : 1;
-      clip.volume = Math.min(1, volume * masterVolume) * tail;
+      clip.volume = Math.min(1, volume * masterVolume) * tail * (foreground.has(url) ? 1 : effectsVolume);
     }
     function updateFade() {
       refreshVolume();
@@ -89,6 +105,7 @@ function createSoundPlayer(urls: readonly string[]) {
       clip.onended = null;
       clip.onerror = null;
       media.delete(clip);
+      updateMix();
     };
     media.set(clip, { url, refreshVolume, stop: () => {
       clip.pause();
@@ -96,6 +113,7 @@ function createSoundPlayer(urls: readonly string[]) {
     } });
     clip.onended = release;
     clip.onerror = release;
+    updateMix();
     refreshVolume();
     void clip.play().then(() => {
       if (fadeOut > 0 && media.has(clip)) updateFade();
@@ -119,7 +137,7 @@ function createSoundPlayer(urls: readonly string[]) {
   };
 }
 
-export function useSoundPlayer(urls: readonly string[]) {
+export function useSoundPlayer(urls: readonly string[], foregroundUrls: readonly string[]) {
   const player = useRef<ReturnType<typeof createSoundPlayer>>();
   const [soundVolume, setSoundVolume] = useState(100);
   function changeSoundVolume(value: number) {
@@ -131,7 +149,7 @@ export function useSoundPlayer(urls: readonly string[]) {
   const stop = useCallback((keep?: string) => player.current?.stop(keep), []);
 
   useEffect(() => {
-    const current = createSoundPlayer(urls);
+    const current = createSoundPlayer(urls, foregroundUrls);
     player.current = current;
     // Touch release and click qualify as user gestures for iOS audio.
     const gestures: Array<keyof WindowEventMap> = ["touchend", "click", "pointerdown", "keydown"];
@@ -141,7 +159,7 @@ export function useSoundPlayer(urls: readonly string[]) {
       current.close();
       player.current = undefined;
     };
-  }, [urls]);
+  }, [urls, foregroundUrls]);
 
   return { play, stop, soundVolume, changeSoundVolume };
 }

@@ -7,9 +7,13 @@
   --rail-section-surface: var(--hud-bg);
   --rail-text: var(--hud-text);
   --rail-divider: var(--hud-border);
-  --player-rail-width: clamp(18.25rem, 22vw, 19.5rem);
   --rail-card-gap: clamp(0.18rem, 0.26vw, 0.31rem);
-  --rail-card-width: calc((var(--player-rail-width) - 4.2rem - 3 * var(--rail-card-gap)) / 6.25);
+  --rail-card-group-gap: 10px;
+  --rail-card-width: clamp(1.86rem, calc(0.04rem + 2.45vw), 2.22rem);
+  --player-rail-width: max(
+    6 * var(--rail-card-width) + 5 * var(--rail-card-gap) + 1.05rem,
+    6.25 * var(--rail-card-width) + 2 * var(--rail-card-group-gap) + 2 * var(--rail-card-gap) + 1.4rem
+  );
   --rail-card-height: calc(var(--rail-card-width) / (var(--card-aspect-ratio)));
   --rail-dock-height: calc(var(--rail-card-height) + 1.4rem);
   --rail-min-seat: calc(var(--rail-card-height) + 1.35rem);
@@ -104,10 +108,6 @@
   background: var(--hud-button);
   border-color: var(--hud-border);
   color: var(--rail-text);
-}
-
-.activity[data-player-rail] .scoreboard .scoreboard-players {
-  display: contents;
 }
 
 .activity[data-player-rail] .scoreboard-rail {
@@ -271,13 +271,14 @@
 }
 
 .activity[data-player-rail] .scoreboard .opponent {
-  --card-width: min(var(--rail-card-width), (100cqi - 3.65rem - 3 * var(--rail-card-gap)) / 6.25);
+  --card-width: min(var(--rail-card-width),
+    (100cqi - 1.4rem - 2 * var(--rail-card-group-gap) - 2 * var(--rail-card-gap)) / 6.25);
   --seat-avatar-width: calc(var(--card-width) / (var(--card-aspect-ratio)));
   --stack-depth-limit: 3px;
   --seat-padding: min(0.45rem, 0.12rem + (var(--seat-height) - var(--rail-min-seat)) * 0.22);
   position: relative;
   direction: ltr;
-  grid-template-areas: "name name clock" "avatar cards points";
+  grid-template-areas: "name name clock" "avatar cards cards";
   grid-template-columns: var(--seat-avatar-width) minmax(0, 1fr) var(--card-width);
   grid-template-rows: auto max-content;
   justify-self: stretch;
@@ -285,7 +286,8 @@
   min-block-size: var(--seat-height);
   block-size: var(--seat-height);
   gap: 0 0.22rem;
-  padding: max(0px, var(--seat-padding) - 0.23rem) 1.35rem calc(var(--seat-padding) + 0.12rem) 0.7rem;
+  padding: max(0px, var(--seat-padding) - 0.23rem) 0.68rem
+    calc(var(--seat-padding) + 0.12rem) 0.32rem;
   border: 0;
   border-radius: 0;
   background: transparent;
@@ -331,8 +333,17 @@
   gap: var(--rail-card-gap);
 }
 
-.activity[data-player-rail] .scoreboard .opponent .card-row > :not([data-card-target^="award-"]) + [data-card-target^="award-"] {
-  --award-divider-spacing: 0.13rem;
+.activity[data-player-rail] .scoreboard .opponent .card-row > .card-stack:nth-child(-n + 2) {
+  flex-basis: var(--card-width);
+}
+
+.activity[data-player-rail] .scoreboard .opponent .card-row > :not([data-card-target^="award-"]) + [data-card-target^="award-"],
+.activity[data-player-rail] .scoreboard .opponent .scoreboard-points {
+  margin-inline-start: calc(var(--rail-card-group-gap) - var(--rail-card-gap));
+}
+
+.activity[data-player-rail] .scoreboard .opponent .card-row > :not([data-card-target^="award-"]) + [data-card-target^="award-"]::before {
+  inset-inline-start: calc(-1 * var(--rail-card-group-gap) / 2);
 }
 
 .activity[data-player-rail] .scoreboard .opponent .scoreboard-avatar {
@@ -422,6 +433,7 @@
 .player-rail-clock {
   grid-area: clock;
   justify-self: end;
+  margin-inline-end: 0.35rem;
   pointer-events: none;
 }
 

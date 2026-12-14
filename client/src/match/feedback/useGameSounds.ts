@@ -23,14 +23,15 @@ import { defaultSoundVolume, useSoundPlayer } from "./useSoundPlayer";
 const diceSounds = [diceRoll1, diceRoll2, diceRoll3, diceRoll4];
 const placementSounds = { road: placeRoad, city: placeCity, settlement: placeSettlement };
 const cardSounds = [pop1, pop2, pop3];
+const awardSounds = [largestArmy, longestRoad];
 
 const gameSounds = [
-  ...diceSounds, ...cardSounds, ...Object.values(placementSounds), largestArmy, longestRoad, clockTick, discardNotification,
+  ...diceSounds, ...cardSounds, ...Object.values(placementSounds), ...awardSounds, clockTick, discardNotification,
   gameStarted, moveRobber, victory, yourTurn,
 ];
 
 export function useGameSounds(snapshot: MatchSnapshot | undefined, connected: boolean, highlightHand: () => void) {
-  const { play, stop, soundVolume, changeSoundVolume } = useSoundPlayer(gameSounds);
+  const { play, stop, soundVolume, changeSoundVolume } = useSoundPlayer(gameSounds, awardSounds);
   const previous = useRef<MatchSnapshot>();
   const startRevision = useRef<number>();
 
@@ -54,7 +55,7 @@ export function useGameSounds(snapshot: MatchSnapshot | undefined, connected: bo
     const roadHolder = snapshot.players.find((player) => player.awards?.longestRoad.held)?.id;
     const armyHolder = snapshot.players.find((player) => player.awards?.largestArmy.held)?.id;
     if (roadHolder && roadHolder !== previousRoadHolder) play(longestRoad);
-    if (armyHolder && armyHolder !== previousArmyHolder) play(largestArmy);
+    if (armyHolder && armyHolder !== previousArmyHolder) play(largestArmy, defaultSoundVolume, 0.14);
 
     if (snapshot.winnerId) {
       if (!before.winnerId) play(victory);

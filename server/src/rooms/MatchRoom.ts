@@ -3,12 +3,9 @@ import { verifyActivityPlayer } from "../auth/verifyActivityPlayer";
 import { createRoomLobby, matchLifetimeMs, restartMatch, updateGameSetup } from "./newGame";
 import { applyMatchAction } from "../game/turn/applyMatchAction";
 import type { CardEffects } from "../game/cardEffects";
-import { robberDiscardDuration } from "../game/robber";
-import { checkVictory } from "../game/scoring/scoring";
 import { restockGodHands } from "../game/resources/resourceBank";
-import { advanceExpiredDeadline, createMatch, emptyHand, nextDeadline, pauseTurn, startOrResumeTurn, waitingForTrade, type MatchState } from "../game/turn/turns";
-import { startingRobberTile } from "../../../shared/board";
-import { botForDraftSlot, defaultMatchSettings, isMatchBot, localBotMatchPrefix, localGodBotMatchPrefix, localGodMatchPrefix, matchConfig, minTurnSeconds, tradeResponseMs, type MatchMessage, type MatchPlayer } from "../../../shared/match";
+import { advanceExpiredDeadline, emptyHand, nextDeadline, pauseTurn, startOrResumeTurn, type MatchState } from "../game/turn/turns";
+import { botForDraftSlot, isMatchBot, localBotMatchPrefix, localGodBotMatchPrefix, localGodMatchPrefix, matchConfig, type MatchMessage, type MatchPlayer } from "../../../shared/match";
 import { matchSnapshotForPlayers } from "./matchSnapshot";
 import { playtestBotAction } from "./playtestBots";
 import { parseMatchAction } from "./parseMatchAction";
@@ -380,7 +377,7 @@ export class MatchRoom {
   }
 
   private async load() {
-    const state = await this.ctx.storage.get<MatchState & { goldPhase?: MatchState["resourceChoicePhase"] }>(stateKey);
+    const state = await this.ctx.storage.get<MatchState>(stateKey);
     if (!state) return;
     const now = Date.now();
     if (state.expiresAt !== undefined && state.expiresAt <= now) {
@@ -396,130 +393,7 @@ export class MatchRoom {
       }
       return;
     }
-    const migratedExpiry = state.expiresAt === undefined;
-    state.expiresAt ??= now + matchLifetimeMs;
-    // Every match saved before seat counts were persisted was a duel.
-    const migratedSeatCount = state.seatCount === undefined;
-    state.seatCount ??= 2;
-    const migratedResourceChoice = state.goldPhase !== undefined;
-    if (migratedResourceChoice) {
-      state.resourceChoicePhase ??= state.goldPhase;
-      delete state.goldPhase;
-    }
-    if (state.setup !== undefined) {
-      let migrated = migratedSeatCount || migratedExpiry || migratedResourceChoice;
-      const needsVictoryCheck = !state.settings || state.awardHolders === undefined;
-      if (state.setup && state.setup.vertex === undefined) {
-        const { index, city } = state.setup as unknown as { index: number; city: string | null };
-        state.setup = { index, vertex: city ?? null };
-        // All buildings made during the previous setup were starting cities.
-        state.buildings.forEach((building) => { building.kind = "settlement"; });
-        state.revision += 1;
-        migrated = true;
-      }
-      if (!state.settings) {
-        state.settings = defaultMatchSettings;
-        state.winnerId = null;
-        migrated = true;
-      } else if (state.settings.turnSeconds === undefined) {
-        state.settings = { ...state.settings, turnSeconds: defaultMatchSettings.turnSeconds };
-        migrated = true;
-      } else if (state.settings.turnSeconds < minTurnSeconds) {
-        const extraMs = (minTurnSeconds - state.settings.turnSeconds) * 1000;
-        state.settings = { ...state.settings, turnSeconds: minTurnSeconds };
-        state.remainingMs += extraMs;
-        if (state.deadline !== null) state.deadline += extraMs;
-        migrated = true;
-      }
-      if (state.robber === undefined || state.robberPhase === undefined) {
-        state.robber = startingRobberTile(state.board);
-        state.robberPhase = null;
-        migrated = true;
-      }
-      if (state.robberPhase && state.robberPhase.discardDeadline === undefined) {
-        state.robberPhase.discardDeadline = Object.keys(state.robberPhase.discards).length > 0
-          ? Date.now() + robberDiscardDuration(state) : null;
-        migrated = true;
-      }
-      if (state.developmentChoice === undefined) {
-        state.developmentChoice = null;
-        migrated = true;
-      }
-      if (state.developmentThisTurn === undefined) {
-        state.developmentThisTurn = {
-          activated: state.developmentChoice !== null || (state.robberPhase !== null && state.roll?.total !== 7),
-          bought: {},
-          purchaseIds: [],
-        };
-        migrated = true;
-      } else if (state.developmentThisTurn.purchaseIds === undefined) {
-        state.developmentThisTurn.purchaseIds = [];
-        migrated = true;
-      }
-      if (state.turnStartRevision === undefined) {
-        state.turnStartRevision = state.revision;
-        migrated = true;
-      }
-      if (state.robberCardsPlayed === undefined) {
-        state.robberCardsPlayed = {};
-        migrated = true;
-      }
-      if (state.awardHolders === undefined) {
-        state.awardHolders = { longestRoad: null, largestArmy: null };
-        migrated = true;
-      }
-      if (state.tradeOffers === undefined || state.lastTradeOfferRevision === undefined) {
-        state.tradeOffers ??= [];
-        state.lastTradeOfferRevision ??= {};
-        migrated = true;
-      }
-      const wasWinner = state.winnerId;
-      if (needsVictoryCheck) checkVictory(state, Date.now());
-      const newWinner = state.winnerId && state.winnerId !== wasWinner;
-      if (newWinner) state.revision += 1;
-      for (const offer of state.tradeOffers) {
-        if (!offer.responses) {
-          const legacy = offer as typeof offer & { status?: "accepted" | "offered" };
-          offer.responses = legacy.status === "accepted" && offer.toPlayerId ? { [offer.toPlayerId]: "accepted" } : {};
-          delete legacy.status;
-          migrated = true;
-        }
-        if (offer.expiresAt !== undefined) continue;
-        offer.expiresAt = now + tradeResponseMs;
-        migrated = true;
-      }
-      const activePlayerId = state.players[state.activeSeat]?.id;
-      const activeOffers = state.tradeOffers.filter(({ fromPlayerId }) => fromPlayerId === activePlayerId);
-      const removedOffTurnOffers = activeOffers.length !== state.tradeOffers.length;
-      if (removedOffTurnOffers) {
-        state.tradeOffers = activeOffers;
-        if (activeOffers.length === 0 && !state.setup && !state.winnerId && this.allSeatedOnline(state)) {
-          startOrResumeTurn(state, now);
-        }
-        migrated = true;
-      }
-      const needsTradePause = waitingForTrade(state) && state.deadline !== null && now < state.deadline;
-      if (needsTradePause) {
-        pauseTurn(state, now);
-        migrated = true;
-      }
-      const needsRobberClock = state.robberPhase?.discardDeadline === null && state.deadline === null &&
-        !state.setup && !state.winnerId && this.allSeatedOnline(state);
-      if (needsRobberClock) {
-        startOrResumeTurn(state, now);
-        migrated = true;
-      }
-      if (migrated) await this.save(state);
-      if (newWinner || removedOffTurnOffers || needsTradePause || needsRobberClock) this.broadcast(state);
-      return state;
-    }
-    // Matches saved before building keep their board and seats and enter setup.
-    const migrated = createMatch(state.board, defaultMatchSettings, state.seatCount);
-    migrated.expiresAt = state.expiresAt;
-    migrated.players = state.players;
-    for (const { id } of migrated.players) migrated.hands[id] = emptyHand();
-    await this.save(migrated);
-    return migrated;
+    return state;
   }
 
   private roomRoster(state: MatchState, excluded?: WebSocket) {
