@@ -2,23 +2,29 @@
   .activity[data-player-rail] {
     --window-inset: max(0.45rem, env(safe-area-inset-top), env(safe-area-inset-right),
       env(safe-area-inset-bottom), env(safe-area-inset-left));
-    --player-rail-width: clamp(7.5rem, 34vw, 15.25rem);
+    --player-rail-width: clamp(7rem, 32vw, 14.25rem);
     --rail-card-gap: clamp(0.14rem, 0.48vw, 0.28rem);
-    --rail-card-width: min(clamp(0.94rem, 4.7vw, 2.3rem),
-      (var(--player-rail-width) - 0.65rem - 5 * var(--rail-card-gap)) / 6);
+    --rail-card-width: min(clamp(0.94rem, 4.7vw, 1.95rem),
+      (var(--player-rail-width) - 0.4rem - 5 * var(--rail-card-gap)) / 6);
     --mobile-avatar-size: clamp(1.92rem, 8.16vw, 2.32rem);
     --rail-min-seat: calc(var(--rail-card-height) + var(--mobile-avatar-size) + 0.77rem);
-    --mobile-hand-card-width: max(2.88rem, var(--rail-card-width));
+    --mobile-hand-card-width: 2.6rem;
     --mobile-hand-card-height: calc(var(--mobile-hand-card-width) / (var(--card-aspect-ratio)));
     --rail-dock-height: calc(var(--mobile-hand-card-height) + 1.15rem);
     --rail-settings-height: calc(var(--match-action-height) + 0.4rem + 2px);
     --match-action-height: 2.55rem;
     --mobile-touch-height: 2.75rem;
     --track-width: 0.32rem;
+    --mobile-rail-gap: clamp(0.25rem, 0.8dvh, 0.55rem);
+    --mobile-log-min-width: 4.5rem;
   }
 
   .activity[data-player-rail] .scoreboard-rail {
-    gap: clamp(0.25rem, 0.8dvh, 0.55rem);
+    display: grid;
+    grid-template-columns: var(--player-rail-width) max-content minmax(var(--mobile-log-min-width), 1fr);
+    grid-template-rows: var(--rail-settings-height) minmax(0, 1fr) auto;
+    inline-size: calc(100dvw - 2 * var(--window-inset));
+    gap: var(--mobile-rail-gap);
   }
 
   .activity[data-player-rail] .rail-section {
@@ -26,6 +32,7 @@
   }
 
   .activity[data-player-rail] .rail-settings {
+    grid-area: 1 / 1;
     padding-block: 0.2rem;
   }
 
@@ -47,9 +54,11 @@
   }
 
   .activity[data-player-rail] .scoreboard-roster {
+    grid-area: 2 / 1;
+    align-self: start;
     display: flex;
     flex-direction: column;
-    flex: 0 1 auto;
+    max-block-size: 100%;
     padding: 0;
     container-type: normal;
   }
@@ -81,13 +90,58 @@
     font-size: 0.74rem;
   }
 
+  .activity[data-player-rail] .scoreboard .scoreboard-center {
+    grid-area: 1 / 2;
+    position: relative;
+    align-self: stretch;
+    min-inline-size: 0;
+    inline-size: auto;
+  }
+
+  .activity[data-player-rail] .scoreboard-center .resource-bank {
+    --card-width: min(var(--rail-card-width),
+      (100dvw - 2 * var(--window-inset) - var(--player-rail-width)
+        - var(--mobile-log-min-width) - 2 * var(--mobile-rail-gap) - 0.6rem - 8px) / 6);
+    grid-template-rows: 1fr;
+  }
+
+  .activity[data-player-rail] .scoreboard-center .resource-bank h2 {
+    display: none;
+  }
+
   .activity[data-player-rail] .scoreboard-center .resource-bank .card-row {
-    padding: 0.28rem 0.22rem;
+    gap: 0.12rem;
+    padding: 2px 3px;
+  }
+
+  .activity[data-player-rail] .scoreboard-center .scoreboard-dice {
+    position: absolute;
+    inset-block-start: calc(100% + 0.25rem);
   }
 
   .activity[data-player-rail] .scoreboard-rail > .scoreboard-side {
-    flex: none;
+    grid-area: 1 / 3;
     inline-size: 100%;
+  }
+
+  .activity[data-player-rail] .scoreboard-rail .activity-log {
+    overflow: visible;
+  }
+
+  .activity[data-player-rail] .scoreboard-rail > .scoreboard-side .activity-log button {
+    block-size: calc(var(--rail-settings-height) - 2px);
+    min-block-size: calc(var(--rail-settings-height) - 2px);
+    gap: 0.14rem;
+    padding-inline: 0.22rem;
+    border-radius: inherit;
+  }
+
+  .activity[data-player-rail] .scoreboard-rail .activity-log-body {
+    position: absolute;
+    inset: 100% 0 auto;
+    background: var(--rail-section-surface);
+    border: 1px solid var(--rail-divider);
+    border-radius: var(--panel-radius);
   }
 
   .activity[data-player-rail] .scoreboard-side .activity-log ol {
@@ -125,6 +179,7 @@
   }
 
   .activity[data-player-rail] .rail-section.rail-build {
+    grid-area: 3 / 1;
     block-size: auto;
     padding-block: 0.42rem 0.6rem;
     container: mobile-build / inline-size;

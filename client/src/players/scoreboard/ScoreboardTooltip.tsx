@@ -11,31 +11,65 @@ export function ScoreboardTooltip({ children }: { children: ReactNode }) {
     if (!anchor) return;
     let hovered = false;
     let focused = false;
+    let tapped = false;
+    let touch = false;
+    const update = () => setVisible(hovered || focused || tapped);
     const enter = (event: PointerEvent) => {
       hovered = event.pointerType !== "touch";
-      setVisible(hovered || focused);
+      update();
     };
     const leave = () => {
       hovered = false;
-      setVisible(focused);
+      update();
     };
     const focus = (event: FocusEvent) => {
       focused = event.target instanceof Element && event.target.matches(":focus-visible");
-      setVisible(hovered || focused);
+      update();
     };
     const blur = () => {
       focused = false;
-      setVisible(hovered);
+      update();
+    };
+    const down = (event: PointerEvent) => {
+      touch = event.pointerType === "touch";
+    };
+    const click = (event: MouseEvent) => {
+      if (touch && event.detail > 0) {
+        tapped = !tapped;
+        update();
+      }
+      touch = false;
+    };
+    const dismiss = () => {
+      if (!tapped) return;
+      tapped = false;
+      update();
+    };
+    const outside = (event: PointerEvent) => {
+      if (!(event.target instanceof Node) || !anchor.contains(event.target)) dismiss();
+    };
+    const escape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") dismiss();
     };
     anchor.addEventListener("pointerenter", enter);
     anchor.addEventListener("pointerleave", leave);
     anchor.addEventListener("focusin", focus);
     anchor.addEventListener("focusout", blur);
+    anchor.addEventListener("pointerdown", down);
+    anchor.addEventListener("click", click);
+    document.addEventListener("pointerdown", outside, true);
+    document.addEventListener("keydown", escape);
+    window.addEventListener("scroll", dismiss, true);
     return () => {
       anchor.removeEventListener("pointerenter", enter);
       anchor.removeEventListener("pointerleave", leave);
       anchor.removeEventListener("focusin", focus);
       anchor.removeEventListener("focusout", blur);
+      anchor.removeEventListener("pointerdown", down);
+      anchor.removeEventListener("click", click);
+      document.removeEventListener("pointerdown", outside, true);
+      document.removeEventListener("keydown", escape);
+      window.removeEventListener("scroll", dismiss, true);
     };
   }, []);
 
@@ -67,7 +101,7 @@ export function ScoreboardTooltip({ children }: { children: ReactNode }) {
     <>
       <span ref={marker} hidden />
       {visible && createPortal(
-        <span ref={popup} className="info-tooltip" aria-hidden="true">{children}</span>, document.body)}
+        <span ref={popup} className="info-tooltip card-info-tooltip" aria-hidden="true">{children}</span>, document.body)}
     </>
   );
 }

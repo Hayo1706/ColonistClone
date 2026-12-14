@@ -15,7 +15,7 @@ export function BuildCost({ anchor, snapshot }: { anchor: BuildCostAnchor; snaps
     resource, index, available: index < (snapshot?.hand.resources[resource] ?? 0),
   })));
   return createPortal(
-    <div className="build-cost-tooltip" aria-hidden="true"
+    <div className="build-cost-tooltip" data-below={anchor.below || undefined} aria-hidden="true"
       style={{ "--cost-anchor": `${x}px`, "--cost-card-count": message ? 3 : cards.length, top: y } as CSSProperties}>
       {message ? <span className="build-cost-free">{message}</span> : (
         <ul className="build-cost-cards">

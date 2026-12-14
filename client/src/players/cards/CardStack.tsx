@@ -1,6 +1,7 @@
 import type { CSSProperties, ReactNode } from "react";
 import { cardStackDepth } from "./cardStackDepth";
 import { ScoreboardTooltip } from "../scoreboard/ScoreboardTooltip";
+import { useCardTapPreview } from "./useCardTapPreview";
 
 export const developmentCardColor = "#8d65ba";
 export const resourceBackColor = "#b9ccd8";
@@ -31,6 +32,7 @@ export function CardStack({
   const description = `${label}: ${count}`;
   const style = { "--card-color": color, "--stack-depth": `min(${depth}px, var(--stack-depth-limit, 18px))` } as CSSProperties;
   const onRightClick = action?.onRightClick;
+  const tapPreview = useCardTapPreview(inspect, !!action && !action.disabled);
   const content = (
     <>
       {faceDown ? <span className="card-question">?</span> : children}
@@ -47,7 +49,8 @@ export function CardStack({
       data-dim-face={dimFace || undefined}
       className={`card-stack${(muted ?? (count === 0 && !faceDown)) ? " card-stack--empty" : ""}`}
       style={style}
-      tabIndex={scoreboardTooltip || (inspect && (!action || action.disabled)) ? 0 : undefined}
+      {...tapPreview}
+      tabIndex={(scoreboardTooltip || inspect) && (!action || action.disabled) ? 0 : undefined}
       onPointerEnter={inspect ? (event) => {
         if (event.pointerType === "mouse") inspect(event.currentTarget);
       } : undefined}
@@ -78,12 +81,12 @@ export function CardStack({
         {action
           ? <button type="button" className="card-face card-action" aria-label={`${action.label} (${count})`}
               aria-description={details} aria-pressed={action.pressed}
-              style={action.disabled && onRightClick ? { pointerEvents: "none" } : undefined}
+              style={action.disabled && (onRightClick || inspect || scoreboardTooltip) ? { pointerEvents: "none" } : undefined}
               disabled={action.disabled} onClick={action.run}>{content}</button>
           : <div className="card-face">{content}</div>}
       </div>
       {scoreboardTooltip && <ScoreboardTooltip>
-        <strong>{count}</strong><span>{label}</span>
+        <strong>{label}: {count}</strong>
         {typeof scoreboardTooltip === "string" && <span>{scoreboardTooltip}</span>}
       </ScoreboardTooltip>}
       {controls}

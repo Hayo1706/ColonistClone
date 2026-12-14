@@ -12,17 +12,17 @@ import "../players-overlay.css";
 
 const developmentTypes = Object.keys(developmentCards) as DevelopmentCard[];
 const effects = {
-  guard: "Move the robber and steal a resource without a discard round.",
-  roadCrew: "Place up to two connected roads for free.",
-  harvest: "Take two resource cards from the bank.",
-  tradeControl: "Take all cards of one resource from the other players.",
-  bonusPoint: "Adds one point to your score automatically.",
+  guard: "Move the robber and steal 1 resource. No discards.",
+  roadCrew: "Place up to 2 free connected roads.",
+  harvest: "Take 2 resources from the bank.",
+  tradeControl: "Take all of one resource from your opponents.",
+  bonusPoint: "+1 victory point automatically.",
 };
 const locked: Record<Exclude<DevelopmentStatus, "ready" | "turn" | "noTarget">, string> = {
-  new: "Bought this turn. Play it on your next turn.",
-  used: "You already activated a development card this turn.",
-  waiting: "Play it when the current step is complete.",
-  bank: "The bank has fewer than two resource cards.",
+  new: "Bought this turn. Play next turn.",
+  used: "Already played a development card this turn.",
+  waiting: "Finish the current step first.",
+  bank: "Bank has fewer than 2 resources.",
 };
 
 export function PlayerHand({ hand, pickResource, canPick, resourceActionLabel = "Set aside", playDevelopment, developmentAvailability, children }: {
@@ -94,7 +94,7 @@ export function PlayerHand({ hand, pickResource, canPick, resourceActionLabel = 
         ))}
       </ul>
       {inspection && ownedDevelopment.includes(inspection.card) && createPortal(
-        <div className="info-tooltip development-tooltip" role="tooltip"
+        <div className="info-tooltip card-info-tooltip development-tooltip" role="tooltip"
           style={{ left: `clamp(min(9.5rem, 50vw), ${inspection.x}px, max(50vw, calc(100vw - 9.5rem)))`, top: inspection.y }}>
           <strong>{developmentCards[inspection.card]}</strong>
           <p>{effects[inspection.card]}</p>

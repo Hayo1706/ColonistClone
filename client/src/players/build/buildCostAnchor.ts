@@ -1,8 +1,9 @@
 import type { costs } from "../../../../shared/match";
 
-export type BuildCostAnchor = { kind: keyof typeof costs; x: number; y: number };
+export type BuildCostAnchor = { kind: keyof typeof costs; x: number; y: number; below: boolean };
 
 export function buildCostAnchor(kind: BuildCostAnchor["kind"], element: HTMLElement): BuildCostAnchor {
-  const { left, width, top } = element.getBoundingClientRect();
-  return { kind, x: left + width / 2, y: top };
+  const { left, width, top, bottom } = element.getBoundingClientRect();
+  const below = top < 64;
+  return { kind, x: left + width / 2, y: below ? bottom : top, below };
 }

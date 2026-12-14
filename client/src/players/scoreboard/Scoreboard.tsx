@@ -121,7 +121,7 @@ export function Scoreboard({ players, stacked, compact, centerDice, apiRoot, vie
       .map((player) => player.awards?.[key].count ?? 0));
     const target = Math.max(awardMinimums[key], leadingOpponent + 1);
     const remaining = target - (viewer?.count ?? 0);
-    const unit = key === "longestRoad" ? "connected roads" : "Robber cards played";
+    const unit = key === "longestRoad" ? "connected roads" : "Robber plays";
     return `Need ${target} ${unit}${viewer && remaining > 0 ? ` (${remaining} more)` : ""}`;
   }
   const seats = players.map(({ id, name, avatar, resourceCount, developmentCount, points, awards = emptyPlayerAwards }, index) => {
@@ -228,9 +228,8 @@ export function Scoreboard({ players, stacked, compact, centerDice, apiRoot, vie
           style={{ "--active-seat": activeSeat } as CSSProperties}>{dice}</div>
       )}
       {pointsPlayer && createPortal(
-        <span ref={pointsTooltip} className="info-tooltip" id={`points-breakdown-${pointsPlayer.id}`}>
-          <strong>{pointsPlayer.points} / {winningPoints}</strong>
-          <span>Victory points to win</span>
+        <span ref={pointsTooltip} className="info-tooltip card-info-tooltip" id={`points-breakdown-${pointsPlayer.id}`}>
+          <strong>{pointsPlayer.points} / {winningPoints} VP</strong>
           {breakdown && (
             <span className="scoreboard-points-breakdown">
               {scoreCategories.filter(([key]) => key !== "freePoints" || pointsPlayer.id === viewerId || pointsPlayer.finalScore)

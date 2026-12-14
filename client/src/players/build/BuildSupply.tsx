@@ -6,6 +6,7 @@ import { BuildingIcon } from "../../board/pieces/BuildingIcon";
 import { BuildCost } from "./BuildCost";
 import { buildCostAnchor, type BuildCostAnchor } from "./buildCostAnchor";
 import { developmentCardColor } from "../cards/CardStack";
+import { useCardTapPreview } from "../cards/useCardTapPreview";
 
 const labels = { settlement: "Settlement", city: "City", road: "Road", development: "Dev card" };
 const colors = { settlement: "#d8bc85", city: "#eed59d", road: "#bd9567", development: developmentCardColor };
@@ -32,6 +33,8 @@ function SupplyCard({ kind, snapshot, count, enabled, selected, activate, animat
   const price = free ? (snapshot?.setup ? "" : "Free with Road Building") : costLabel(kind);
   const description = `${labels[kind]}${count === undefined ? "" : `, ${count} remaining`}${price ? `. ${price}` : ""}`;
   const hideCost = () => setTooltip(undefined);
+  const tapPreview = useCardTapPreview(kind === snapshot?.setup?.piece ? undefined :
+    (card) => setTooltip(card ? buildCostAnchor(kind, card) : undefined), enabled);
 
   useEffect(() => {
     if (!tooltip) return;
@@ -41,7 +44,7 @@ function SupplyCard({ kind, snapshot, count, enabled, selected, activate, animat
   }, [tooltip]);
 
   return (
-    <li className="build-item" tabIndex={enabled ? undefined : 0}
+    <li className="build-item" tabIndex={enabled ? undefined : 0} {...tapPreview}
       data-card-target={animationTarget}
       aria-label={enabled ? undefined : description}
       onPointerEnter={({ currentTarget, pointerType }) => {

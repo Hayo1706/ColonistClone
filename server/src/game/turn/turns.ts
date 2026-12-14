@@ -114,9 +114,8 @@ export function advanceSetup(state: MatchState, now: number) {
   if (next === total) {
     state.setup = null;
     state.activeSeat = 0;
-    state.remainingMs = state.settings.turnSeconds * 1000;
     checkVictory(state, now);
-    if (!state.winnerId) startOrResumeTurn(state, now);
+    if (!state.winnerId) openRollWindow(state, now);
     return;
   }
   state.setup = { index: next, vertex: null };
@@ -202,6 +201,12 @@ export function startOrResumeTurn(state: MatchState, now: number) {
   state.deadline ??= now + state.remainingMs;
 }
 
+function openRollWindow(state: MatchState, now: number) {
+  state.remainingMs = state.settings.turnSeconds * 1000;
+  state.deadline = null;
+  state.rollDeadline = now + rollWindowMs;
+}
+
 function finishTurn(state: MatchState, now: number, expired = false): CardEffects {
   if (expired) activity(state)`${mention(state.players[state.activeSeat]?.id)} ran out of turn time.`;
   state.robberPhase = null;
@@ -213,9 +218,7 @@ function finishTurn(state: MatchState, now: number, expired = false): CardEffect
   recordTurnTime(state, now);
   state.activeSeat = (state.activeSeat + 1) % state.seatCount;
   state.developmentThisTurn = { activated: false, bought: {}, purchaseIds: [] };
-  state.remainingMs = state.settings.turnSeconds * 1000;
-  state.deadline = null;
-  state.rollDeadline = now + rollWindowMs;
+  openRollWindow(state, now);
   return {};
 }
 

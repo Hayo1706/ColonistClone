@@ -10,7 +10,7 @@ type ResourceCardStackProps = Omit<CardStackProps, "label" | "color" | "children
 export function ResourceCardStack({ resource, iconAlt = "", ...props }: ResourceCardStackProps) {
   const { label, color } = resources[resource];
   return (
-    <CardStack {...props} label={label} color={color}>
+    <CardStack scoreboardTooltip {...props} label={label} color={color}>
       <img src={terrainIconUrls[resource]} alt={iconAlt} />
     </CardStack>
   );
