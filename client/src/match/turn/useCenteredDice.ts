@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import type { MatchSnapshot } from "../../../../shared/match";
 
-const resultHoldMs = 2000;
+const resultHoldMs = 1000;
 
 export function useCenteredDice(snapshot: MatchSnapshot | undefined, enabled: boolean) {
   const turn = enabled && snapshot ? `${snapshot.gameStartRevision}:${snapshot.turn}` : undefined;

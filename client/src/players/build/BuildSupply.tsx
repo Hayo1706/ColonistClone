@@ -7,6 +7,7 @@ import { BuildCost } from "./BuildCost";
 import { buildCostAnchor, type BuildCostAnchor } from "./buildCostAnchor";
 import { developmentCardColor } from "../cards/CardStack";
 import { useCardTapPreview } from "../cards/useCardTapPreview";
+import { ScoreboardTooltip } from "../scoreboard/ScoreboardTooltip";
 
 const labels = { settlement: "Settlement", city: "City", road: "Road", development: "Dev card" };
 const colors = { settlement: "#d8bc85", city: "#eed59d", road: "#bd9567", development: developmentCardColor };
@@ -18,7 +19,7 @@ function costLabel(kind: BuildItem) {
     .map((resource) => `${cost[resource]} ${resources[resource].label}`).join(", ");
 }
 
-function SupplyCard({ kind, snapshot, count, enabled, selected, activate, animationTarget }: {
+function SupplyCard({ kind, snapshot, count, enabled, selected, activate, animationTarget, showStock = false }: {
   kind: BuildItem;
   snapshot?: MatchSnapshot;
   count?: number;
@@ -26,6 +27,7 @@ function SupplyCard({ kind, snapshot, count, enabled, selected, activate, animat
   selected?: boolean;
   activate: () => void;
   animationTarget?: string;
+  showStock?: boolean;
 }) {
   const [tooltip, setTooltip] = useState<BuildCostAnchor>();
   const development = kind === "development";
@@ -33,7 +35,7 @@ function SupplyCard({ kind, snapshot, count, enabled, selected, activate, animat
   const price = free ? (snapshot?.setup ? "" : "Free with Road Building") : costLabel(kind);
   const description = `${labels[kind]}${count === undefined ? "" : `, ${count} remaining`}${price ? `. ${price}` : ""}`;
   const hideCost = () => setTooltip(undefined);
-  const tapPreview = useCardTapPreview(kind === snapshot?.setup?.piece ? undefined :
+  const tapPreview = useCardTapPreview(showStock || kind === snapshot?.setup?.piece ? undefined :
     (card) => setTooltip(card ? buildCostAnchor(kind, card) : undefined), enabled);
 
   useEffect(() => {
@@ -48,11 +50,11 @@ function SupplyCard({ kind, snapshot, count, enabled, selected, activate, animat
       data-card-target={animationTarget}
       aria-label={enabled ? undefined : description}
       onPointerEnter={({ currentTarget, pointerType }) => {
-        if (pointerType === "mouse") setTooltip(buildCostAnchor(kind, currentTarget));
+        if (!showStock && pointerType === "mouse") setTooltip(buildCostAnchor(kind, currentTarget));
       }}
       onPointerLeave={hideCost}
       onFocus={({ target, currentTarget }) => {
-        if (target.matches(":focus-visible")) setTooltip(buildCostAnchor(kind, currentTarget));
+        if (!showStock && target.matches(":focus-visible")) setTooltip(buildCostAnchor(kind, currentTarget));
       }}
       onBlur={hideCost}
       onKeyDown={(event) => { if (event.key === "Escape") hideCost(); }}>
@@ -64,6 +66,9 @@ function SupplyCard({ kind, snapshot, count, enabled, selected, activate, animat
         {count !== undefined && <span className="card-quantity" aria-hidden="true">{count}</span>}
       </button>
       {tooltip && <BuildCost anchor={tooltip} snapshot={snapshot} />}
+      {showStock && count !== undefined && <ScoreboardTooltip confirmOnSecondTap={enabled}>
+        <strong>Development: {count}</strong>
+      </ScoreboardTooltip>}
     </li>
   );
 }
@@ -75,7 +80,7 @@ export function DevelopmentSupplyCard({ snapshot, canAct, buy, showStock = true 
   showStock?: boolean;
 }) {
   const count = snapshot?.developmentCardsRemaining;
-  return <SupplyCard kind="development" snapshot={snapshot} count={showStock ? count : undefined}
+  return <SupplyCard kind="development" snapshot={snapshot} count={showStock ? count : undefined} showStock={showStock}
     animationTarget={showStock ? "buy-development" : undefined} activate={buy}
     enabled={canAct && !!snapshot?.canBuyDevelopment && count !== 0 && canAffordMatchDevelopment(snapshot)} />;
 }

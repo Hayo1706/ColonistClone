@@ -79,7 +79,6 @@
 .activity[data-player-rail] .match-turn-bar .match-end-turn {
   block-size: auto;
   min-block-size: 2.35rem;
-  overflow: clip;
 }
 
 .activity[data-player-rail] .match-turn-bar .match-end-turn:disabled {
@@ -378,6 +377,36 @@
 
 .player-rail-dice .die {
   padding: 0.22rem;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .player-rail-dice[data-center] .turn-roll--clickable,
+  .match-end-turn:enabled {
+    position: relative;
+    animation: roll-button-pulse 1.4s ease-in-out infinite;
+  }
+
+  .player-rail-dice[data-center] .turn-roll--clickable::after,
+  .match-end-turn:enabled::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border: 1px solid var(--accent-gold);
+    border-radius: inherit;
+    pointer-events: none;
+    animation: roll-button-ring 1.4s ease-out infinite;
+  }
+
+  @keyframes roll-button-pulse {
+    0%, 100% { scale: 1; }
+    40% { scale: 1.12; }
+  }
+
+  @keyframes roll-button-ring {
+    0%, 19% { scale: 1; opacity: 0; }
+    20% { scale: 1; opacity: 0.8; }
+    90%, 100% { scale: 1.48; opacity: 0; }
+  }
 }
 
 .player-rail-clock {

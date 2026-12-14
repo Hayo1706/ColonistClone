@@ -1,7 +1,10 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 
-export function ScoreboardTooltip({ children }: { children: ReactNode }) {
+export function ScoreboardTooltip({ children, confirmOnSecondTap = false }: {
+  children: ReactNode;
+  confirmOnSecondTap?: boolean;
+}) {
   const marker = useRef<HTMLSpanElement>(null);
   const popup = useRef<HTMLSpanElement>(null);
   const [visible, setVisible] = useState(false);
@@ -35,6 +38,10 @@ export function ScoreboardTooltip({ children }: { children: ReactNode }) {
     };
     const click = (event: MouseEvent) => {
       if (touch && event.detail > 0) {
+        if (!tapped && confirmOnSecondTap) {
+          event.preventDefault();
+          event.stopPropagation();
+        }
         tapped = !tapped;
         update();
       }
@@ -71,7 +78,7 @@ export function ScoreboardTooltip({ children }: { children: ReactNode }) {
       document.removeEventListener("keydown", escape);
       window.removeEventListener("scroll", dismiss, true);
     };
-  }, []);
+  }, [confirmOnSecondTap]);
 
   useLayoutEffect(() => {
     const anchor = marker.current?.parentElement;
