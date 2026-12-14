@@ -91,7 +91,7 @@ export function ActivityApp() {
     update();
     return () => query.removeEventListener("change", update);
   }, []);
-  const centerDice = useCenteredDice(snapshot, yourTurn);
+  const { centerDice, deferRollFeedback } = useCenteredDice(snapshot, yourTurn);
   const stackedScoreboard = compactRail ||
     Math.max(snapshot?.seatCount ?? matchConfig.seatCount, players.length) > 2;
   const dryStreak = snapshot?.dryStreak === undefined ? undefined
@@ -232,7 +232,8 @@ export function ActivityApp() {
             snapshot,
             pieceLanded,
             highlightedRoadOwner,
-            pulseRoll: match.newRoll,
+            pulseRoll: centerDice ? undefined : match.newRoll,
+            hideProductionShade: centerDice,
             connected: match.connected,
             selection,
             directBuild: match.canEndTurn && !snapshot.setup,
@@ -284,7 +285,7 @@ export function ActivityApp() {
         </div>}
       </div>
       {inDiscord && <DiscordActivityStatus message={authMessage} />}
-      <ResourceFlights cardMovements={match.cardMovements}
+      <ResourceFlights cardMovements={match.cardMovements} deferRollFeedback={deferRollFeedback}
         landResourceCard={match.landResourceCard}
         cardLanded={cardLanded}
         consumeCardMovements={match.consumeCardMovements} pendingDiscard={pendingDiscard} />

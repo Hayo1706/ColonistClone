@@ -519,6 +519,13 @@
   inline-size: 84%;
 }
 
+.player-hand .card-quantity {
+  font-family: system-ui, sans-serif;
+  line-height: 1;
+  min-inline-size: 1.15rem;
+  block-size: 1.05rem;
+}
+
 .match-footer .player-hand > .card-row > .card-stack {
   flex-basis: calc(var(--card-width) + var(--hand-stack-depth));
   justify-items: center;

@@ -39,6 +39,10 @@
     max-inline-size: min(22rem, calc(100dvw - 2 * var(--player-rail-space)));
     margin-inline: auto;
   }
+
+  .activity[data-player-rail] .match-bottom-controls {
+    margin-block-end: 1.2rem;
+  }
 }
 
 .activity[data-player-rail] .match-footer {
@@ -342,6 +346,7 @@
 }
 
 .player-rail-dice {
+  --dice-dock-duration: 500ms;
   --active-seat: 0;
   --rail-scroll: 0px;
   --seat-height: var(--rail-seat-height, 3.55rem);
@@ -353,13 +358,17 @@
     var(--rail-visible-height, 100dvh) - var(--seat-height) / 2));
   inset-inline-start: calc(var(--player-rail-width) + var(--sidebar-offset) + 0.55rem);
   transform: translateY(-50%);
-  transition: inset-block-start 560ms cubic-bezier(0.35, 0, 0.2, 1),
-    inset-inline-start 560ms cubic-bezier(0.35, 0, 0.2, 1),
-    transform 560ms cubic-bezier(0.35, 0, 0.2, 1);
+  transition: inset-block-start var(--dice-dock-duration) cubic-bezier(0.35, 0, 0.2, 1),
+    inset-inline-start var(--dice-dock-duration) cubic-bezier(0.35, 0, 0.2, 1),
+    transform var(--dice-dock-duration) cubic-bezier(0.35, 0, 0.2, 1);
+}
+
+.match-bars:has(.player-rail-dice[data-center]) {
+  z-index: calc(var(--hover-popup-layer) + 1);
 }
 
 .player-rail-dice[data-center] {
-  z-index: 2;
+  z-index: 3;
   inset-block-start: calc(50dvh - var(--window-block-inset));
   inset-inline-start: calc(50dvw - var(--window-inset));
   transform: translate(-50%, -50%) scale(3.25);
@@ -391,7 +400,8 @@
     content: "";
     position: absolute;
     inset: 0;
-    border: 1px solid var(--accent-gold);
+    border: 2px solid #fff4bd;
+    box-shadow: 0 0 0.3rem #ffce59;
     border-radius: inherit;
     pointer-events: none;
     animation: roll-button-ring 1.4s ease-out infinite;
@@ -399,13 +409,13 @@
 
   @keyframes roll-button-pulse {
     0%, 100% { scale: 1; }
-    40% { scale: 1.12; }
+    40% { scale: 1.2; }
   }
 
   @keyframes roll-button-ring {
     0%, 19% { scale: 1; opacity: 0; }
-    20% { scale: 1; opacity: 0.8; }
-    90%, 100% { scale: 1.48; opacity: 0; }
+    20% { scale: 1; opacity: 1; }
+    90%, 100% { scale: 1.65; opacity: 0; }
   }
 }
 

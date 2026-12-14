@@ -1,4 +1,4 @@
-export const rollWindowMs = 5000;
+export const rollWindowMs = 8000;
 
 export function canRollBeforeDeadline(
   ready: boolean,

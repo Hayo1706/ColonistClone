@@ -1,4 +1,5 @@
 import { PlayerAvatar } from "../PlayerAvatar";
+import { diceDockDurationMs } from "../../match/turn/useCenteredDice";
 import { ActivityLog } from "./ActivityLog";
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { createPortal } from "react-dom";
@@ -225,7 +226,7 @@ export function Scoreboard({ players, stacked, compact, centerDice, apiRoot, vie
       )}
       {activeSeat >= 0 && dice && (
         <div ref={railDice} className="player-rail-dice" data-center={centerDice || undefined}
-          style={{ "--active-seat": activeSeat } as CSSProperties}>{dice}</div>
+          style={{ "--active-seat": activeSeat, "--dice-dock-duration": `${diceDockDurationMs}ms` } as CSSProperties}>{dice}</div>
       )}
       {pointsPlayer && createPortal(
         <span ref={pointsTooltip} className="info-tooltip card-info-tooltip" id={`points-breakdown-${pointsPlayer.id}`}>

@@ -19,6 +19,7 @@ export type PieceOverlay = {
   selection?: BuildKind;
   pieceLanded: (kind: BuildKind) => void;
   pulseRoll?: MatchSnapshot;
+  hideProductionShade?: boolean;
   directBuild?: boolean;
   highlightedRoadOwner?: string;
   selectTarget: (kind: BuildKind, target: string) => void;
@@ -44,7 +45,7 @@ function closestBuildButton(fallback: HTMLButtonElement, x: number, y: number) {
   return closest;
 }
 
-export const BoardPieces = memo(function BoardPieces({ board, width, height, top, camera, snapshot, connected, selection, pieceLanded, pulseRoll, directBuild, highlightedRoadOwner, selectTarget, moveRobber }: PieceOverlay & {
+export const BoardPieces = memo(function BoardPieces({ board, width, height, top, camera, snapshot, connected, selection, pieceLanded, pulseRoll, hideProductionShade, directBuild, highlightedRoadOwner, selectTarget, moveRobber }: PieceOverlay & {
   board: Board;
   width: number;
   height: number;
@@ -156,11 +157,12 @@ export const BoardPieces = memo(function BoardPieces({ board, width, height, top
         const id = `${tile.q},${tile.r}`;
         const left = originX + x * scale;
         const top = originY + y * scale;
-        const rolled = !tile.fogged && snapshot.rollDeadline === undefined &&
+        const rolled = !hideProductionShade && !tile.fogged && snapshot.rollDeadline === undefined &&
           tile.productionNumber !== undefined && tile.productionNumber === snapshot.roll?.total;
         return <span key={id} className="board-tile-anchor" data-board-tile={id} aria-hidden="true"
           style={{ left, top }}>
-          {rolled && <span key={snapshot.roll?.turn} className="board-production-shade" style={{ width: scale * 1.89 }} />}
+          {tile.productionNumber !== undefined && <span className="board-production-shade"
+            data-visible={rolled || undefined} style={{ width: scale * 1.89 }} />}
           {placement && tileVertices(tile).some(({ id }) => id === placement) && (
             <span className="board-placement-shade" style={{ width: scale * 1.89 }} />
           )}

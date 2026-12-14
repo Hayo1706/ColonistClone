@@ -5,7 +5,6 @@ import { resourceCount, type MatchSnapshot, type ResourcePayout, type TradeMovem
 import { terrainIconUrls } from "../../board/rendering/tileArtwork";
 import { developmentCardColor, resourceBackColor } from "../../players/cards/CardStack";
 import type { DiscardSources } from "../../players/hand/ResourcePicker";
-import { rollPayoutDelay } from "./rollFeedback";
 import { arrivingResources, type CardFlight } from "./cardArrivals";
 
 type Point = { x: number; y: number };
@@ -15,7 +14,7 @@ type PendingDiscard = MutableRefObject<{ rollId: number; sources: DiscardSources
 type LandResource = (resource: Resource) => void;
 const cardFlightDuration = 1550;
 
-function flightFrames(from: Point, to: Point, startScale = 1): Keyframe[] {
+function flightFrames(from: Point, to: Point, startScale = 1, shrinkNearArrival = false): Keyframe[] {
   const distance = Math.hypot(to.x - from.x, to.y - from.y);
   const lift = Math.min(115, distance * 0.32);
   const control = {
@@ -28,7 +27,8 @@ function flightFrames(from: Point, to: Point, startScale = 1): Keyframe[] {
     const remaining = 1 - time;
     const x = remaining ** 2 * from.x + 2 * remaining * time * control.x + time ** 2 * to.x;
     const y = remaining ** 2 * from.y + 2 * remaining * time * control.y + time ** 2 * to.y;
-    const scale = startScale + Math.sin(time * Math.PI / 2) * (1 - startScale);
+    const scaleProgress = shrinkNearArrival ? time ** 2 : Math.sin(time * Math.PI / 2);
+    const scale = startScale + scaleProgress * (1 - startScale);
     return {
       transform: `translate3d(${x}px, ${y}px, 0) translate(-50%, -50%) scale(${scale})`,
       opacity: 1,
@@ -94,7 +94,7 @@ function animateCard(
 }
 
 function animatePayouts(layer: HTMLElement, activity: Element, update: MatchSnapshot, payouts: ResourcePayout[],
-  landResource: LandResource, startDelay = 0) {
+  landResource: LandResource) {
   const viewport = activity.querySelector(".board-viewport");
   if (!viewport) return;
   const bounds = viewport.getBoundingClientRect();
@@ -114,10 +114,10 @@ function animatePayouts(layer: HTMLElement, activity: Element, update: MatchSnap
       x: Math.min(bounds.right, Math.max(bounds.left, origin.left)),
       y: Math.min(bounds.bottom, Math.max(bounds.top, origin.top)),
     };
-    const frames = flightFrames(from, to);
+    const frames = flightFrames(from, to, 1.5, true);
 
     for (let index = 0; index < count; index++) {
-      animateCard(layer, to.width, own ? resource : undefined, frames, 1850, startDelay + Math.min(order++ * 90, 935),
+      animateCard(layer, to.width, resource, frames, 1850, Math.min(order++ * 90, 935),
         1, own ? () => landResource(resource) : undefined);
     }
   }
@@ -227,8 +227,9 @@ function animateTransfer(
   }
 }
 
-export function ResourceFlights({ cardMovements, consumeCardMovements, landResourceCard, cardLanded, pendingDiscard }: {
+export function ResourceFlights({ cardMovements, deferRollFeedback, consumeCardMovements, landResourceCard, cardLanded, pendingDiscard }: {
   cardMovements: CardFlight[];
+  deferRollFeedback: boolean;
   consumeCardMovements: (revision: number) => void;
   landResourceCard: (revision: number, resource: Resource) => void;
   cardLanded: () => void;
@@ -247,7 +248,7 @@ export function ResourceFlights({ cardMovements, consumeCardMovements, landResou
       flights.current.delete(revision);
     }
     for (const update of cardMovements) {
-      if (flights.current.has(update.revision)) continue;
+      if (flights.current.has(update.revision) || deferRollFeedback) continue;
       let remaining = resourceCount(arrivingResources(update)) + Number(update.cardMovement?.type === "purchase");
       function playArrival() {
         if (remaining <= 0) return;
@@ -267,7 +268,7 @@ export function ResourceFlights({ cardMovements, consumeCardMovements, landResou
         playArrival();
       };
       if (update.animateRoll && update.roll?.payouts?.length) {
-        animatePayouts(layer, activity, update, update.roll.payouts, landResource, rollPayoutDelay);
+        animatePayouts(layer, activity, update, update.roll.payouts, landResource);
       }
       animateMovement(layer, activity, update, landResource, playArrival, pendingDiscard);
       const animations = layer.getAnimations({ subtree: true }).filter((animation) => !before.has(animation));
@@ -280,7 +281,7 @@ export function ResourceFlights({ cardMovements, consumeCardMovements, landResou
         consumeCardMovements(update.revision);
       });
     }
-  }, [cardMovements, consumeCardMovements, landResourceCard, cardLanded, pendingDiscard]);
+  }, [cardMovements, deferRollFeedback, consumeCardMovements, landResourceCard, cardLanded, pendingDiscard]);
 
   return <div ref={layerRef} className="resource-flight-layer" aria-hidden="true" />;
 }

@@ -106,7 +106,12 @@
 .board-production-shade {
   inset: 0 auto auto 0;
   background: rgb(0 0 0 / 34%);
-  animation: placement-shade-in 450ms ease-in-out;
+  opacity: 0;
+  transition: opacity 450ms ease-in-out;
+}
+
+.board-production-shade[data-visible] {
+  opacity: 1;
 }
 
 .board-placement-shade {
@@ -130,7 +135,8 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .board-roll-pulse, .board-placement-shade, .board-production-shade { animation: none; }
+  .board-roll-pulse, .board-placement-shade { animation: none; }
+  .board-production-shade { transition: none; }
 }
 
 .board-road, .board-building, .board-target {
