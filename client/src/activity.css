@@ -107,6 +107,7 @@ body {
 }
 
 .activity {
+  --window-block-inset: var(--window-inset);
   --settings-space: 8.5rem;
   display: grid;
   grid-template-columns: minmax(0, 1fr);

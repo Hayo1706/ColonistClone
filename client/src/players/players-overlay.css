@@ -64,7 +64,7 @@
   grid-template-columns: minmax(0, max-content);
   justify-items: stretch;
   gap: 0.3rem;
-  max-block-size: var(--stacked-players-height, calc(100dvh - 10rem));
+  max-block-size: calc(100dvh - 10rem);
   overflow-y: auto;
   overscroll-behavior-y: contain;
   scrollbar-width: thin;
@@ -414,16 +414,18 @@
 }
 
 .match-bottom {
+  --resource-picker-clearance: var(--turn-control-height);
   z-index: 1;
   grid-column: 1;
   grid-row: footer;
   display: grid;
   gap: 0.22rem;
-  margin: 0 var(--window-inset) var(--window-inset);
+  margin: 0 var(--window-inset) var(--window-block-inset);
   pointer-events: none;
 }
 
 .match-footer {
+  --hand-card-count: 5;
   --hand-card-gap: clamp(0.2rem, 0.7vw, 0.38rem);
   --hand-row-padding: 0.32rem;
   --footer-card-gap: clamp(0.3rem, 1vw, 0.55rem);
@@ -506,8 +508,9 @@
 
 .match-footer .player-hand > .card-row {
   --stack-depth-limit: var(--hand-stack-depth);
-  overflow-x: scroll;
+  overflow-x: auto;
   overflow-y: hidden;
+  scrollbar-width: none;
   padding-block: 0.55rem 0.3rem;
   padding-inline: var(--hand-row-padding);
 }

@@ -51,6 +51,7 @@
 
 .activity-log-body {
   --activity-entries-height: auto;
+  --activity-entries-limit: 100dvh;
   block-size: var(--activity-entries-height);
   overflow: clip;
   transition: block-size 200ms ease, opacity 180ms ease, visibility 200ms;

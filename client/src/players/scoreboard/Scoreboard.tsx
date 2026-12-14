@@ -169,13 +169,17 @@ export function Scoreboard({ players, stacked, compact, centerDice, apiRoot, vie
             animationTarget={!ownSeat ? `player-${id}-resources` : undefined} />
           <CardStack label="Development" color={developmentCardColor} count={developmentCount} stack={false} faceDown scoreboardTooltip />
           {awardCards.map(({ key, label, color }) => {
-            const { held } = awards[key];
+            const { count, held } = awards[key];
+            const requirement = claimRequirement(key);
+            const tooltip = key === "largestArmy"
+              ? `${count} Robber ${count === 1 ? "card" : "cards"} played${typeof requirement === "string" ? `. ${requirement}` : ""}`
+              : requirement;
             return (
               <CardStack key={key} label={`${label} points`} color={color}
                 count={held ? awardPoints : 0}
                 animationTarget={`award-${id}-${key}`}
                 inspect={key === "longestRoad" ? (card) => highlightRoadOwner(card ? id : undefined) : undefined}
-                stack={false} showCount muted={false} dimFace={!held} scoreboardTooltip={claimRequirement(key)}>
+                stack={false} showCount muted={false} dimFace={!held} scoreboardTooltip={tooltip}>
                 {key === "longestRoad" ? <span className="scoreboard-award-road" aria-hidden="true" />
                   : <span className="scoreboard-award-army"><RobberPawn /></span>}
               </CardStack>
@@ -197,7 +201,6 @@ export function Scoreboard({ players, stacked, compact, centerDice, apiRoot, vie
         <div className="scoreboard-players">
           <div className="scoreboard-roster rail-section">
             <ul ref={playerList} className="opponent-list" aria-label="Players"
-              style={{ "--active-seat": activeSeat } as CSSProperties}
               onScroll={(event) => {
                 railDice.current?.style.setProperty("--rail-scroll", `${event.currentTarget.scrollTop}px`);
                 setOpenPoints(undefined);

@@ -21,6 +21,24 @@
   --track-width: 0.48rem;
   --rail-settings-height: calc(var(--match-action-height) + 0.84rem + 2px);
   --rail-top: 0px;
+  --rail-visible-height: 100dvh;
+  --rail-seat-height: 3.55rem;
+  --compact-controls-center: 50dvw;
+}
+
+@media (width >= 960px) {
+  .activity[data-player-rail] {
+    --window-block-inset: max(0.65rem, env(safe-area-inset-top), env(safe-area-inset-bottom));
+  }
+
+  .activity[data-player-rail] .match-bottom-controls > .turn-controls {
+    position: fixed;
+    inset-block-start: var(--window-block-inset);
+    inset-inline: var(--player-rail-space);
+    inline-size: max-content;
+    max-inline-size: min(22rem, calc(100dvw - 2 * var(--player-rail-space)));
+    margin-inline: auto;
+  }
 }
 
 .activity[data-player-rail] .match-footer {
@@ -59,7 +77,9 @@
 }
 
 .activity[data-player-rail] .match-turn-bar .match-end-turn {
-  block-size: 2.35rem;
+  block-size: auto;
+  min-block-size: 2.35rem;
+  overflow: clip;
 }
 
 .activity[data-player-rail] .match-turn-bar .match-end-turn:disabled {
@@ -88,6 +108,7 @@
 }
 
 .activity[data-player-rail] .scoreboard-rail {
+  --seat-count: 1;
   position: absolute;
   inset: 0 auto auto var(--sidebar-offset);
   grid-area: auto;
@@ -95,7 +116,7 @@
   flex-direction: column;
   gap: clamp(0.55rem, 1.35dvh, 0.85rem);
   inline-size: var(--player-rail-width);
-  block-size: calc(100dvh - 2 * var(--window-inset));
+  block-size: calc(100dvh - 2 * var(--window-block-inset));
 }
 
 .activity[data-player-rail] .rail-section,
@@ -179,12 +200,12 @@
 
 .activity[data-player-rail] .scoreboard [data-trade-dock] {
   position: fixed;
-  inset: var(--window-inset) var(--sidebar-inset) auto auto;
+  inset: var(--window-block-inset) var(--sidebar-inset) auto auto;
   display: flex;
   flex-direction: column;
   gap: clamp(0.55rem, 1.35dvh, 0.85rem);
   inline-size: var(--player-rail-width);
-  block-size: calc(100dvh - 2 * var(--window-inset));
+  block-size: calc(100dvh - 2 * var(--window-block-inset));
 }
 
 .activity[data-player-rail] .scoreboard-side .activity-log {
@@ -234,25 +255,30 @@
   inline-size: 100%;
   min-block-size: 0;
   max-block-size: 100%;
-  overflow: auto;
+  overflow-x: hidden;
+  overflow-y: auto;
+  container-type: inline-size;
   direction: rtl;
   overscroll-behavior: contain;
   scrollbar-width: thin;
   border: 0;
   border-radius: inherit;
-  background: linear-gradient(#806948, #806948)
-    right center / var(--track-width) 100% no-repeat var(--rail-section-surface);
+  background: var(--rail-section-surface);
   pointer-events: auto;
 }
 
 .activity[data-player-rail] .scoreboard .opponent {
-  --card-width: var(--rail-card-width);
+  --card-width: min(var(--rail-card-width), (100cqi - 3.65rem - 3 * var(--rail-card-gap)) / 6.25);
+  --seat-avatar-width: calc(var(--card-width) / (var(--card-aspect-ratio)));
   --stack-depth-limit: 3px;
   --seat-padding: min(0.45rem, 0.12rem + (var(--seat-height) - var(--rail-min-seat)) * 0.22);
   position: relative;
   direction: ltr;
   grid-template-areas: "name name clock" "avatar cards points";
+  grid-template-columns: var(--seat-avatar-width) minmax(0, 1fr) var(--card-width);
   grid-template-rows: auto max-content;
+  justify-self: stretch;
+  inline-size: 100%;
   min-block-size: var(--seat-height);
   block-size: var(--seat-height);
   gap: 0 0.22rem;
@@ -277,6 +303,25 @@
   box-shadow: none;
 }
 
+.activity[data-player-rail] .scoreboard .opponent::before,
+.player-rail-clock .turn-timer::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto auto;
+  inline-size: var(--track-width);
+  block-size: 100%;
+  background: #806948;
+  pointer-events: none;
+}
+
+.activity[data-player-rail] .scoreboard .opponent:has(~ [data-seat-active])::before {
+  background: #fff3a0;
+}
+
+.activity[data-player-rail] .scoreboard .opponent:has(.player-rail-clock .turn-timer)::before {
+  content: none;
+}
+
 .activity[data-player-rail] .scoreboard .opponent .card-row {
   justify-self: start;
   align-self: center;
@@ -288,8 +333,8 @@
 }
 
 .activity[data-player-rail] .scoreboard .opponent .scoreboard-avatar {
-  inline-size: calc(var(--card-width) / (var(--card-aspect-ratio)));
-  block-size: calc(var(--card-width) / (var(--card-aspect-ratio)));
+  inline-size: var(--seat-avatar-width);
+  block-size: var(--seat-avatar-width);
 }
 
 .activity[data-player-rail] .scoreboard .opponent .scoreboard-identity h2 {
@@ -298,6 +343,8 @@
 }
 
 .player-rail-dice {
+  --active-seat: 0;
+  --rail-scroll: 0px;
   --seat-height: var(--rail-seat-height, 3.55rem);
   position: absolute;
   grid-area: auto;
@@ -314,7 +361,7 @@
 
 .player-rail-dice[data-center] {
   z-index: 2;
-  inset-block-start: calc(50dvh - var(--window-inset));
+  inset-block-start: calc(50dvh - var(--window-block-inset));
   inset-inline-start: calc(50dvw - var(--window-inset));
   transform: translate(-50%, -50%) scale(3.25);
 }
@@ -340,6 +387,7 @@
 }
 
 .player-rail-clock .turn-timer {
+  --rail-progress: 0;
   display: block;
   font-size: 1.02rem;
   line-height: 1.08;
@@ -358,7 +406,7 @@
   border-radius: 0.55rem;
   background: var(--rail-section-surface);
   color: var(--rail-text);
-  font-size: 1.05rem;
+  font-size: 0.9rem;
   font-weight: 650;
 }
 
@@ -372,15 +420,8 @@
 }
 
 .player-rail-clock .turn-timer::before {
-  content: "";
-  position: absolute;
-  inset: calc(-1 * var(--active-seat) * var(--seat-height)) 0 auto auto;
-  inline-size: var(--track-width);
-  block-size: calc((var(--active-seat) + var(--rail-progress, 0)) * var(--seat-height));
-  background: #fff3a0;
-  border-start-end-radius: 0.75rem;
-  border-end-end-radius: 0.45rem;
-  transition: block-size 100ms linear;
+  background: linear-gradient(#fff3a0, #fff3a0) top / 100% calc(100% * var(--rail-progress)) no-repeat #806948;
+  transition: background-size 100ms linear;
 }
 
 @media (prefers-reduced-motion: reduce) {

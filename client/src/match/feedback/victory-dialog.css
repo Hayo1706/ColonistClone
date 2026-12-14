@@ -29,6 +29,7 @@
 }
 
 .victory-results {
+  --victory-player-count: 2;
   --victory-section-inset: 0.85rem;
   container-type: inline-size;
   flex: 1 1 0;

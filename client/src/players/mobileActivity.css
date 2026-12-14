@@ -60,16 +60,13 @@
   }
 
   .activity[data-player-rail] .scoreboard .opponent {
+    --card-width: min(var(--rail-card-width), (100cqi - 1.65rem - 3 * var(--rail-card-gap)) / 5);
+    --seat-avatar-width: var(--mobile-avatar-size);
     grid-template-areas: "avatar name clock" "cards cards points";
     grid-template-rows: max-content max-content;
     align-content: center;
     gap: 0.2rem 0.12rem;
     padding: 0.08rem 0.46rem 0.12rem 0.18rem;
-  }
-
-  .activity[data-player-rail] .scoreboard .opponent .scoreboard-avatar {
-    inline-size: var(--mobile-avatar-size);
-    block-size: var(--mobile-avatar-size);
   }
 
   .activity[data-player-rail] .scoreboard .opponent .card-row > :not([data-card-target^="award-"]) + [data-card-target^="award-"] {
@@ -122,6 +119,11 @@
     justify-content: safe center;
   }
 
+  .activity[data-player-rail] .match-footer .discard-menu {
+    inset-inline: auto 0;
+    transform: none;
+  }
+
   .activity[data-player-rail] .rail-section.rail-build {
     block-size: auto;
     padding-block: 0.42rem 0.6rem;
@@ -165,7 +167,7 @@
 
   .activity[data-player-rail] :is(.turn-status, .match-turn-bar .match-end-turn) {
     min-block-size: var(--mobile-touch-height);
-    font-size: 0.85rem;
+    font-size: 0.78rem;
     padding-inline: 0.36rem;
   }
 
