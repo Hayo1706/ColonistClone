@@ -1,3 +1,5 @@
+export const rollWindowMs = 5000;
+
 export function canRollBeforeDeadline(
   ready: boolean,
   activePlayerId: string | null | undefined,

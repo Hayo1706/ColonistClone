@@ -1,5 +1,6 @@
 import { activity, mention, recordAcceptedAction, recordActivity } from "./activityLog";
 import type { MatchAction } from "../../../../shared/match";
+import { recordActionStatistics } from "../statistics";
 import { applyBuild } from "../building";
 import type { CardEffects } from "../cardEffects";
 import { applyDevelopmentChoice, applyDevelopmentPlay, applyDevelopmentPurchase } from "../development";
@@ -17,6 +18,7 @@ export function applyMatchAction(
   const previousAwards = { ...state.awardHolders };
   const effects = applyAction(state, ownerId, action, now, revision, ready);
   if (!effects) return effects;
+  recordActionStatistics(state, effects);
   recordAcceptedAction(state, ownerId, action, effects);
   for (const [award, label] of [["longestRoad", "Longest Road"], ["largestArmy", "Largest Army"]] as const) {
     const holder = state.awardHolders[award];
@@ -48,7 +50,7 @@ function applyAction(
 
   switch (action.type) {
     case "playDevelopment": return applyDevelopmentPlay(state, ownerId, action, now);
-    case "buyDevelopment": return applyDevelopmentPurchase(state, ownerId, action);
+    case "buyDevelopment": return applyDevelopmentPurchase(state, ownerId, action, now);
     case "end": return applyEndTurn(state, now);
     case "build": return applyBuild(state, ownerId, action, now);
   }

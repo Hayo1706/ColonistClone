@@ -85,6 +85,7 @@ export function useMatch(inDiscord: boolean, session?: Session) {
       let receivedSnapshot = false;
       let lastRollTurn: number | undefined;
       let lastBoard: { signature: string; board: MatchSnapshot["board"] } | undefined;
+      let lastPortUpgrades: MatchSnapshot["portUpgrades"];
       function handleMessage(data: string) {
         if (!active || ended) return;
         let update: MatchMessage | null;
@@ -102,6 +103,15 @@ export function useMatch(inDiscord: boolean, session?: Session) {
             update.board = lastBoard.board;
           } else {
             lastBoard = { signature, board: update.board };
+          }
+          const upgrades = update.portUpgrades;
+          if (upgrades && lastPortUpgrades?.length === upgrades.length && upgrades.every(({ q, r, rate }, index) => {
+            const previous = lastPortUpgrades?.[index];
+            return previous?.q === q && previous.r === r && previous.rate === rate;
+          })) {
+            update.portUpgrades = lastPortUpgrades;
+          } else {
+            lastPortUpgrades = upgrades;
           }
           const animateRoll = receivedSnapshot && !!update.roll && update.roll.turn !== lastRollTurn;
           if (receivedSnapshot && update.roll?.turn !== lastRollTurn) setNewRoll(update.roll ? update : undefined);

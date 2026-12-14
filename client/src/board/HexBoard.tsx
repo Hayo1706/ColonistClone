@@ -1,7 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
-import { createPortal } from "react-dom";
 import { diceCombinations, samePosition, startingRobberTile, terrains, type Board } from "../../../shared/board";
-import { drawBoard, getBoardView } from "./rendering/drawBoard";
+import { drawBoard, getBoardView, initialCamera } from "./rendering/drawBoard";
 import { loadTileSprites, type TileSprites } from "./rendering/tileArtwork";
 import { BoardPieces, type PieceOverlay } from "./pieces/BoardPieces";
 import { BoardRobber } from "./pieces/BoardRobber";
@@ -9,36 +8,35 @@ import { BoardFog } from "./BoardFog";
 import { useBoardCamera } from "./useBoardCamera";
 import "./hex-board.css";
 
-export function HexBoard({ board, rolledNumber, pieces, cameraControlsTarget, robberLanded, sound }: {
+export function HexBoard({ board, rolledNumber, pieces, robberLanded }: {
   board: Board;
   rolledNumber?: number;
   pieces?: PieceOverlay;
-  cameraControlsTarget: HTMLElement | null;
   robberLanded?: () => void;
-  sound?: { volume: number; changeVolume: (volume: number) => void };
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [size, setSize] = useState({ width: 0, height: 0, frameHeight: 0, frameTop: 0, pixelRatio: 1 });
   const [sprites, setSprites] = useState<TileSprites>({});
   const [fontReady, setFontReady] = useState(false);
-  const { camera, drawingZoom, panning, viewportRef, frameRef, events, zoomBy, reset, canZoomIn, canZoomOut } = useBoardCamera(board);
+  const { camera, drawingZoom, panning, viewportRef, frameRef, events } = useBoardCamera(board);
   const { zoom, panX, panY } = camera;
-  // Scale the rendered board during touch gestures and redraw at full detail on release.
+  // Only the canvas changes resolution when zoom settles. Overlays stay in base board coordinates.
   const drawingCamera = useMemo(() => ({ zoom: drawingZoom, panX: 0, panY: 0 }), [drawingZoom]);
   const { width, frameHeight, frameTop, pixelRatio } = size;
   const boardView = useMemo(() => width > 0 && frameHeight > 0
-    ? getBoardView(board, width, frameHeight, drawingCamera) : undefined,
-  [board, width, frameHeight, drawingCamera]);
+    ? getBoardView(board, width, frameHeight) : undefined,
+  [board, width, frameHeight]);
   const canvasBounds = useMemo(() => {
     if (!boardView) return;
-    const { boardWidth, boardHeight } = boardView;
+    const boardWidth = boardView.boardWidth * drawingZoom;
+    const boardHeight = boardView.boardHeight * drawingZoom;
     return {
       width: boardWidth,
       height: boardHeight,
       left: (width - boardWidth) / 2,
       top: frameTop + (frameHeight - boardHeight) / 2,
     };
-  }, [boardView, width, frameHeight, frameTop]);
+  }, [boardView, drawingZoom, width, frameHeight, frameTop]);
   const portUpgrades = pieces?.snapshot.portUpgrades;
   const robber = pieces?.snapshot.robber;
   const describedRobber = robber === undefined ? startingRobberTile(board) : robber;
@@ -101,53 +99,39 @@ export function HexBoard({ board, rolledNumber, pieces, cameraControlsTarget, ro
     context.clearRect(0, 0, canvasWidth, canvasHeight);
     context.save();
     context.translate(-left, frameTop - top);
-    drawBoard(context, board, width, frameHeight, sprites, undefined, drawingCamera, true, false, portUpgrades);
+    drawBoard(context, board, width, frameHeight, sprites, drawingCamera, true, false, portUpgrades);
     context.restore();
   }, [board, canvasBounds, drawingCamera, fontReady, frameHeight, frameTop, pixelRatio, portUpgrades, sprites, width]);
-
-  const cameraControls = (
-    <div className="board-camera-controls" role="group" aria-label="Board controls">
-      {sound && (
-        <label className="board-sound-control">
-          <span>Volume <span aria-hidden="true">{sound.volume}%</span></span>
-          <input type="range" min={0} max={100} value={sound.volume} aria-label="Sound volume" aria-valuetext={`${sound.volume}%`}
-            onChange={(event) => sound.changeVolume(event.currentTarget.valueAsNumber)} />
-        </label>
-      )}
-      <div className="board-zoom-controls" role="group" aria-label="Board zoom">
-        <button type="button" aria-label="Zoom out" disabled={!canZoomOut} onClick={() => zoomBy(0.8)}>−</button>
-        <button type="button" aria-label="Zoom in" disabled={!canZoomIn} onClick={() => zoomBy(1.25)}>+</button>
-        <button type="button" aria-label="Reset board view" onClick={reset}>Reset</button>
-      </div>
-    </div>
-  );
 
   return (
     <>
       <div ref={viewportRef} className="board-viewport" data-panning={panning} tabIndex={0} role="group"
-        aria-label="Pan and zoom board" style={{ "--board-zoom": drawingZoom } as CSSProperties} {...events}>
+        aria-label="Pan and zoom board" {...events}>
         <div className="board-scene" style={{
+          "--board-zoom": zoom,
           transformOrigin: `50% ${frameTop + frameHeight / 2}px`,
-          transform: `translate3d(${panX}px, ${panY}px, 0) scale(${zoom / drawingZoom})`,
-        }}>
-          <canvas ref={canvasRef} className="hex-board" style={canvasBounds} aria-hidden="true" />
+          transform: `translate3d(${panX}px, ${panY}px, 0) scale(${zoom})`,
+        } as CSSProperties}>
+          <canvas ref={canvasRef} className="hex-board" style={{
+            ...canvasBounds,
+            transform: `scale(${1 / drawingZoom})`,
+          }} aria-hidden="true" />
           {boardView && board.tiles.map((tile) => (
             <BoardFog key={`${pieces?.snapshot.settings.mapId ?? ""}:${tile.q},${tile.r}`}
               tile={tile} scale={boardView.scale} originX={boardView.originX} originY={frameTop + boardView.originY} />
           ))}
           {robberTile && canvasBounds && (
             <BoardRobber board={board} tile={robberTile} width={width} height={frameHeight}
-              top={frameTop} camera={drawingCamera} animate={!!pieces && pieces.connected && !pieces.snapshot.setup}
+              top={frameTop} camera={initialCamera} animate={!!pieces && pieces.connected && !pieces.snapshot.setup}
               onMoveEnd={robberLanded} />
           )}
           {pieces && canvasBounds && (
             <BoardPieces {...pieces} board={board} width={width} height={frameHeight}
-              top={frameTop} camera={drawingCamera} />
+              top={frameTop} camera={camera} />
           )}
         </div>
       </div>
       <div className="board-frame" ref={frameRef} />
-      {cameraControlsTarget ? createPortal(cameraControls, cameraControlsTarget) : cameraControls}
       <ul className="board-description" aria-label="Board tiles and traders">
         {board.tiles.map(({ q, r, terrain, productionNumber, fogged }) => fogged
           ? <li key={`${q},${r}`}>Unexplored tile</li>

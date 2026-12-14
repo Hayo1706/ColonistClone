@@ -95,7 +95,7 @@ export function applyBuild(state: MatchState, ownerId: string, action: Extract<M
     if (kind === "road") effects.discoveryPayouts = payouts;
     else effects.setupPayouts = payouts;
   }
-  checkVictory(state);
+  checkVictory(state, now);
   state.revision += 1;
   return effects;
 }

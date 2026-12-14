@@ -1,14 +1,15 @@
 import { PlayerAvatar } from "../PlayerAvatar";
 import { ActivityLog } from "./ActivityLog";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { CardStack, developmentCardColor, resourceBackColor } from "../cards/CardStack";
-import { awardMinimums, emptyPlayerAwards, scoreCategories, type ActivityLogEntry, type PublicPlayer, type ResourceCounts } from "../../../../shared/match";
+import { awardMinimums, awardPoints, emptyPlayerAwards, scoreCategories, type ActivityLogEntry, type PublicPlayer, type ResourceCounts } from "../../../../shared/match";
 import { PlayerName } from "../PlayerName";
 import { ResourceBank } from "./ResourceBank";
 import { ScoreboardTooltip } from "./ScoreboardTooltip";
 import { RobberPawn } from "../../board/pieces/RobberPawn";
 import "../players-overlay.css";
+import "./playerRail.css";
 
 const awardCards = [
   { key: "longestRoad", label: "Longest Road", color: "#dca871" },
@@ -17,25 +18,59 @@ const awardCards = [
 
 type PointsAnchor = { id: string; button: HTMLButtonElement };
 
-export function Scoreboard({ players, seatCount, apiRoot, viewerId, activePlayerId, bank, activityLog, winningPoints, live, highlightRoadOwner }: {
+export function Scoreboard({ players, stacked, compact, centerDice, apiRoot, viewerId, activePlayerId, bank, developmentSupply, activityLog, currentTurn, winningPoints, live, highlightRoadOwner, actions, dice, railTimer, railDryStreak, railBuildSupply, railTrades }: {
   players: PublicPlayer[];
-  seatCount: number;
+  stacked: boolean;
+  compact: boolean;
+  centerDice: boolean;
   apiRoot: string;
   viewerId?: string;
   activePlayerId: string | null;
   bank?: ResourceCounts;
+  developmentSupply: ReactNode;
+  actions: ReactNode;
+  dice?: ReactNode;
+  railTimer?: ReactNode;
+  railDryStreak?: ReactNode;
+  railBuildSupply?: ReactNode;
+  railTrades?: ReactNode;
   activityLog?: ActivityLogEntry[];
+  currentTurn?: number;
   winningPoints: number;
   live: boolean;
   highlightRoadOwner: (id: string | undefined) => void;
 }) {
   const scoreboard = useRef<HTMLElement>(null);
+  const playerList = useRef<HTMLUListElement>(null);
+  const railDice = useRef<HTMLDivElement>(null);
   const previous = useRef<PublicPlayer[]>();
   const [openPoints, setOpenPoints] = useState<PointsAnchor>();
   const [previewPoints, setPreviewPoints] = useState<PointsAnchor>();
   const pointsTooltip = useRef<HTMLSpanElement>(null);
   const pointsAnchor = previewPoints ?? openPoints;
   const pointsPlayer = players.find(({ id }) => id === pointsAnchor?.id);
+  const activeSeat = players.findIndex(({ id }) => id === activePlayerId);
+
+  useLayoutEffect(() => {
+    if (activeSeat < 0) return;
+    const list = playerList.current;
+    const seat = list?.children[activeSeat];
+    if (!list || !(seat instanceof HTMLElement)) return;
+    const reveal = () => {
+      const top = seat.offsetTop;
+      const bottom = top + seat.offsetHeight;
+      if (top < list.scrollTop || bottom > list.scrollTop + list.clientHeight) {
+        list.scrollTo({
+          top: top < list.scrollTop ? top : bottom - list.clientHeight,
+          behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth",
+        });
+      }
+    };
+    reveal();
+    const observer = new ResizeObserver(reveal);
+    observer.observe(list);
+    return () => observer.disconnect();
+  }, [activeSeat]);
 
   useLayoutEffect(() => {
     const tooltip = pointsTooltip.current;
@@ -98,11 +133,11 @@ export function Scoreboard({ players, seatCount, apiRoot, viewerId, activePlayer
         data-seat-active={active || undefined}>
         <PlayerAvatar player={{ id, name, avatar }} apiRoot={apiRoot} seat={index} className="scoreboard-avatar" />
         <div className="scoreboard-identity" tabIndex={0} aria-label={active ? `${label}, active player` : label}>
-          <h2><PlayerName name={label} seat={index} /></h2>
+          <h2><PlayerName name={active && ownSeat ? "You · Your turn" : label} seat={index} /></h2>
           <ScoreboardTooltip><strong><PlayerName name={label} seat={index} /></strong></ScoreboardTooltip>
         </div>
         <span className="scoreboard-points" data-points-player={id}>
-          <button type="button" className="scoreboard-points-trigger"
+          <button type="button" className="card-face scoreboard-points-trigger"
             aria-label={`${label}, ${points} of ${winningPoints} points to win`}
             aria-controls={pointsAnchor?.id === id ? `points-breakdown-${id}` : undefined}
             aria-expanded={pointsAnchor?.id === id}
@@ -125,17 +160,19 @@ export function Scoreboard({ players, seatCount, apiRoot, viewerId, activePlayer
               setOpenPoints(undefined);
               setPreviewPoints(undefined);
             }}>
-            {points}
+            <span className="scoreboard-points-label" aria-hidden="true">VP</span>
+            <strong>{points}</strong>
           </button>
         </span>
         <ul className="card-row" aria-label={ownSeat ? "Your card totals" : `${name}'s card totals`}>
-          <CardStack label="Resources" color={resourceBackColor} count={resourceCount} faceDown scoreboardTooltip
+          <CardStack label="Resources" color={resourceBackColor} count={resourceCount} stack={false} faceDown scoreboardTooltip
             animationTarget={!ownSeat ? `player-${id}-resources` : undefined} />
-          <CardStack label="Development" color={developmentCardColor} count={developmentCount} faceDown scoreboardTooltip />
+          <CardStack label="Development" color={developmentCardColor} count={developmentCount} stack={false} faceDown scoreboardTooltip />
           {awardCards.map(({ key, label, color }) => {
-            const { count, held } = awards[key];
+            const { held } = awards[key];
             return (
-              <CardStack key={key} label={label} color={color} count={count}
+              <CardStack key={key} label={`${label} points`} color={color}
+                count={held ? awardPoints : 0}
                 animationTarget={`award-${id}-${key}`}
                 inspect={key === "longestRoad" ? (card) => highlightRoadOwner(card ? id : undefined) : undefined}
                 stack={false} showCount muted={false} dimFace={!held} scoreboardTooltip={claimRequirement(key)}>
@@ -145,25 +182,48 @@ export function Scoreboard({ players, seatCount, apiRoot, viewerId, activePlayer
             );
           })}
         </ul>
+        {active && railTimer && <div className="player-rail-clock">{railTimer}</div>}
       </li>
     );
   });
   const breakdown = pointsPlayer?.scoreBreakdown ?? pointsPlayer?.finalScore;
+  const history = activityLog && <ActivityLog entries={activityLog} players={players} currentTurn={currentTurn} tradeDock={!compact} />;
   return (
     <aside ref={scoreboard} className="scoreboard card-bar" aria-label="Scoreboard"
-      data-stacked={Math.max(seatCount, players.length) > 2 || undefined}>
-      <div className="scoreboard-bank">
-        <ResourceBank counts={bank} />
-        {activityLog && (
-          <div className="scoreboard-side">
-            <ActivityLog entries={activityLog} players={players} />
+      data-stacked={stacked || undefined}>
+      <div className="scoreboard-rail"
+        style={{ "--seat-count": Math.max(1, players.length) } as CSSProperties}>
+        <section className="rail-section rail-settings" aria-label="Settings">{actions}</section>
+        <div className="scoreboard-players">
+          <div className="scoreboard-roster rail-section">
+            <ul ref={playerList} className="opponent-list" aria-label="Players"
+              style={{ "--active-seat": activeSeat } as CSSProperties}
+              onScroll={(event) => {
+                railDice.current?.style.setProperty("--rail-scroll", `${event.currentTarget.scrollTop}px`);
+                setOpenPoints(undefined);
+                setPreviewPoints(undefined);
+              }}>
+              {seats}
+            </ul>
           </div>
-        )}
+        </div>
+        <div className="scoreboard-center">
+          <ResourceBank counts={bank} developmentSupply={developmentSupply} />
+          {railDryStreak && <div className="scoreboard-dice">{railDryStreak}</div>}
+        </div>
+        {compact && history && <div className="scoreboard-side">{history}</div>}
+        {railBuildSupply && <div className="rail-section rail-build">{railBuildSupply}</div>}
       </div>
-      <ul className="opponent-list" aria-label="Players" onScroll={() => {
-        setOpenPoints(undefined);
-        setPreviewPoints(undefined);
-      }}>{seats}</ul>
+      {((!compact && history) || railTrades) && (
+        <div className="scoreboard-side" data-trade-dock>
+          {!compact && history}
+          {railTrades}
+        </div>
+      )}
+      {activeSeat >= 0 && dice && (
+        <div ref={railDice} className="player-rail-dice" data-center={centerDice || undefined}
+          style={{ "--active-seat": activeSeat } as CSSProperties}>{dice}</div>
+      )}
       {pointsPlayer && createPortal(
         <span ref={pointsTooltip} className="info-tooltip" id={`points-breakdown-${pointsPlayer.id}`}>
           <strong>{pointsPlayer.points} / {winningPoints}</strong>

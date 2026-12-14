@@ -1,5 +1,6 @@
 import { resourceTypes, resources } from "../../../../shared/board";
 import { developmentCards, resourceCount, type ActivityLogMention, type MatchAction, type ResourceCounts, type ResourcePayout } from "../../../../shared/match";
+import { selectedResource } from "../../../../shared/resourceSelection";
 import type { CardEffects } from "../cardEffects";
 import type { MatchState } from "./turns";
 
@@ -29,7 +30,12 @@ export function activity(state: MatchState) {
 
 export function recordActivity(state: MatchState, message: string, mentions?: ActivityLogMention[]) {
   const entries = state.activityLog ??= [];
-  entries.push({ id: (entries.at(-1)?.id ?? 0) + 1, message, mentions });
+  entries.push({
+    id: (entries.at(-1)?.id ?? 0) + 1,
+    message,
+    turn: state.setup || state.awaitingNewGame ? undefined : state.turn,
+    mentions,
+  });
   if (entries.length > logLimit) entries.shift();
 }
 
@@ -85,9 +91,23 @@ export function recordAcceptedAction(state: MatchState, playerId: string, action
     case "playDevelopment":
       activity(state)`${player} played ${developmentCards[action.card]}.`;
       break;
-    case "chooseDevelopment":
-      activity(state)`${player} resolved a development card.`;
+    case "chooseDevelopment": {
+      const resource = effects.takeTwo ? undefined : selectedResource(action.cards);
+      const card = resource ? developmentCards.tradeControl : developmentCards.harvest;
+      const count = effects.takeAllMovements?.reduce((total, movement) => total + movement.count, 0) ?? 0;
+      const taken = resourceList(effects.takeTwo?.cards ?? (resource ? { [resource]: count } : {}));
+      const result = taken ? `took ${taken}`
+        : resource ? `chose ${resources[resource].label.toLowerCase()} and took none`
+        : "took no resources";
+      const played = ` played ${card}`;
+      const entry = state.activityLog?.findLast(({ message, mentions }) => {
+        const actor = mentions?.[0];
+        return actor?.playerId === playerId && message.slice(actor.end) === `${played}.`;
+      });
+      if (entry) entry.message = `${entry.message.slice(0, -1)} and ${result}.`;
+      else activity(state)`${player}${played} and ${result}.`;
       break;
+    }
     case "moveRobber":
       activity(state)`${player} moved the robber.`;
       break;

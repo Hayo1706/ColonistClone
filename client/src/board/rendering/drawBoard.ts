@@ -14,7 +14,12 @@ const coastBands = [
   { color: sandColor, width: 0.145, variation: 0 },
 ];
 const tileRadius = 0.945;
+// Tile rims scale with the hex, including while the camera scales the canvas.
+const tileContourInset = 0.028;
+const tileBorderInset = 0.12;
 const boatRadius = 0.40;
+const boatContourInset = 0.016;
+const boatBorderInset = 0.07;
 const boatYellow = "#f4d781";
 const boatIcons = new WeakMap<HTMLImageElement, HTMLCanvasElement>();
 
@@ -27,9 +32,19 @@ function boatIcon(image: HTMLImageElement) {
   const context = icon.getContext("2d");
   if (!context) return image;
   context.drawImage(image, 0, 0);
-  context.globalCompositeOperation = "source-in";
-  context.fillStyle = boatYellow;
-  context.fillRect(0, 0, icon.width, icon.height);
+  const pixels = context.getImageData(0, 0, icon.width, icon.height);
+  const { data } = pixels;
+  for (let index = 0; index < data.length; index += 4) {
+    if (data[index + 3] === 0) continue;
+    const luminance = 0.2126 * data[index] + 0.7152 * data[index + 1] + 0.0722 * data[index + 2];
+    // Keep dark contours and interior marks, then lift the midtones into gold.
+    const gold = Math.min(1, Math.max(0, (luminance - 30) / 86));
+    const highlight = Math.max(0, (luminance - 116) / 139);
+    data[index] = 51 + 193 * gold + 11 * highlight;
+    data[index + 1] = 29 + 186 * gold + 23 * highlight;
+    data[index + 2] = 21 + 108 * gold + 55 * highlight;
+  }
+  context.putImageData(pixels, 0, 0);
   boatIcons.set(image, icon);
   return icon;
 }
@@ -83,10 +98,11 @@ function hexPath(x: number, y: number, radius: number) {
   return path;
 }
 
-function drawCoast(context: CanvasRenderingContext2D, tiles: Board["tiles"]) {
+const coastPaths = new WeakMap<Board["tiles"], ReturnType<typeof buildCoastPaths>>();
+
+function buildCoastPaths(tiles: Board["tiles"]) {
   const loops = coastline(tiles);
-  context.lineJoin = "round";
-  for (const band of coastBands) {
+  return coastBands.map((band) => {
     const path = new Path2D();
     const openShore = new Path2D();
     const enclosedShore = new Path2D();
@@ -108,6 +124,18 @@ function drawCoast(context: CanvasRenderingContext2D, tiles: Board["tiles"]) {
       (enclosedWater ? enclosedShore : openShore).addPath(shore);
     }
 
+    return { band, path, openShore, enclosedShore };
+  });
+}
+
+function drawCoast(context: CanvasRenderingContext2D, tiles: Board["tiles"]) {
+  let paths = coastPaths.get(tiles);
+  if (!paths) {
+    paths = buildCoastPaths(tiles);
+    coastPaths.set(tiles, paths);
+  }
+  context.lineJoin = "round";
+  for (const { band, path, openShore, enclosedShore } of paths) {
     context.fillStyle = band.color;
     context.strokeStyle = band.color;
     context.lineWidth = band.width;
@@ -124,7 +152,6 @@ function drawBevelAccent(
   x: number,
   y: number,
   radius: number,
-  scale: number,
   {
     color,
     edges,
@@ -145,7 +172,7 @@ function drawBevelAccent(
   context.save();
   context.strokeStyle = color;
   context.globalAlpha = opacity;
-  context.lineWidth = Math.min(0.9 / scale, 0.022);
+  context.lineWidth = 0.018;
   context.lineCap = "round";
   context.stroke(accent);
   context.restore();
@@ -158,7 +185,6 @@ function drawTile(
   { terrain, productionNumber }: BoardTile,
   scale: number,
   sprites: TileSprites,
-  rolled: boolean,
 ) {
   const { color } = terrains[terrain];
   const hasProductionBadge = productionNumber !== undefined;
@@ -176,12 +202,9 @@ function drawTile(
   border.addColorStop(1, lowerBevel ?? tint(base, -0.34));
 
   const pixelRatio = context.getTransform().a / scale;
-  const pixelsPerApothem = scale * hexCorners[1].x;
-  const contourInset = Math.min(0.035, 0.9 / pixelsPerApothem);
-  const borderInset = Math.min(0.14, 4 / pixelsPerApothem);
   const outerPath = hexPath(x, y, tileRadius);
-  const bevelPath = hexPath(x, y, tileRadius - contourInset);
-  const innerRadius = tileRadius - borderInset;
+  const bevelPath = hexPath(x, y, tileRadius - tileContourInset);
+  const innerRadius = tileRadius - tileBorderInset;
   const innerPath = hexPath(x, y, innerRadius);
 
   context.save();
@@ -227,13 +250,13 @@ function drawTile(
   context.restore();
 
   const bevelLines = finish?.bevelLines;
-  const accentRadius = innerRadius + (borderInset - contourInset) * (bevelLines ? 0.14 : 0.36);
+  const accentRadius = innerRadius + (tileBorderInset - tileContourInset) * (bevelLines ? 0.14 : 0.36);
   if (bevelLines) {
     const extent = { start: 0.06, end: 0.94, opacity: 0.85 };
-    drawBevelAccent(context, x, y, accentRadius, scale, { ...extent, color: bevelLines.upper, edges: [5, 0] });
-    drawBevelAccent(context, x, y, accentRadius, scale, { ...extent, color: bevelLines.lower, edges: [2, 3] });
+    drawBevelAccent(context, x, y, accentRadius, { ...extent, color: bevelLines.upper, edges: [5, 0] });
+    drawBevelAccent(context, x, y, accentRadius, { ...extent, color: bevelLines.lower, edges: [2, 3] });
   } else {
-    drawBevelAccent(context, x, y, accentRadius, scale, { color: bevel, edges: [2, 3] });
+    drawBevelAccent(context, x, y, accentRadius, { color: bevel, edges: [2, 3] });
   }
 
   context.save();
@@ -246,10 +269,6 @@ function drawTile(
     drawProductionBadge(context, x, y + 0.27, productionNumber);
   }
 
-  if (rolled) {
-    context.fillStyle = "rgb(0 0 0 / 58%)";
-    context.fill(outerPath);
-  }
 }
 
 export function drawFog(context: CanvasRenderingContext2D, x: number, y: number, { q, r }: BoardPosition) {
@@ -315,13 +334,10 @@ function drawTrader(context: CanvasRenderingContext2D, x: number, y: number) {
   context.fillText(label, x, y);
 }
 
-function drawBoat(context: CanvasRenderingContext2D, boat: TradeBoat, sprites: TileSprites, scale: number, showNumbers: boolean, upgrade?: PortUpgrade) {
+function drawBoat(context: CanvasRenderingContext2D, boat: TradeBoat, sprites: TileSprites, showNumbers: boolean, upgrade?: PortUpgrade) {
   const { x, y } = hexCenter(boat);
   const shore = hexCenter(boat.shore);
   context.save();
-  const pixelsPerApothem = scale * hexCorners[1].x;
-  const contourInset = Math.min(0.035, 0.9 / pixelsPerApothem);
-  const borderInset = Math.min(0.14, 4 / pixelsPerApothem);
   context.lineCap = "butt";
   for (const vertex of boatVertices(boat)) {
     const corner = latticePoint(vertex);
@@ -340,7 +356,7 @@ function drawBoat(context: CanvasRenderingContext2D, boat: TradeBoat, sprites: T
     context.lineWidth = 0.14;
     context.stroke();
     context.strokeStyle = finish;
-    context.lineWidth = 0.14 - contourInset;
+    context.lineWidth = 0.14 - boatContourInset;
     context.stroke();
   }
 
@@ -353,14 +369,14 @@ function drawBoat(context: CanvasRenderingContext2D, boat: TradeBoat, sprites: T
   rim.addColorStop(0.28, "#ac794e");
   rim.addColorStop(1, "#593923");
   context.beginPath();
-  context.arc(x, y, boatRadius - contourInset, 0, Math.PI * 2);
+  context.arc(x, y, boatRadius - boatContourInset, 0, Math.PI * 2);
   context.fillStyle = rim;
   context.fill();
   const face = context.createRadialGradient(x - 0.09, y - 0.19, 0.02, x, y, boatRadius);
   face.addColorStop(0, "#9f6b44");
   face.addColorStop(1, "#69442e");
   context.beginPath();
-  context.arc(x, y, boatRadius - borderInset, 0, Math.PI * 2);
+  context.arc(x, y, boatRadius - boatBorderInset, 0, Math.PI * 2);
   context.fillStyle = face;
   context.fill();
 
@@ -376,7 +392,7 @@ function drawBoat(context: CanvasRenderingContext2D, boat: TradeBoat, sprites: T
   }
   if (upgrade) {
     context.beginPath();
-    context.arc(x, y, boatRadius - contourInset, 0, Math.PI * 2);
+    context.arc(x, y, boatRadius - boatContourInset, 0, Math.PI * 2);
     context.strokeStyle = boatYellow;
     context.lineWidth = 0.055;
     context.stroke();
@@ -400,10 +416,11 @@ function drawBoatLabel(context: CanvasRenderingContext2D, label: string, x: numb
 export type BoardCamera = { zoom: number; panX: number; panY: number };
 export const initialCamera: BoardCamera = { zoom: 1, panX: 0, panY: 0 };
 
-export function getBoardView(board: Board, width: number, height: number, camera = initialCamera) {
+const boardBounds = new WeakMap<Board, ReturnType<typeof measureBoard>>();
+
+function measureBoard(board: Board) {
   const points = [...board.tiles, ...board.traders, ...(board.water ?? [])].map(hexCenter);
   const boats = (board.boats ?? []).map(hexCenter);
-  const gutter = Math.min(width, height) * 0.055;
   const outerSurf = coastBands[0];
   const coastAllowance = outerSurf.width / 2 + outerSurf.variation + shorelineOffset.max;
   const boatAllowance = boatRadius + 0.04;
@@ -411,18 +428,26 @@ export function getBoardView(board: Board, width: number, height: number, camera
   const maxX = Math.max(...points.map(({ x }) => x + hexCorners[1].x + coastAllowance), ...boats.map(({ x }) => x + boatAllowance));
   const minY = Math.min(...points.map(({ y }) => y - 1 - coastAllowance), ...boats.map(({ y }) => y - boatAllowance));
   const maxY = Math.max(...points.map(({ y }) => y + 1 + coastAllowance), ...boats.map(({ y }) => y + boatAllowance));
-  const boardWidth = maxX - minX;
-  const boardHeight = maxY - minY;
+  return { width: maxX - minX, height: maxY - minY, centerX: (minX + maxX) / 2, centerY: (minY + maxY) / 2 };
+}
+
+export function getBoardView(board: Board, width: number, height: number, camera = initialCamera) {
+  let bounds = boardBounds.get(board);
+  if (!bounds) {
+    bounds = measureBoard(board);
+    boardBounds.set(board, bounds);
+  }
+  const gutter = Math.min(width, height) * 0.055;
   const scale = camera.zoom * Math.min(
-    (width - 2 * gutter) / boardWidth,
-    (height - 2 * gutter) / boardHeight,
+    (width - 2 * gutter) / bounds.width,
+    (height - 2 * gutter) / bounds.height,
   );
   return {
     scale,
-    originX: width / 2 + camera.panX - (minX + maxX) / 2 * scale,
-    originY: height / 2 + camera.panY - (minY + maxY) / 2 * scale,
-    boardWidth: boardWidth * scale,
-    boardHeight: boardHeight * scale,
+    originX: width / 2 + camera.panX - bounds.centerX * scale,
+    originY: height / 2 + camera.panY - bounds.centerY * scale,
+    boardWidth: bounds.width * scale,
+    boardHeight: bounds.height * scale,
   };
 }
 
@@ -432,7 +457,6 @@ export function drawBoard(
   width: number,
   height: number,
   sprites: TileSprites = {},
-  rolledNumber?: number,
   camera = initialCamera,
   showNumbers = true,
   showFog = true,
@@ -450,8 +474,7 @@ export function drawBoard(
   for (const tile of board.tiles) {
     if (tile.fogged) continue;
     const { x, y } = hexCenter(tile);
-    drawTile(context, x, y, showNumbers ? tile : { ...tile, productionNumber: undefined }, scale, sprites,
-      showNumbers && tile.productionNumber !== undefined && tile.productionNumber === rolledNumber);
+    drawTile(context, x, y, showNumbers ? tile : { ...tile, productionNumber: undefined }, scale, sprites);
   }
   if (showFog) {
     for (const tile of board.tiles) {
@@ -466,7 +489,7 @@ export function drawBoard(
   }
   for (const boat of board.boats ?? []) {
     const upgrade = portUpgrades?.find(({ q, r }) => q === boat.q && r === boat.r);
-    drawBoat(context, boat, sprites, scale, showNumbers, upgrade);
+    drawBoat(context, boat, sprites, showNumbers, upgrade);
   }
   context.restore();
 }

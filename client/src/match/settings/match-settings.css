@@ -1,0 +1,104 @@
+.match-settings-trigger,
+.match-settings-dialog button {
+  border: 1px solid var(--hud-border);
+  border-radius: var(--panel-radius);
+  background: var(--hud-bg);
+  color: var(--hud-text);
+  cursor: pointer;
+  font: inherit;
+}
+
+.match-settings-trigger {
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  inline-size: var(--match-action-height);
+  block-size: var(--match-action-height);
+  padding: 0;
+}
+
+.game-settings-trigger {
+  inline-size: auto;
+  padding-inline: 0.55rem;
+  font-size: var(--hud-detail-font-size);
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.match-settings-gear {
+  position: relative;
+  inline-size: 1rem;
+  aspect-ratio: 1;
+  background: radial-gradient(circle closest-side, currentColor 74%, transparent 76%);
+  mask-image: radial-gradient(circle closest-side, transparent 26%, #000 29%);
+}
+
+.match-settings-gear::before,
+.match-settings-gear::after {
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(currentColor 0 0) center / 100% 23% no-repeat,
+    linear-gradient(currentColor 0 0) center / 23% 100% no-repeat;
+  content: "";
+}
+
+.match-settings-gear::after {
+  transform: rotate(45deg);
+}
+
+.match-settings-trigger,
+.match-settings-dialog {
+  pointer-events: auto;
+}
+
+@media (hover: hover) {
+  .match-settings-trigger:hover,
+  .match-settings-dialog button:hover {
+    background: var(--hud-button);
+  }
+}
+
+.match-settings-dialog {
+  box-sizing: border-box;
+  inline-size: min(19rem, calc(100% - 2 * var(--window-inset)));
+  padding: 1rem;
+  border: 1px solid var(--setup-border);
+  border-radius: var(--dialog-radius);
+  background: linear-gradient(150deg, var(--setup-surface), var(--setup-surface-deep));
+  color: var(--dark-text);
+  box-shadow: 0 1.2rem 3.5rem #020d18a8;
+}
+
+.match-settings-dialog::backdrop {
+  background: var(--dialog-backdrop);
+}
+
+.match-settings-dialog form,
+.match-settings-dialog label {
+  display: grid;
+  gap: 0.6rem;
+}
+
+.match-settings-dialog h2 {
+  margin: 0;
+  font-size: 1.1rem;
+}
+
+.match-settings-dialog label > span {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.match-settings-dialog input {
+  inline-size: 100%;
+  margin: 0;
+  accent-color: var(--accent-gold);
+}
+
+.match-settings-dialog button {
+  justify-self: end;
+  padding: 0.35rem 0.75rem;
+}

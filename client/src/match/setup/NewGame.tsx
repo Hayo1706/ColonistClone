@@ -30,10 +30,9 @@ function seatLineup(players: readonly MatchPlayer[], seatedPlayers: readonly Mat
   return slots.map((id) => id ?? newcomers.shift()?.id ?? null);
 }
 
-export function NewGame({ settings, seatCount, players, seatedPlayers, viewerId, apiRoot, connected, required, gameStartRevision, message,
+export function NewGame({ settings, players, seatedPlayers, viewerId, apiRoot, connected, required, gameStartRevision, message,
   draft, readOnly, resetRequired, change, start }: {
   settings: MatchSettings;
-  seatCount: number;
   players: readonly MatchPlayer[];
   seatedPlayers: readonly MatchPlayer[];
   viewerId?: string;
@@ -45,7 +44,7 @@ export function NewGame({ settings, seatCount, players, seatedPlayers, viewerId,
   draft?: GameSetupDraft;
   readOnly: boolean;
   resetRequired: boolean;
-  change: (change: GameSetupChange) => void;
+  change: (change: GameSetupChange) => boolean;
   start: (settings: MatchSettings, seatCount: number, seatPlayerIds: string[], lineup: (string | null)[], confirmReset?: true) => boolean;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -53,18 +52,46 @@ export function NewGame({ settings, seatCount, players, seatedPlayers, viewerId,
   const wasRequired = useRef(false);
   const previousGame = useRef(gameStartRevision);
   const [openCount, setOpenCount] = useState(0);
+  const [pendingLineup, setPendingLineup] = useState<{
+    slots: (string | null)[];
+    revision: number | undefined;
+    gameRevision: number | undefined;
+    message: string | undefined;
+  }>();
   const current = draft?.settings ?? settings;
   const expansionId = current.expansionId ?? defaultExpansionId;
   const expansion = expansions[expansionId];
   const mapId = mapForExpansion(expansionId, current.mapId);
-  const seats = draft?.seatCount ?? seatCount;
-  const lineup = seatLineup(players, seatedPlayers, draft?.seatLineup);
+  const awaitingLineup = pendingLineup && connected && !readOnly && pendingLineup.revision === draft?.revision &&
+    pendingLineup.gameRevision === gameStartRevision && pendingLineup.message === message;
+  const confirmedLineup = seatLineup(players, seatedPlayers, draft?.seatLineup);
+  const slots = awaitingLineup ? seatLineup(players, seatedPlayers, pendingLineup.slots) : confirmedLineup;
+  const occupied = slots.filter((id) => id !== null);
+  const manualSeats = occupied.length === confirmedLineup.filter((id) => id !== null).length ? draft?.seatCount : undefined;
+  const seats = manualSeats ?? Math.max(matchConfig.seatCount, occupied.length);
+  const lineup = manualSeats === undefined ? [...occupied, ...slots.filter((id) => id === null)] : slots;
   const bots = seatedPlayers.filter(({ id }) => isMatchBot(id));
   const selectedLineup = lineup.slice(0, seats);
   const hasPlayer = selectedLineup.some((id) => players.some((player) => player.id === id));
   const filled = selectedLineup.every((id) => id !== null);
   const editable = connected && !readOnly;
-  const canStart = editable && hasPlayer && filled;
+  const canStart = editable && !awaitingLineup && hasPlayer && filled;
+
+  useEffect(() => {
+    if (!pendingLineup) return;
+    if (!awaitingLineup) {
+      setPendingLineup(undefined);
+      return;
+    }
+    const timer = setTimeout(() => setPendingLineup(undefined), 5000);
+    return () => clearTimeout(timer);
+  }, [awaitingLineup, pendingLineup]);
+
+  function changeLineup(slots: (string | null)[]) {
+    if (change({ seatLineup: slots })) {
+      setPendingLineup({ slots, revision: draft?.revision, gameRevision: gameStartRevision, message });
+    }
+  }
 
   useEffect(() => {
     const element = dialog.current;
@@ -97,11 +124,12 @@ export function NewGame({ settings, seatCount, players, seatedPlayers, viewerId,
 
   return (
     <div className="new-game">
-      <button type="button" className="end-turn-button" disabled={!connected} onClick={() => {
+      <button type="button" className="match-settings-trigger game-settings-trigger"
+        aria-haspopup="dialog" disabled={!connected} onClick={() => {
         setOpenCount((count) => count + 1);
         dialog.current?.showModal();
       }}>
-        View game settings
+        Game Settings
       </button>
       <dialog ref={dialog} className="new-game-dialog" aria-labelledby="new-game-title"
         onCancel={(event) => { if (required && !readOnly) event.preventDefault(); }}>
@@ -117,7 +145,7 @@ export function NewGame({ settings, seatCount, players, seatedPlayers, viewerId,
               <SeatPicker key={openCount} players={[...players, ...bots]} lineup={lineup} seats={seats} apiRoot={apiRoot}
                 viewerId={viewerId}
                 editable={editable} changeSeats={(seatCount) => change({ seatCount })}
-                changeLineup={(seatLineup) => change({ seatLineup })} />
+                changeLineup={changeLineup} />
               <p className="seat-picker-help">All players should be connected.{editable && " Drag to reorder."}</p>
               {!hasPlayer && <p>Include a connected player in the selected seats.</p>}
             </fieldset>

@@ -1,0 +1,391 @@
+.scoreboard-rail,
+.scoreboard-roster {
+  display: contents;
+}
+
+.activity[data-player-rail] {
+  --rail-section-surface: var(--hud-bg);
+  --rail-text: var(--hud-text);
+  --rail-divider: var(--hud-border);
+  --player-rail-width: clamp(18.25rem, 22vw, 19.5rem);
+  --rail-card-gap: clamp(0.18rem, 0.26vw, 0.31rem);
+  --rail-card-width: calc((var(--player-rail-width) - 4.2rem - 3 * var(--rail-card-gap)) / 6.25);
+  --rail-card-height: calc(var(--rail-card-width) / (var(--card-aspect-ratio)));
+  --rail-dock-height: calc(var(--rail-card-height) + 1.4rem);
+  --rail-min-seat: calc(var(--rail-card-height) + 1.35rem);
+  --rail-max-seat: 5.3rem;
+  --sidebar-span-max: 1800px;
+  --sidebar-offset: max(0px, (100dvw - var(--sidebar-span-max)) / 2 - var(--window-inset));
+  --sidebar-inset: calc(var(--window-inset) + var(--sidebar-offset));
+  --player-rail-space: calc(var(--player-rail-width) + var(--sidebar-inset) + var(--window-inset));
+  --track-width: 0.48rem;
+  --rail-settings-height: calc(var(--match-action-height) + 0.84rem + 2px);
+  --rail-top: 0px;
+}
+
+.activity[data-player-rail] .match-footer {
+  --card-width: var(--rail-card-width);
+  --footer-room: calc(100dvw - 2 * var(--player-rail-space));
+  --build-panel-width: 0px;
+  grid-template-columns: minmax(0, 1fr) var(--hand-width) minmax(0, 1fr);
+}
+
+.activity[data-player-rail] :is(.match-footer .player-hand, .rail-section.rail-build) {
+  display: grid;
+  align-content: center;
+  block-size: var(--rail-dock-height);
+  padding-block: 0;
+  background: var(--rail-section-surface);
+  color: var(--rail-text);
+  border-color: var(--rail-divider);
+  border-radius: 0.55rem;
+}
+
+.activity[data-player-rail] :is(.match-footer .player-hand, .rail-build .build-supply) > .card-row {
+  block-size: calc(var(--rail-card-height) + 0.95rem);
+  padding-block: 0.48rem 0;
+}
+
+.activity[data-player-rail] .match-bottom-controls {
+  display: flex;
+  justify-content: center;
+  align-items: flex-end;
+  gap: 0.4rem;
+}
+
+.activity[data-player-rail] .match-turn-bar {
+  order: 1;
+  margin-inline-end: 0;
+}
+
+.activity[data-player-rail] .match-turn-bar .match-end-turn {
+  block-size: 2.35rem;
+}
+
+.activity[data-player-rail] .match-turn-bar .match-end-turn:disabled {
+  opacity: 1;
+  color: color-mix(in srgb, var(--rail-text) 62%, var(--rail-section-surface));
+}
+
+.activity[data-player-rail] .rail-settings .match-top-actions {
+  justify-content: space-between;
+  inline-size: 100%;
+}
+
+.activity[data-player-rail] .rail-section.rail-settings {
+  block-size: var(--rail-settings-height);
+  background: linear-gradient(var(--hud-inset), var(--hud-inset)), var(--rail-section-surface);
+}
+
+.activity[data-player-rail] .rail-settings .match-settings-trigger {
+  background: var(--hud-button);
+  border-color: var(--hud-border);
+  color: var(--rail-text);
+}
+
+.activity[data-player-rail] .scoreboard .scoreboard-players {
+  display: contents;
+}
+
+.activity[data-player-rail] .scoreboard-rail {
+  position: absolute;
+  inset: 0 auto auto var(--sidebar-offset);
+  grid-area: auto;
+  display: flex;
+  flex-direction: column;
+  gap: clamp(0.55rem, 1.35dvh, 0.85rem);
+  inline-size: var(--player-rail-width);
+  block-size: calc(100dvh - 2 * var(--window-inset));
+}
+
+.activity[data-player-rail] .rail-section,
+.activity[data-player-rail] .scoreboard-center .resource-bank,
+.activity[data-player-rail] .scoreboard-side .activity-log {
+  position: relative;
+  flex: none;
+  border: 1px solid var(--rail-divider);
+  border-radius: 0.55rem;
+  background: var(--rail-section-surface);
+  color: var(--rail-text);
+}
+
+.activity[data-player-rail] .rail-section {
+  padding: 0.42rem 0.48rem;
+}
+
+.activity[data-player-rail] .scoreboard-roster {
+  display: block;
+  flex: 0 1 calc(var(--seat-count) * var(--rail-max-seat) + 2px);
+  min-block-size: 0;
+  padding: 0;
+  container-type: size;
+}
+
+.activity[data-player-rail] .rail-section.rail-build {
+  margin-block-start: auto;
+}
+
+.activity[data-player-rail] .rail-build .build-supply {
+  --card-width: var(--rail-card-width);
+  display: grid;
+  inline-size: 100%;
+  max-inline-size: none;
+  padding: 0;
+  border: 0;
+  pointer-events: auto;
+}
+
+.activity[data-player-rail] .rail-build .card-row {
+  flex-wrap: nowrap;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 0.42rem;
+}
+
+.activity[data-player-rail] .scoreboard .scoreboard-center {
+  flex: none;
+  display: grid;
+  inline-size: 100%;
+  gap: 0.25rem;
+  justify-items: center;
+}
+
+.activity[data-player-rail] .scoreboard-center .resource-bank {
+  --card-width: var(--rail-card-width);
+  grid-area: auto;
+  grid-template-rows: auto auto;
+  inline-size: 100%;
+  justify-items: center;
+  gap: 0;
+  padding: 0;
+}
+
+.activity[data-player-rail] .scoreboard-center .resource-bank h2 {
+  display: flex;
+  align-items: center;
+  justify-self: stretch;
+  border-radius: 0.5rem 0.5rem 0 0;
+}
+
+.activity[data-player-rail] .scoreboard-center .resource-bank .card-row {
+  padding: 0.42rem 0.45rem;
+  flex-wrap: nowrap;
+  gap: var(--rail-card-gap);
+}
+
+.activity[data-player-rail] .scoreboard-center .scoreboard-dice {
+  grid-area: auto;
+}
+
+.activity[data-player-rail] .scoreboard [data-trade-dock] {
+  position: fixed;
+  inset: var(--window-inset) var(--sidebar-inset) auto auto;
+  display: flex;
+  flex-direction: column;
+  gap: clamp(0.55rem, 1.35dvh, 0.85rem);
+  inline-size: var(--player-rail-width);
+  block-size: calc(100dvh - 2 * var(--window-inset));
+}
+
+.activity[data-player-rail] .scoreboard-side .activity-log {
+  position: static;
+}
+
+.activity[data-player-rail] [data-trade-dock] .trade-offers {
+  position: static;
+  flex: 0 1 auto;
+  align-content: start;
+  grid-auto-rows: max-content;
+  transform: none;
+  inline-size: 100%;
+  min-inline-size: 0;
+  max-inline-size: none;
+  min-block-size: 0;
+  max-block-size: none;
+  overflow-wrap: anywhere;
+}
+
+.activity[data-player-rail] [data-trade-dock] .activity-log button:disabled {
+  cursor: default;
+}
+
+.activity[data-player-rail] :is(.scoreboard-side .activity-log button, .scoreboard-center .resource-bank h2) {
+  min-block-size: calc(var(--match-action-height) - 2px);
+  padding: 0.3rem 0.5rem;
+  background: var(--hud-inset);
+  color: var(--rail-text);
+  font-size: var(--hud-font-size);
+  font-weight: 700;
+  text-align: start;
+}
+
+.activity[data-player-rail] .scoreboard-side .activity-log button {
+  min-block-size: calc(var(--rail-settings-height) - 2px);
+}
+
+.activity[data-player-rail] .activity-log ol {
+  max-block-size: min(22rem, var(--activity-entries-limit, 100dvh));
+}
+
+.activity[data-player-rail] .scoreboard .opponent-list {
+  --seat-height: clamp(var(--rail-min-seat), 100cqh / var(--seat-count), var(--rail-max-seat));
+  position: relative;
+  display: block;
+  inline-size: 100%;
+  min-block-size: 0;
+  max-block-size: 100%;
+  overflow: auto;
+  direction: rtl;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  border: 0;
+  border-radius: inherit;
+  background: linear-gradient(#806948, #806948)
+    right center / var(--track-width) 100% no-repeat var(--rail-section-surface);
+  pointer-events: auto;
+}
+
+.activity[data-player-rail] .scoreboard .opponent {
+  --card-width: var(--rail-card-width);
+  --stack-depth-limit: 3px;
+  --seat-padding: min(0.45rem, 0.12rem + (var(--seat-height) - var(--rail-min-seat)) * 0.22);
+  position: relative;
+  direction: ltr;
+  grid-template-areas: "name name clock" "avatar cards points";
+  grid-template-rows: auto max-content;
+  min-block-size: var(--seat-height);
+  block-size: var(--seat-height);
+  gap: 0 0.22rem;
+  padding: max(0px, var(--seat-padding) - 0.23rem) 1.35rem calc(var(--seat-padding) + 0.12rem) 0.7rem;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--rail-text);
+}
+
+.activity[data-player-rail] .scoreboard .opponent:has(+ .opponent)::after {
+  content: "";
+  position: absolute;
+  inset: auto 1.15rem 0 0.65rem;
+  border-block-end: 1px solid var(--hud-border);
+  pointer-events: none;
+}
+
+.activity[data-player-rail] .scoreboard .opponent[data-seat-active] {
+  z-index: 1;
+  background: transparent;
+  box-shadow: none;
+}
+
+.activity[data-player-rail] .scoreboard .opponent .card-row {
+  justify-self: start;
+  align-self: center;
+  gap: var(--rail-card-gap);
+}
+
+.activity[data-player-rail] .scoreboard .opponent .card-row > :not([data-card-target^="award-"]) + [data-card-target^="award-"] {
+  --award-divider-spacing: 0.13rem;
+}
+
+.activity[data-player-rail] .scoreboard .opponent .scoreboard-avatar {
+  inline-size: calc(var(--card-width) / (var(--card-aspect-ratio)));
+  block-size: calc(var(--card-width) / (var(--card-aspect-ratio)));
+}
+
+.activity[data-player-rail] .scoreboard .opponent .scoreboard-identity h2 {
+  max-inline-size: 100%;
+  line-height: 1.08;
+}
+
+.player-rail-dice {
+  --seat-height: var(--rail-seat-height, 3.55rem);
+  position: absolute;
+  grid-area: auto;
+  z-index: 1;
+  inset-block-start: calc(var(--rail-top) + clamp(var(--seat-height) / 2,
+    (var(--active-seat) + 0.5) * var(--seat-height) - var(--rail-scroll, 0px),
+    var(--rail-visible-height, 100dvh) - var(--seat-height) / 2));
+  inset-inline-start: calc(var(--player-rail-width) + var(--sidebar-offset) + 0.55rem);
+  transform: translateY(-50%);
+  transition: inset-block-start 560ms cubic-bezier(0.35, 0, 0.2, 1),
+    inset-inline-start 560ms cubic-bezier(0.35, 0, 0.2, 1),
+    transform 560ms cubic-bezier(0.35, 0, 0.2, 1);
+}
+
+.player-rail-dice[data-center] {
+  z-index: 2;
+  inset-block-start: calc(50dvh - var(--window-inset));
+  inset-inline-start: calc(50dvw - var(--window-inset));
+  transform: translate(-50%, -50%) scale(3.25);
+}
+
+.player-rail-dice .dice-display {
+  --dice-size: 2.95rem;
+}
+
+.player-rail-dice .dice-display > .turn-roll {
+  gap: 0.22rem;
+  padding: 0.18rem;
+  filter: none;
+}
+
+.player-rail-dice .die {
+  padding: 0.22rem;
+}
+
+.player-rail-clock {
+  grid-area: clock;
+  justify-self: end;
+  pointer-events: none;
+}
+
+.player-rail-clock .turn-timer {
+  display: block;
+  font-size: 1.02rem;
+  line-height: 1.08;
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.activity[data-player-rail] .turn-status {
+  block-size: auto;
+  min-block-size: 2.35rem;
+}
+
+.activity[data-player-rail] :is(.turn-status, .match-turn-bar .match-end-turn) {
+  border-color: var(--rail-divider);
+  border-radius: 0.55rem;
+  background: var(--rail-section-surface);
+  color: var(--rail-text);
+  font-size: 1.05rem;
+  font-weight: 650;
+}
+
+.activity[data-player-rail] .turn-status-title {
+  font-weight: inherit;
+}
+
+.activity[data-player-rail] .turn-status .turn-timer {
+  border-inline-start-color: var(--rail-divider);
+  font-weight: 750;
+}
+
+.player-rail-clock .turn-timer::before {
+  content: "";
+  position: absolute;
+  inset: calc(-1 * var(--active-seat) * var(--seat-height)) 0 auto auto;
+  inline-size: var(--track-width);
+  block-size: calc((var(--active-seat) + var(--rail-progress, 0)) * var(--seat-height));
+  background: #fff3a0;
+  border-start-end-radius: 0.75rem;
+  border-end-end-radius: 0.45rem;
+  transition: block-size 100ms linear;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .player-rail-dice,
+  .player-rail-clock .turn-timer::before {
+    transition: none;
+  }
+}

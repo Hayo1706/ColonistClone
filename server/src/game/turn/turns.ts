@@ -1,11 +1,12 @@
-import { canRollBeforeDeadline } from "../../../../shared/roll";
+import { canRollBeforeDeadline, rollWindowMs } from "../../../../shared/roll";
 import { hasTradeResponders } from "../trading";
 import { activity, mention, recordActivity, recordCardEffects, recordProduction } from "./activityLog";
 import {
   defaultMatchSettings, developmentDeckCounts, dryStreakThreshold, matchConfig, minSetupTurnSeconds, type ActivityLogEntry, type Building, type DevelopmentCard, type DiceRoll, type MatchAction, type MatchPlayer,
-  type GameSetupDraft, type MatchSettings, type PlayableDevelopmentCard, type PrivateHand, type ResourceDevelopmentCard, type Road, type TradeOffer,
+  type MatchStatistics, type GameSetupDraft, type MatchSettings, type PlayableDevelopmentCard, type PrivateHand, type ResourceDevelopmentCard, type Road, type TradeOffer,
 } from "../../../../shared/match";
 import { startingRobberTile, type Board, type BoardPosition } from "../../../../shared/board";
+import { recordRollStatistics, recordTurnTime } from "../statistics";
 import { distributeResources } from "../resources/production";
 import { beginRobberPhase, expireRobberDiscards, robberTargets, type RobberPhase } from "../robber";
 import type { AwardHolders } from "../scoring/awards";
@@ -35,6 +36,8 @@ export type MatchState = {
   rollDeadline?: number;
   remainingMs: number;
   roll: DiceRoll | null;
+  statistics?: MatchStatistics;
+  activeSeatSince?: number;
   rollCounts?: Record<number, number>;
   dryStreaks?: Record<string, number>;
   dryRollRecipients?: string[];
@@ -77,7 +80,7 @@ export function createMatch(board: Board, settings = defaultMatchSettings, seatC
     developmentThisTurn: { activated: false, bought: {}, purchaseIds: [] },
     tradeOffers: [], lastTradeOfferRevision: {},
     revision: 0, setup: { index: 0, vertex: null }, buildings: [], roads: [], hands: {},
-    settings, winnerId: null,
+    settings, winnerId: null, statistics: { players: {}, turnTimeMs: {} },
     deck: (Object.keys(developmentDeckCounts) as DevelopmentCard[])
       .flatMap((card) => Array<DevelopmentCard>(developmentDeckCounts[card]).fill(card)),
   };
@@ -101,6 +104,7 @@ export function recordSetupSettlement(state: MatchState, vertex: string) {
 
 export function advanceSetup(state: MatchState, now: number) {
   if (!state.setup) return;
+  recordTurnTime(state, now);
   const next = state.setup.index + 1;
   const seats = state.seatCount;
   const total = setupPlacementCount(state);
@@ -111,7 +115,7 @@ export function advanceSetup(state: MatchState, now: number) {
     state.setup = null;
     state.activeSeat = 0;
     state.remainingMs = state.settings.turnSeconds * 1000;
-    checkVictory(state);
+    checkVictory(state, now);
     if (!state.winnerId) startOrResumeTurn(state, now);
     return;
   }
@@ -161,6 +165,7 @@ function applyTurnRoll(state: MatchState, now: number) {
   activity(state)`${mention(state.players[state.activeSeat]?.id)} rolled ${roll.total} (${roll.dice.join(" + ")}).`;
   state.rollCounts ??= {};
   state.rollCounts[roll.total] = (state.rollCounts[roll.total] ?? 0) + 1;
+  recordRollStatistics(state, roll.total);
   if (roll.total === 7) {
     state.robberPhase = beginRobberPhase(state, now);
     return;
@@ -175,6 +180,8 @@ function applyTurnRoll(state: MatchState, now: number) {
 export function startOrResumeTurn(state: MatchState, now: number) {
   if (state.awaitingNewGame || state.developmentChoice || state.resourceChoicePhase || state.rollDeadline !== undefined) return;
   if (state.setup) {
+    if (state.statistics) state.statistics.startedAt ??= now;
+    if (state.statistics?.turnTimeMs) state.activeSeatSince ??= now;
     state.deadline ??= now + state.remainingMs;
     return;
   }
@@ -195,7 +202,7 @@ export function startOrResumeTurn(state: MatchState, now: number) {
   state.deadline ??= now + state.remainingMs;
 }
 
-export function finishTurn(state: MatchState, now: number, expired = false): CardEffects {
+function finishTurn(state: MatchState, now: number, expired = false): CardEffects {
   if (expired) activity(state)`${mention(state.players[state.activeSeat]?.id)} ran out of turn time.`;
   state.robberPhase = null;
   state.roadBuildingRemaining = undefined;
@@ -203,15 +210,16 @@ export function finishTurn(state: MatchState, now: number, expired = false): Car
   for (const { id } of state.players) state.lastTradeOfferRevision[id] = state.revision;
   state.revision += 1;
   state.turn += 1;
+  recordTurnTime(state, now);
   state.activeSeat = (state.activeSeat + 1) % state.seatCount;
   state.developmentThisTurn = { activated: false, bought: {}, purchaseIds: [] };
   state.remainingMs = state.settings.turnSeconds * 1000;
   state.deadline = null;
-  state.rollDeadline = now + 5000;
+  state.rollDeadline = now + rollWindowMs;
   return {};
 }
 
-export function resolvePendingRoll(state: MatchState, now: number) {
+function resolvePendingRoll(state: MatchState, now: number) {
   state.rollDeadline = undefined;
   state.revision += 1;
   startOrResumeTurn(state, now);

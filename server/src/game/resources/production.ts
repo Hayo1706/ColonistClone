@@ -27,7 +27,15 @@ export function grantTileResources(state: MatchState, playerId: string, tiles: B
 }
 
 export function distributeResources(state: MatchState, total: number) {
-  const payouts: ResourcePayout[] = [];
+  return productionPayouts(state, total).map(({ resource, ...payout }) => {
+    const hand = state.hands[payout.playerId].resources;
+    hand[resource] = (hand[resource] ?? 0) + payout.count;
+    return payout;
+  });
+}
+
+export function productionPayouts(state: MatchState, total: number) {
+  const payouts: (ResourcePayout & { resource: Resource })[] = [];
   const claims = new Map<Resource, ResourcePayout[]>();
   const buildings = new Map(state.buildings.map((building) => [building.vertex, building]));
   for (const tile of state.board.tiles) {
@@ -50,10 +58,8 @@ export function distributeResources(state: MatchState, total: number) {
     for (const claim of batch) {
       if (remaining === 0) break;
       const count = Math.min(remaining, claim.count);
-      const hand = state.hands[claim.playerId].resources;
-      hand[resource] = (hand[resource] ?? 0) + count;
       remaining -= count;
-      payouts.push({ ...claim, count });
+      payouts.push({ ...claim, count, resource });
     }
   }
   return payouts;

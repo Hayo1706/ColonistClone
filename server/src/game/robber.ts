@@ -95,7 +95,7 @@ export function expireRobberDiscards(state: MatchState, now: number): DiscardEff
   return { rollId: phase.rollId, players, automatic: true };
 }
 
-export function moveRobber(state: MatchState, playerId: string, target: BoardPosition): false | CardEffects {
+function moveRobber(state: MatchState, playerId: string, target: BoardPosition): false | CardEffects {
   if (!state.robberPhase || state.robberPhase.victims?.length || state.robberPhase.discardDeadline !== null ||
       !robberTargets(state).some((tile) => samePosition(tile, target))) return false;
 
@@ -110,7 +110,7 @@ export function moveRobber(state: MatchState, playerId: string, target: BoardPos
   return finishRobbery(state, playerId, victims[0]?.id);
 }
 
-export function chooseRobberVictim(state: MatchState, playerId: string, victimId: string): false | CardEffects {
+function chooseRobberVictim(state: MatchState, playerId: string, victimId: string): false | CardEffects {
   if (!state.robberPhase?.victims?.includes(victimId)) return false;
   return finishRobbery(state, playerId, victimId);
 }

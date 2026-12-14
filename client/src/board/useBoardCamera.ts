@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent } from "react";
 import type { Board } from "../../../shared/board";
 import { getBoardView, initialCamera, type BoardCamera } from "./rendering/drawBoard";
 
@@ -6,6 +6,7 @@ type Point = { x: number; y: number };
 const minZoom = 0.7;
 const maxZoom = 3.5;
 const dragThreshold = 5;
+const wheelSettleMs = 60;
 const doubleTapMs = 320;
 const doubleTapDistance = 30;
 
@@ -34,12 +35,26 @@ export function useBoardCamera(board: Board) {
   const frameRef = useRef<HTMLDivElement>(null);
   const [camera, setCamera] = useState(initialCamera);
   const [panning, setPanning] = useState(false);
+  const [wheelZoom, setWheelZoom] = useState<number>();
+  const wheelTimer = useRef<ReturnType<typeof setTimeout>>();
   const gestureZoom = useRef(initialCamera.zoom);
+  const renderedZoom = useRef(initialCamera.zoom);
+  const drawingZoom = panning ? gestureZoom.current : wheelZoom ?? camera.zoom;
   const pointers = useRef(new Map<number, Point>());
   const dragStart = useRef<Point>();
   const dragged = useRef(false);
   const emptyTapPointer = useRef<number>();
   const lastEmptyTap = useRef<Point & { time: number }>();
+
+  useLayoutEffect(() => {
+    renderedZoom.current = drawingZoom;
+  }, [drawingZoom]);
+
+  const finishWheelZoom = useCallback(() => {
+    clearTimeout(wheelTimer.current);
+    wheelTimer.current = undefined;
+    setWheelZoom(undefined);
+  }, []);
 
   const update = useCallback((change: (current: BoardCamera, bounds: DOMRect) => BoardCamera) => {
     const bounds = frameRef.current?.getBoundingClientRect();
@@ -62,7 +77,12 @@ export function useBoardCamera(board: Board) {
     if (!viewport || !frame) return;
     function wheel(event: WheelEvent) {
       event.preventDefault();
-      const delta = event.deltaY * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? 120 : 1);
+      const { deltaMode, deltaY } = event;
+      const delta = deltaY * (deltaMode === 1 ? 16 : deltaMode === 2 ? 120 : 1);
+      if (!delta) return;
+      if (wheelTimer.current === undefined) setWheelZoom(renderedZoom.current);
+      clearTimeout(wheelTimer.current);
+      wheelTimer.current = setTimeout(finishWheelZoom, wheelSettleMs);
       const point = { x: event.clientX, y: event.clientY };
       update((current, bounds) => zoomFrom(current, bounds, point, point, Math.exp(-clamp(delta, -200, 200) / 450)));
     }
@@ -73,13 +93,16 @@ export function useBoardCamera(board: Board) {
       observer.disconnect();
       viewport.removeEventListener("wheel", wheel);
     };
-  }, [update]);
+  }, [finishWheelZoom, update]);
+
+  useEffect(() => () => clearTimeout(wheelTimer.current), []);
 
   function pan(dx: number, dy: number) {
     update((current) => ({ ...current, panX: current.panX + dx, panY: current.panY + dy }));
   }
 
   function zoomBy(factor: number) {
+    finishWheelZoom();
     update((current, bounds) => {
       const anchor = { x: bounds.left + bounds.width / 2, y: bounds.top + bounds.height / 2 };
       return zoomFrom(current, bounds, anchor, anchor, factor);
@@ -87,12 +110,13 @@ export function useBoardCamera(board: Board) {
   }
 
   function reset() {
+    finishWheelZoom();
     lastEmptyTap.current = undefined;
     setCamera(initialCamera);
   }
 
   function beginDrag(viewport: HTMLDivElement) {
-    if (!dragged.current) gestureZoom.current = camera.zoom;
+    if (!dragged.current) gestureZoom.current = renderedZoom.current;
     dragged.current = true;
     lastEmptyTap.current = undefined;
     setPanning(true);
@@ -178,9 +202,8 @@ export function useBoardCamera(board: Board) {
   }
 
   return {
-    camera, panning, viewportRef, frameRef, zoomBy, reset,
-    drawingZoom: panning ? gestureZoom.current : camera.zoom,
-    canZoomIn: camera.zoom < maxZoom, canZoomOut: camera.zoom > minZoom,
+    camera, panning, viewportRef, frameRef,
+    drawingZoom,
     events: {
       onPointerDown: pointerDown, onPointerMove: pointerMove, onPointerUp: pointerUp,
       onPointerCancel: (event: PointerEvent<HTMLDivElement>) => {

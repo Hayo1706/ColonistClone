@@ -22,7 +22,7 @@ export function LocalBoardPreview() {
 
   return (
     <section className="board-panel" aria-label="Local board preview">
-      {board && <HexBoard board={board} cameraControlsTarget={null} />}
+      {board && <HexBoard board={board} />}
     </section>
   );
 }

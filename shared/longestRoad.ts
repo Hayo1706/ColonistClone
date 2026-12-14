@@ -16,7 +16,7 @@ export function playerLongestRoadPath(
   return longestRoadPath(segments, blocked, through);
 }
 
-export function longestRoadPath(roads: BoardEdge[], blocked: ReadonlySet<string>, through?: string): string[] {
+function longestRoadPath(roads: BoardEdge[], blocked: ReadonlySet<string>, through?: string): string[] {
   const adjacent = new Map<string, BoardEdge[]>();
   for (const road of roads) {
     for (const { id } of [road.from, road.to]) {

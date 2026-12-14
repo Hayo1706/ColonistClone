@@ -1,56 +1,17 @@
-.scoreboard-bank {
-  grid-column: 2;
-  grid-row: 1;
-  display: grid;
-  grid-template-columns: minmax(0, max-content);
-  justify-content: end;
-  min-inline-size: 0;
-  inline-size: 100%;
-  justify-items: end;
-  justify-self: end;
-  gap: 0.3rem;
-}
-
-.scoreboard-bank > .resource-bank {
-  justify-self: end;
-}
-
-.scoreboard[data-stacked] .scoreboard-bank {
-  grid-column: 3;
-  grid-template-columns: minmax(0, 1fr);
-  inline-size: var(--stacked-side-width);
-}
-
-.scoreboard[data-stacked] .scoreboard-bank > .resource-bank {
-  inline-size: 100%;
-  justify-content: start;
-}
-
-@media (width <= 380px) {
-  .scoreboard:not([data-stacked]) .scoreboard-bank {
-    container-type: inline-size;
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .scoreboard:not([data-stacked]) .resource-bank {
-    --card-width: min(clamp(1.09rem, 4.65vw, 1.2rem), calc((100cqi - 2rem) / 5));
-  }
-}
-
 .scoreboard-side {
+  grid-column: -2 / -1;
+  grid-row: 1;
   position: relative;
-  inline-size: 100%;
-  max-inline-size: 18rem;
+  z-index: 1;
+  inline-size: min(100%, var(--top-side-width));
+  min-block-size: var(--match-action-height);
   min-inline-size: 0;
-  contain: inline-size;
-}
-
-.scoreboard[data-stacked] .scoreboard-side {
-  max-inline-size: none;
 }
 
 .activity-log {
-  position: relative;
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-end: 0;
   inline-size: 100%;
   min-inline-size: 0;
   overflow: hidden;
@@ -68,6 +29,7 @@
   align-items: center;
   gap: 0.55rem;
   inline-size: 100%;
+  min-block-size: calc(var(--match-action-height) - 2px);
   padding: 0.3rem 0.5rem;
   border: 0;
   background: var(--hud-inset);
@@ -79,7 +41,7 @@
 }
 
 .activity-log ol {
-  max-block-size: min(13rem, 26dvh);
+  max-block-size: min(13rem, 26dvh, var(--activity-entries-limit, 100dvh));
   margin: 0;
   padding: 0 0.5rem;
   overflow: auto;
@@ -88,7 +50,8 @@
 }
 
 .activity-log-body {
-  block-size: var(--activity-entries-height, auto);
+  --activity-entries-height: auto;
+  block-size: var(--activity-entries-height);
   overflow: clip;
   transition: block-size 200ms ease, opacity 180ms ease, visibility 200ms;
 }
@@ -106,10 +69,6 @@
   }
 }
 
-.activity-log button:disabled {
-  cursor: default;
-}
-
 .activity-log li {
   padding-block: 0.22rem;
   overflow-wrap: anywhere;
@@ -119,56 +78,8 @@
   white-space: nowrap;
 }
 
-.activity-log li + li {
-  border-block-start: 1px solid var(--hud-border);
-}
-
-@media (min-width: 651px) {
-  .scoreboard:not([data-stacked]) {
-    position: relative;
-  }
-
-  .scoreboard:not([data-stacked]) .scoreboard-bank {
-    display: contents;
-  }
-
-  .scoreboard:not([data-stacked]) .scoreboard-side {
-    position: absolute;
-    z-index: 1;
-    inset-block-start: 0;
-    inset-inline-end: 0;
-    inline-size: clamp(8rem, (100% - 46rem) / 2, 18rem);
-  }
-}
-
-@media (651px <= width < 960px) {
-  .scoreboard:not([data-stacked]):has(.activity-log) {
-    --card-width: clamp(1.05rem, 2.45vw, 1.4rem);
-    padding-inline-end: 8.5rem;
-  }
-
-  .scoreboard:not([data-stacked]) .scoreboard-side {
-    inline-size: 8rem;
-  }
-}
-
-@media (651px <= width < 735px) {
-  .scoreboard:not([data-stacked]):has(.activity-log) {
-    --card-width: 1.05rem;
-    padding-inline-end: 7.5rem;
-  }
-
-  .scoreboard:not([data-stacked]) .scoreboard-side {
-    inline-size: 7rem;
-  }
-
-  .scoreboard:not([data-stacked]):has(.activity-log) .opponent {
-    --stack-depth-limit: 6px;
-    column-gap: 0.22rem;
-    padding-inline: 0.3rem;
-  }
-
-  .scoreboard:not([data-stacked]):has(.activity-log) .opponent .card-row {
-    gap: 0.22rem;
-  }
+.activity-log li[data-turn-end] {
+  border-block-end: 1px solid var(--hud-border);
+  margin-block-end: 0.2rem;
+  padding-block-end: 0.35rem;
 }

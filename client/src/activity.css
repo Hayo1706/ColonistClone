@@ -82,7 +82,6 @@
   .new-game-dialog .map-picker label:has(input:enabled):hover,
   .new-game-dialog .player-seat-slot:has(.player-seat-tile:enabled:hover) .player-seat-card,
   .new-game-actions button:enabled:hover,
-  .board-camera-controls button:enabled:hover,
   .end-turn-button:enabled:hover {
     border-color: var(--accent-gold);
     box-shadow: var(--highlight-glow);
@@ -108,10 +107,10 @@ body {
 }
 
 .activity {
-  --turn-controls-height: 0px;
+  --settings-space: 8.5rem;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: [scoreboard] auto [top-status] auto [board-space] minmax(0, 1fr) [bottom-status] auto [footer] auto;
+  grid-template-rows: [scoreboard] auto [board-space] minmax(0, 1fr) [footer] auto;
   block-size: 100vh;
   block-size: 100dvh;
 }
@@ -119,7 +118,7 @@ body {
 .activity[data-stacked-scoreboard] {
   --stacked-status-width: clamp(5.5rem, 27vw, 22rem);
   --stacked-column-gap: 0.3rem;
-  --stacked-side-width: min(19rem, calc((100dvw - var(--stacked-status-width)) / 2
+  --stacked-side-width: min(19rem, calc((100dvw - var(--stacked-status-width) - var(--settings-space)) / 2
     - var(--window-inset) - var(--stacked-column-gap)));
 }
 

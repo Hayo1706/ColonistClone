@@ -13,9 +13,9 @@ type CardAnchor = Point & { width: number; face: Element };
 type FlightFace = Resource | { icon?: Element; color: string } | undefined;
 type PendingDiscard = MutableRefObject<{ rollId: number; sources: DiscardSources } | undefined>;
 type LandResource = (resource: Resource) => void;
-const cardFlightDuration = 1150;
+const cardFlightDuration = 1550;
 
-function flightFrames(from: Point, to: Point, startScale = 0.38): Keyframe[] {
+function flightFrames(from: Point, to: Point, startScale = 1): Keyframe[] {
   const distance = Math.hypot(to.x - from.x, to.y - from.y);
   const lift = Math.min(115, distance * 0.32);
   const control = {
@@ -31,7 +31,7 @@ function flightFrames(from: Point, to: Point, startScale = 0.38): Keyframe[] {
     const scale = startScale + Math.sin(time * Math.PI / 2) * (1 - startScale);
     return {
       transform: `translate3d(${x}px, ${y}px, 0) translate(-50%, -50%) scale(${scale})`,
-      opacity: Math.min(1, time * 12),
+      opacity: 1,
     };
   });
 }
@@ -80,11 +80,12 @@ function animateCard(
     badge.textContent = String(count);
     flying.append(badge);
   }
+  flying.style.opacity = "0";
   layer.append(flying);
   const animation = flying.animate(frames, {
     duration, delay,
     easing: "ease-in-out",
-    fill: "both",
+    fill: "forwards",
   });
   void animation.finished.then(() => {
     if (onArrival) flushSync(onArrival);
@@ -116,7 +117,7 @@ function animatePayouts(layer: HTMLElement, activity: Element, update: MatchSnap
     const frames = flightFrames(from, to);
 
     for (let index = 0; index < count; index++) {
-      animateCard(layer, to.width, own ? resource : undefined, frames, 1400, startDelay + Math.min(order++ * 90, 935),
+      animateCard(layer, to.width, own ? resource : undefined, frames, 1850, startDelay + Math.min(order++ * 90, 935),
         1, own ? () => landResource(resource) : undefined);
     }
   }
@@ -205,7 +206,7 @@ function animateMovement(layer: HTMLElement, activity: Element, update: MatchSna
       { transform: `translate3d(${from.x}px, ${from.y}px, 0) translate(-50%, -50%)`, opacity: 1 },
       { transform: `translate3d(${-from.width}px, ${from.y - 36}px, 0) translate(-50%, -50%) rotate(-18deg)`, opacity: 1 },
     ];
-    animateCard(layer, from.width, resource, frames, 720, order++ * 55, count);
+    animateCard(layer, from.width, resource, frames, 1050, order++ * 55, count);
   }
 }
 

@@ -41,7 +41,7 @@ export function developmentAvailabilityFor(
   return availability;
 }
 
-export function playDevelopment(state: MatchState, playerId: string, card: PlayableDevelopmentCard, now: number) {
+function playDevelopment(state: MatchState, playerId: string, card: PlayableDevelopmentCard, now: number) {
   if (developmentAvailabilityFor(state, playerId, now, true, resourceBank(state))[card] !== "ready") return false;
 
   const hand = state.hands[playerId].development;
@@ -117,14 +117,14 @@ export function applyDevelopmentChoice(state: MatchState, ownerId: string, actio
 export function applyDevelopmentPlay(state: MatchState, ownerId: string, action: Extract<MatchAction, { type: "playDevelopment" }>, now: number): false | CardEffects {
   if (!playDevelopment(state, ownerId, action.card, now)) return false;
   if (action.card === "guard") {
-    checkVictory(state);
+    checkVictory(state, now);
     if (!state.winnerId) startOrResumeTurn(state, now);
   }
   state.revision += 1;
   return {};
 }
 
-export function applyDevelopmentPurchase(state: MatchState, ownerId: string, action: Extract<MatchAction, { type: "buyDevelopment" }>): false | CardEffects {
+export function applyDevelopmentPurchase(state: MatchState, ownerId: string, action: Extract<MatchAction, { type: "buyDevelopment" }>, now: number): false | CardEffects {
   const { purchaseId } = action;
   const { bought, purchaseIds } = state.developmentThisTurn;
   if (!buildOptions(state, ownerId, true).canBuyDevelopment || (purchaseId && purchaseIds.includes(purchaseId))) return false;
@@ -138,7 +138,7 @@ export function applyDevelopmentPurchase(state: MatchState, ownerId: string, act
   if (card !== "bonusPoint") {
     bought[card] = (bought[card] ?? 0) + 1;
   }
-  checkVictory(state);
+  checkVictory(state, now);
   state.revision += 1;
   return effects;
 }

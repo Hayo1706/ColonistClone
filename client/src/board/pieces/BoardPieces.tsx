@@ -91,7 +91,7 @@ export const BoardPieces = memo(function BoardPieces({ board, width, height, top
     if (!playerId) return new Set<string>();
     return new Set(playerLongestRoadPath(playerId, roads, buildings, edges, hoveredRoad?.edge));
   }, [hoveredRoad, highlightedRoadOwner, roads, edges, buildings]);
-  const { scale, originX, originY } = getBoardView(board, width, height, camera);
+  const { scale, originX, originY } = getBoardView(board, width, height);
   const point = (vertex: Vertex) => {
     const { x, y } = latticePoint(vertex);
     return { x: originX + x * scale, y: originY + y * scale };

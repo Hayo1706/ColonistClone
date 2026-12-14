@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { Fragment, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { resourceTypes, type Resource } from "../../../../shared/board";
 import type { ActivityLogEntry, MatchPlayer } from "../../../../shared/match";
 import { PlayerName } from "../PlayerName";
@@ -6,25 +6,22 @@ import { InlineResourceCard } from "../cards/InlineResourceCard";
 import "./activityLog.css";
 
 const desktopLogQuery = "(min-width: 651px) and (hover: hover) and (pointer: fine)";
-const boardSpace = 160;
 const resourceCountPattern = new RegExp(`\\b(\\d+) (${resourceTypes.join("|")})\\b`, "g");
 
-export function ActivityLog({ entries, players }: { entries: ActivityLogEntry[]; players: MatchPlayer[] }) {
-  const [desktop, setDesktop] = useState(() => matchMedia(desktopLogQuery).matches);
-  const [expandedOverride, setExpandedOverride] = useState<boolean>();
-  const [fits, setFits] = useState(true);
-  const expanded = fits && (expandedOverride ?? desktop);
+export function ActivityLog({ entries, players, currentTurn, tradeDock = false }: {
+  entries: ActivityLogEntry[];
+  players: MatchPlayer[];
+  currentTurn?: number;
+  tradeDock?: boolean;
+}) {
+  const [expanded, setExpanded] = useState(() => matchMedia(desktopLogQuery).matches);
+  const [crowded, setCrowded] = useState(false);
+  const temporarilyCollapsed = tradeDock && crowded;
+  const open = expanded && !temporarilyCollapsed;
   const toggle = useRef<HTMLButtonElement>(null);
   const body = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLOListElement>(null);
   const latest = entries[entries.length - 1]?.id;
-
-  useEffect(() => {
-    const query = matchMedia(desktopLogQuery);
-    const update = () => setDesktop(query.matches);
-    query.addEventListener("change", update);
-    return () => query.removeEventListener("change", update);
-  }, []);
 
   useLayoutEffect(() => {
     const button = toggle.current;
@@ -33,58 +30,88 @@ export function ActivityLog({ entries, players }: { entries: ActivityLogEntry[];
     const activity = button?.closest(".activity");
     if (!button || !logBody || !entries || !activity) return;
     const footer = activity.querySelector(".match-bottom");
-    const controls = activity.querySelector(".turn-controls");
-    let trades: Element | null = null;
+    const dock = tradeDock ? button.closest("[data-trade-dock]") : null;
+    let trades: HTMLElement | null = null;
+    const tradeSlots = new Set<Element>();
     const update = () => {
-      const bottom = footer?.getBoundingClientRect().top ?? activity.getBoundingClientRect().bottom;
-      const controlsHeight = controls ? controls.getBoundingClientRect().height + 8 : 0;
       const header = button.getBoundingClientRect();
-      const entriesHeight = entries.getBoundingClientRect().height;
-      const expandedBottom = header.bottom + entriesHeight;
+      if (dock) {
+        const available = dock.getBoundingClientRect().bottom - header.bottom - 1;
+        logBody.style.setProperty("--activity-entries-limit", `${Math.max(0, available)}px`);
+        const logHeight = entries.offsetHeight;
+        const gap = Number.parseFloat(getComputedStyle(dock).rowGap) || 0;
+        const tradeHeight = trades ? trades.scrollHeight + trades.offsetHeight - trades.clientHeight : 0;
+        setCrowded(!!trades && logHeight + gap + tradeHeight > available + 1);
+        logBody.style.setProperty("--activity-entries-height", `${logHeight}px`);
+        return;
+      }
+      const bottom = footer?.getBoundingClientRect().top ?? activity.getBoundingClientRect().bottom;
       const tradeBounds = trades?.getBoundingClientRect();
       const overlaps = tradeBounds && tradeBounds.left < header.right && tradeBounds.right > header.left &&
-        tradeBounds.top < expandedBottom && tradeBounds.bottom > header.top;
-      logBody.style.setProperty("--activity-entries-height", `${entriesHeight}px`);
-      setFits(!overlaps && bottom - controlsHeight >= expandedBottom + boardSpace);
+        tradeBounds.top > header.bottom;
+      const limit = overlaps ? Math.min(bottom, tradeBounds.top) : bottom;
+      logBody.style.setProperty("--activity-entries-limit", `${Math.max(0, limit - header.bottom - 8)}px`);
+      logBody.style.setProperty("--activity-entries-height", `${entries.getBoundingClientRect().height}px`);
     };
     const observer = new ResizeObserver(update);
-    for (const element of [activity, button, entries, footer, controls,
+    for (const element of [activity, dock, button, entries, footer,
       activity.querySelector(".opponent-list"), activity.querySelector(".resource-bank")]) {
       if (element) observer.observe(element);
     }
     const observeTrades = () => {
-      const next = activity.querySelector(":scope > .trade-offers");
-      if (trades === next) return;
-      if (trades) observer.unobserve(trades);
-      trades = next;
-      if (trades) observer.observe(trades);
+      const next = (dock ?? activity).querySelector<HTMLElement>(":scope > .trade-offers");
+      if (trades !== next) {
+        if (trades) observer.unobserve(trades);
+        trades = next;
+        if (trades) observer.observe(trades);
+      }
+      if (dock) {
+        const slots = new Set(trades?.querySelectorAll(".trade-offer-slot"));
+        for (const slot of tradeSlots) {
+          if (!slots.has(slot)) {
+            observer.unobserve(slot);
+            tradeSlots.delete(slot);
+          }
+        }
+        for (const slot of slots) {
+          if (!tradeSlots.has(slot)) {
+            tradeSlots.add(slot);
+            observer.observe(slot);
+          }
+        }
+      }
       update();
     };
     observeTrades();
     update();
     const children = new MutationObserver(observeTrades);
-    children.observe(activity, { childList: true });
+    children.observe(dock ?? activity, { childList: true, subtree: !!dock });
     return () => {
       children.disconnect();
       observer.disconnect();
     };
-  }, []);
+  }, [tradeDock]);
 
   useLayoutEffect(() => {
-    if (expanded && list.current) list.current.scrollTop = list.current.scrollHeight;
-  }, [expanded, latest]);
+    if (open && list.current) list.current.scrollTop = list.current.scrollHeight;
+  }, [open, latest]);
 
   return (
     <section className="activity-log" aria-label="Match activity">
-      <button ref={toggle} type="button" aria-expanded={expanded} aria-controls="match-activity-entries" disabled={!fits}
-        onClick={() => setExpandedOverride(!expanded)}>
+      <button ref={toggle} type="button" aria-expanded={open} aria-controls="match-activity-entries"
+        disabled={temporarilyCollapsed} title={temporarilyCollapsed ? "Trade offers are using the available space" : undefined}
+        onClick={() => setExpanded((open) => !open)}>
         Activity log
-        <span aria-hidden="true">{expanded ? "-" : "+"}</span>
+        <span aria-hidden="true">{open ? "-" : "+"}</span>
       </button>
-      <div ref={body} className="activity-log-body" aria-hidden={!expanded} data-collapsed={!expanded || undefined}>
+      <div ref={body} className="activity-log-body" aria-hidden={!open} data-collapsed={!open || undefined}>
         <ol ref={list} id="match-activity-entries">
           {entries.length === 0 && <li>No activity yet.</li>}
-          {entries.map((entry) => <li key={entry.id}>{activityMessage(entry, players)}</li>)}
+          {entries.map((entry, index) => {
+            const turnEnded = entry.turn !== undefined && currentTurn !== undefined &&
+              entry.turn < currentTurn && entries[index + 1]?.turn !== entry.turn;
+            return <li key={entry.id} data-turn-end={turnEnded || undefined}>{activityMessage(entry, players)}</li>;
+          })}
         </ol>
       </div>
     </section>

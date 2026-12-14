@@ -23,7 +23,6 @@
 }
 
 .board-viewport {
-  --board-zoom: 1;
   position: absolute;
   inset: 0;
   overflow: hidden;
@@ -39,87 +38,6 @@
 
 .board-viewport[data-panning="true"], .board-viewport[data-panning="true"] .board-target {
   cursor: grabbing;
-}
-
-.board-camera-controls {
-  display: grid;
-  gap: 0.2rem;
-  padding: 0.23rem;
-  border: 1px solid var(--hud-border);
-  border-radius: var(--panel-radius);
-  background: var(--hud-bg);
-  pointer-events: auto;
-}
-
-.board-zoom-controls {
-  display: flex;
-  gap: 0.2rem;
-}
-
-.board-sound-control {
-  contain: inline-size;
-  display: grid;
-  gap: 0.1rem;
-  min-inline-size: 0;
-  color: var(--hud-text);
-  font-size: var(--hud-font-size);
-  font-weight: normal;
-}
-
-.board-sound-control > span {
-  display: flex;
-  justify-content: space-between;
-  gap: 0.2rem;
-  font-variant-numeric: tabular-nums;
-}
-
-.board-sound-control input {
-  inline-size: 100%;
-  min-inline-size: 0;
-  margin: 0;
-  accent-color: var(--hud-border);
-}
-
-.board-panel > .board-camera-controls {
-  position: absolute;
-  inset: auto var(--window-inset) var(--window-inset) auto;
-}
-
-.board-camera-controls button {
-  min-inline-size: 1.8rem;
-  min-block-size: 1.8rem;
-  padding: 0.15rem 0.4rem;
-  border: 1px solid var(--hud-border);
-  border-radius: 0.27rem;
-  background: var(--hud-button);
-  color: var(--hud-text);
-  font: inherit;
-  font-size: 0.8rem;
-  cursor: pointer;
-}
-
-.board-camera-controls button:disabled {
-  opacity: 0.5;
-  cursor: default;
-}
-
-@media (hover: none) and (pointer: coarse) {
-  .board-camera-controls:not(:has(.board-sound-control)),
-  .board-zoom-controls {
-    display: none;
-  }
-
-  .board-sound-control {
-    min-inline-size: 6rem;
-  }
-}
-
-@media (max-width: 430px) {
-  .board-camera-controls button {
-    min-inline-size: 1.55rem;
-    min-block-size: 1.55rem;
-    padding-inline: 0.28rem;
-  }
 }
 
 .board-scene {
@@ -163,6 +81,7 @@
 }
 
 .board-pieces {
+  --board-hex-radius: 0px;
   position: absolute;
   inset: 0;
   pointer-events: none;
@@ -219,6 +138,7 @@
 }
 
 .board-road {
+  --road-thickness: 0px;
   block-size: var(--road-thickness);
   border: calc(var(--road-thickness) / 8) solid #4a2632;
   background: linear-gradient(to bottom, currentColor 0 66%,
@@ -248,7 +168,7 @@
 
 .board-target {
   --target-indicator-size: calc(var(--board-hex-radius) * 0.32);
-  --target-hit-size: max(36px, calc(var(--target-indicator-size) * 1.5));
+  --target-hit-size: max(calc(36px / var(--board-zoom, 1)), calc(var(--target-indicator-size) * 1.5));
   display: grid;
   place-items: center;
   inline-size: var(--target-hit-size);
@@ -261,19 +181,23 @@
   cursor: pointer;
 }
 
-.board-target::before {
+.board-target::before, .board-target::after {
   content: "";
   position: absolute;
-  inset: 0;
-  margin: auto;
-  box-sizing: border-box;
+  left: 50%;
+  top: 50%;
+  translate: -50% -50%;
+  pointer-events: none;
+}
+
+.board-target::before {
   inline-size: var(--target-indicator-size);
   block-size: var(--target-indicator-size);
-  border: calc(var(--target-indicator-size) / 11) solid #153643;
-  border-top-color: var(--accent-gold);
-  border-right-color: var(--accent-gold);
-  border-radius: 50%;
-  pointer-events: none;
+  /* Keep the stroke proportional when zoom switches from scaling to redrawing. */
+  background: conic-gradient(from -45deg, var(--accent-gold) 50%, #153643 0);
+  mask-image: radial-gradient(circle closest-side,
+    transparent calc(81.818% - 0.5px), black calc(81.818% + 0.5px),
+    black calc(100% - 0.5px), transparent 100%);
   animation: placement-orbit 1.8s ease-in-out infinite;
 }
 
@@ -292,25 +216,21 @@
 }
 
 .board-target::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  margin: auto;
-  inline-size: calc(var(--target-indicator-size) / 3);
-  block-size: calc(var(--target-indicator-size) / 3);
-  border: calc(var(--target-indicator-size) / 11) solid #153643;
-  border-radius: 50%;
-  background: var(--accent-gold);
-  pointer-events: none;
+  --target-dot-color: var(--accent-gold);
+  inline-size: calc(var(--target-indicator-size) / 3 + var(--target-indicator-size) * 2 / 11);
+  aspect-ratio: 1;
+  background: radial-gradient(circle closest-side,
+    var(--target-dot-color) calc(64.706% - 0.5px), #153643 calc(64.706% + 0.5px),
+    #153643 calc(100% - 0.5px), transparent 100%);
 }
 
 .board-target[data-preview]::after, .board-target:focus-visible::after {
-  background: white;
+  --target-dot-color: white;
 }
 
 @media (hover: hover) {
   .board-target--robber:hover::after {
-    background: white;
+    --target-dot-color: white;
   }
 }
 

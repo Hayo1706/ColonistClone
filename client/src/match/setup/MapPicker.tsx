@@ -19,7 +19,7 @@ function MapImage({ board }: { board: Board }) {
     let active = true;
     void loadTileSprites().then((sprites) => {
       if (!active) return;
-      drawBoard(context, board, width, height, sprites, undefined, initialCamera, false);
+      drawBoard(context, board, width, height, sprites, initialCamera, false);
     });
     return () => { active = false; };
   }, [board]);

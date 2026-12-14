@@ -1,0 +1,27 @@
+{
+  "name": "Riverfork",
+  "description": "Three waterways meet inland. Build around their narrow ends or claim a port along the banks.",
+  "randomDeserts": 2,
+  "rows": [
+    { "startQ": 0, "tiles": ["random", "random", "random", "random", "random"] },
+    { "startQ": -1, "tiles": ["random", "sea", "random", "random", "random", "random"] },
+    { "startQ": -2, "tiles": ["random", "random", "sea", "random", "random", "random", "random"] },
+    { "startQ": -3, "tiles": ["random", "random", "random", "sea", "random", "random", "random", "random"] },
+    { "startQ": -4, "tiles": ["random", "random", "random", "random", "sea", "sea", "sea", "sea", "sea"] },
+    { "startQ": -4, "tiles": ["random", "random", "random", "sea", "random", "random", "random", "random"] },
+    { "startQ": -4, "tiles": ["random", "random", "sea", "random", "random", "random", "random"] },
+    { "startQ": -4, "tiles": ["random", "sea", "random", "random", "random", "random"] },
+    { "startQ": -4, "tiles": ["random", "random", "random", "random", "random"] }
+  ],
+  "boats": [
+    { "q": 0, "r": 2, "resource": "any" },
+    { "q": 2, "r": 4, "resource": "any" },
+    { "q": -2, "r": 6, "resource": "any" },
+    { "q": 2, "r": -1 },
+    { "q": 5, "r": 0 },
+    { "q": 4, "r": 5 },
+    { "q": -1, "r": 9 },
+    { "q": -5, "r": 8 },
+    { "q": -3, "r": 2 }
+  ]
+}

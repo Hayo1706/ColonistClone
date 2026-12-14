@@ -1,7 +1,7 @@
 import { defaultMatchSettings, duelMatchSettings, pieterMatchSettings, type MatchSettings } from "./match";
 
 export type ExpansionId = "standard" | "port-priority";
-export type GameSetting = Exclude<keyof MatchSettings, "mapId" | "expansionId" | "dryStreakBonus" | "portCityOneToOne">;
+type GameSetting = Exclude<keyof MatchSettings, "mapId" | "expansionId" | "dryStreakBonus" | "portCityOneToOne">;
 
 type Expansion = {
   label: string;
@@ -12,7 +12,7 @@ type Expansion = {
 
 export const defaultExpansionId: ExpansionId = "standard";
 
-const standardMaps = ["classic", "gilded-wilds", "moon-lagoon", "timber-lake", "twin-peaks"];
+const standardMaps = ["classic", "gilded-wilds", "moon-lagoon", "riverfork", "timber-lake", "twin-peaks"];
 const standardSettings: readonly GameSetting[] = [
   "maxCards", "winningPoints", "turnSeconds", "dryStreakRolls", "balancedDice", "friendlyRobber",
 ];

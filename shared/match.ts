@@ -1,7 +1,7 @@
 import type { ExpansionId } from "./expansions";
 import { resourceTypes, type Board, type BoardPosition, type Resource } from "./board";
 
-export const matchSeatCounts: readonly number[] = [2, 3, 4, 5, 6, 7, 8];
+const matchSeatCounts: readonly number[] = [2, 3, 4, 5, 6, 7, 8];
 export const matchConfig = {
   seatCount: matchSeatCounts[0],
   maxSeatCount: matchSeatCounts[matchSeatCounts.length - 1],
@@ -51,7 +51,7 @@ export const pieterMatchSettings: MatchSettings = {
 export const tradeResponseMs = 20_000;
 export const awardPoints = 2;
 export const developmentDeckCounts = { guard: 16, roadCrew: 2, harvest: 3, tradeControl: 3, bonusPoint: 6 } as const;
-export const maxWinningPoints = matchConfig.supply.settlement + 2 * matchConfig.supply.city + developmentDeckCounts.bonusPoint + 2 * awardPoints;
+const maxWinningPoints = matchConfig.supply.settlement + 2 * matchConfig.supply.city + developmentDeckCounts.bonusPoint + 2 * awardPoints;
 
 export const matchSettingsBounds = {
   maxCards: { min: 1, max: 200 },
@@ -158,7 +158,7 @@ export function canAffordDevelopment(hand: ResourceCounts, cardsRemaining: numbe
 export type Building = { ownerId: string; vertex: string; kind: "settlement" | "city" };
 export type Road = { ownerId: string; edge: string };
 export type BuildOptions = Record<BuildKind, string[]>;
-export type Setup = { index: number; total: number; piece: "settlement" | "road" };
+type Setup = { index: number; total: number; piece: "settlement" | "road" };
 
 export type MatchPlayer = { id: string; name: string; avatar?: string };
 
@@ -208,7 +208,24 @@ export type MatchActionAvailability = Partial<Record<MatchAction["type"], true>>
 export type ResourceChoiceSource = "dryStreak" | "portPriority" | "portAndGold";
 
 export type ActivityLogMention = { playerId: string; start: number; end: number };
-export type ActivityLogEntry = { id: number; message: string; mentions?: ActivityLogMention[] };
+export type ActivityLogEntry = { id: number; message: string; turn?: number; mentions?: ActivityLogMention[] };
+
+export type PlayerStatistics = {
+  trades: number;
+  cardsSent: number;
+  cardsReceived: number;
+  bankTrades: number;
+  produced: number;
+  expectedProductionWeight: number;
+  developmentPurchases: number;
+};
+
+export type MatchStatistics = {
+  startedAt?: number;
+  finishedAt?: number;
+  turnTimeMs?: Record<string, number>;
+  players: Record<string, PlayerStatistics>;
+};
 
 export type MatchSnapshot = {
   spectator?: true;
@@ -230,8 +247,10 @@ export type MatchSnapshot = {
   deadline: number | null;
   rollDeadline?: number;
   tradePauseMs?: number;
+  pausedTurnRemainingMs?: number;
   serverNow: number;
   roll: DiceRoll | null;
+  statistics?: MatchStatistics;
   rollCounts?: Record<number, number>;
   robber: BoardPosition | null;
   robberStep: RobberStep | null;

@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { resources, resourceTypes, type Resource } from "../../../../shared/board";
 import { ResourceCardStack } from "../cards/ResourceCardStack";
@@ -35,33 +35,20 @@ export function PlayerHand({ hand, pickResource, canPick, resourceActionLabel = 
   children?: ReactNode;
 }) {
   const [inspection, setInspection] = useState<{ card: DevelopmentCard; x: number; y: number }>();
-  const panel = useRef<HTMLElement>(null);
   const ownedDevelopment = developmentTypes.filter((card) => (hand.development[card] ?? 0) > 0);
-  const handSize = { "--hand-card-count": resourceTypes.length + ownedDevelopment.length } as CSSProperties;
+  const cardRow = useRef<HTMLUListElement>(null);
 
   useLayoutEffect(() => {
-    const element = panel.current;
-    const footer = element?.parentElement;
-    const supply = footer?.querySelector(".build-supply");
-    if (!element || !footer?.classList.contains("match-footer") || !supply) return;
-
-    function align() {
-      if (!element || !footer || !supply) return;
-      const gap = Number.parseFloat(getComputedStyle(footer).columnGap);
-      const centeredWidth = element.getBoundingClientRect().width + 2 * (supply.getBoundingClientRect().width + gap);
-      footer.toggleAttribute("data-edge-aligned", centeredWidth > footer.getBoundingClientRect().width + 0.5);
-    }
-
-    const resize = new ResizeObserver(align);
-    resize.observe(footer);
-    resize.observe(element);
-    resize.observe(supply);
-    align();
-    return () => {
-      resize.disconnect();
-      footer.removeAttribute("data-edge-aligned");
+    const row = cardRow.current;
+    if (!row) return;
+    const centerCards = () => {
+      row.scrollLeft = (row.scrollWidth - row.clientWidth) / 2;
     };
-  }, []);
+    centerCards();
+    const observer = new ResizeObserver(centerCards);
+    observer.observe(row);
+    return () => observer.disconnect();
+  }, [ownedDevelopment.length]);
 
   function lockMessage(card: DevelopmentCard) {
     const status = card === "bonusPoint" ? "ready" : developmentAvailability?.[card] ?? "waiting";
@@ -70,10 +57,9 @@ export function PlayerHand({ hand, pickResource, canPick, resourceActionLabel = 
   }
 
   return (
-    <aside ref={panel} className="player-hand card-bar" aria-label="Your hand" style={handSize}
-      data-development={ownedDevelopment.length > 0 || undefined}>
+    <aside className="player-hand card-bar" aria-label="Your hand">
       <span className="hand-turn-highlight" aria-hidden="true" />
-      <ul className="card-row" aria-label="Your cards" onScroll={() => setInspection(undefined)}>
+      <ul ref={cardRow} className="card-row" aria-label="Your cards" onScroll={() => setInspection(undefined)}>
         {resourceTypes.map((resource) => {
           const { label } = resources[resource];
           const count = hand.resources[resource] ?? 0;

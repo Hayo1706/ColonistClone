@@ -1,4 +1,4 @@
-import { useState } from "react";
+﻿import { useEffect, useState } from "react";
 import { resources, resourceTypes } from "../../../../shared/board";
 import { buildKinds, costs, matchConfig, type BuildKind, type MatchSnapshot } from "../../../../shared/match";
 import { canAffordMatchBuild, canAffordMatchDevelopment } from "../../match/buildAffordability";
@@ -17,6 +17,66 @@ function costLabel(kind: BuildItem) {
     .map((resource) => `${cost[resource]} ${resources[resource].label}`).join(", ");
 }
 
+function SupplyCard({ kind, snapshot, count, enabled, selected, activate, animationTarget }: {
+  kind: BuildItem;
+  snapshot?: MatchSnapshot;
+  count?: number;
+  enabled: boolean;
+  selected?: boolean;
+  activate: () => void;
+  animationTarget?: string;
+}) {
+  const [tooltip, setTooltip] = useState<BuildCostAnchor>();
+  const development = kind === "development";
+  const free = kind === snapshot?.setup?.piece || (kind === "road" && snapshot?.developmentStep?.type === "roads");
+  const price = free ? (snapshot?.setup ? "" : "Free with Road Building") : costLabel(kind);
+  const description = `${labels[kind]}${count === undefined ? "" : `, ${count} remaining`}${price ? `. ${price}` : ""}`;
+  const hideCost = () => setTooltip(undefined);
+
+  useEffect(() => {
+    if (!tooltip) return;
+    const dismiss = () => setTooltip(undefined);
+    window.addEventListener("scroll", dismiss, true);
+    return () => window.removeEventListener("scroll", dismiss, true);
+  }, [tooltip]);
+
+  return (
+    <li className="build-item" tabIndex={enabled ? undefined : 0}
+      data-card-target={animationTarget}
+      aria-label={enabled ? undefined : description}
+      onPointerEnter={({ currentTarget, pointerType }) => {
+        if (pointerType === "mouse") setTooltip(buildCostAnchor(kind, currentTarget));
+      }}
+      onPointerLeave={hideCost}
+      onFocus={({ target, currentTarget }) => {
+        if (target.matches(":focus-visible")) setTooltip(buildCostAnchor(kind, currentTarget));
+      }}
+      onBlur={hideCost}
+      onKeyDown={(event) => { if (event.key === "Escape") hideCost(); }}>
+      <button type="button" className="card-face" style={{ backgroundColor: colors[kind] }}
+        aria-label={description} aria-pressed={selected} disabled={!enabled} onClick={activate}>
+        {kind === "settlement" || kind === "city"
+          ? <BuildingIcon kind={kind} />
+          : <span className={`build-symbol--${kind}`} aria-hidden="true">{development ? "\u2726" : ""}</span>}
+        {count !== undefined && <span className="card-quantity" aria-hidden="true">{count}</span>}
+      </button>
+      {tooltip && <BuildCost anchor={tooltip} snapshot={snapshot} />}
+    </li>
+  );
+}
+
+export function DevelopmentSupplyCard({ snapshot, canAct, buy, showStock = true }: {
+  snapshot?: MatchSnapshot;
+  canAct: boolean;
+  buy: () => void;
+  showStock?: boolean;
+}) {
+  const count = snapshot?.developmentCardsRemaining;
+  return <SupplyCard kind="development" snapshot={snapshot} count={showStock ? count : undefined}
+    animationTarget={showStock ? "buy-development" : undefined} activate={buy}
+    enabled={canAct && !!snapshot?.canBuyDevelopment && count !== 0 && canAffordMatchDevelopment(snapshot)} />;
+}
+
 export function BuildSupply({ snapshot, selection, canAct, select, buy }: {
   snapshot?: MatchSnapshot;
   selection?: BuildKind;
@@ -24,54 +84,15 @@ export function BuildSupply({ snapshot, selection, canAct, select, buy }: {
   select: (kind: BuildKind) => void;
   buy: () => void;
 }) {
-  const [tooltip, setTooltip] = useState<BuildCostAnchor>();
-  const freePiece = snapshot?.developmentStep?.type === "roads" ? "road" : snapshot?.setup?.piece;
-  const freeLabel = snapshot?.setup ? "" : "Free with Road Building";
-  const hideCost = () => setTooltip(undefined);
-  const showCost = (kind: BuildItem, card: HTMLElement) => {
-    setTooltip(buildCostAnchor(kind, card));
-  };
-
   return (
-    <aside className="build-supply card-bar" aria-label="Build and buy">
-      <ul className="card-row" onScroll={hideCost}>
-        {[...buildKinds, "development" as const].map((kind) => {
-          const isDevelopment = kind === "development";
-          const enabled = canAct && !!snapshot && (isDevelopment
-            ? snapshot.canBuyDevelopment && canAffordMatchDevelopment(snapshot)
-            : snapshot.options[kind].length > 0 && canAffordMatchBuild(snapshot, kind));
-          const count = isDevelopment ? snapshot?.developmentCardsRemaining : (snapshot?.supply ?? matchConfig.supply)[kind];
-          const priceLabel = kind === freePiece ? freeLabel : costLabel(kind);
-          const description = `${labels[kind]}${count === undefined ? "" : `, ${count} remaining`}${priceLabel ? `. ${priceLabel}` : ""}`;
-          return (
-            <li className="build-item" key={kind} tabIndex={enabled ? undefined : 0}
-              data-card-target={isDevelopment ? "buy-development" : undefined}
-              aria-label={enabled ? undefined : description}
-              onPointerEnter={(event) => {
-                if (event.pointerType === "mouse") showCost(kind, event.currentTarget);
-              }}
-              onPointerLeave={hideCost}
-              onFocus={(event) => {
-                if (event.target.matches(":focus-visible")) showCost(kind, event.currentTarget);
-              }}
-              onBlur={hideCost}
-              onKeyDown={(event) => { if (event.key === "Escape") hideCost(); }}>
-              <button type="button" className="card-face" style={{ backgroundColor: colors[kind] }}
-                aria-label={description}
-                aria-pressed={isDevelopment ? undefined : selection === kind}
-                disabled={!enabled} onClick={isDevelopment ? buy : () => select(kind)}>
-                {kind === "settlement" || kind === "city"
-                  ? <BuildingIcon kind={kind} />
-                  : <span className={`build-symbol--${kind}`} aria-hidden="true">
-                      {isDevelopment ? "✦" : ""}
-                    </span>}
-                {count !== undefined && <span className="card-quantity" aria-hidden="true">{count}</span>}
-              </button>
-            </li>
-          );
-        })}
+    <aside className="build-supply card-bar" aria-label="Build supply">
+      <ul className="card-row">
+        {buildKinds.map((kind) => <SupplyCard key={kind} kind={kind} snapshot={snapshot}
+          count={(snapshot?.supply ?? matchConfig.supply)[kind]} selected={selection === kind}
+          enabled={canAct && !!snapshot?.options[kind].length && canAffordMatchBuild(snapshot, kind)}
+          activate={() => select(kind)} />)}
+        <DevelopmentSupplyCard snapshot={snapshot} canAct={canAct} buy={buy} showStock={false} />
       </ul>
-      {tooltip && <BuildCost anchor={tooltip} snapshot={snapshot} />}
     </aside>
   );
 }

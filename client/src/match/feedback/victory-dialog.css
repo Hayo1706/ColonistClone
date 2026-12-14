@@ -1,13 +1,19 @@
 .victory-dialog {
   isolation: isolate;
   inline-size: min(52rem, calc(100dvw - 2 * var(--window-inset)));
-  max-block-size: calc(100dvh - 2 * var(--window-inset));
+  box-sizing: border-box;
+  block-size: min(60rem, calc(100dvh - 2 * var(--window-inset)));
   padding: clamp(0.85rem, 4vw, 2rem);
   border: 2px solid #c7a15c;
   border-radius: var(--dialog-radius);
   background: var(--dark-surface);
   color: var(--dark-text);
   box-shadow: 0 1rem 4rem #07171eaa;
+}
+
+.victory-dialog[open] {
+  display: flex;
+  flex-direction: column;
 }
 
 .victory-dialog::backdrop {
@@ -22,22 +28,57 @@
   overflow-wrap: anywhere;
 }
 
-.victory-table-scroll {
-  margin-block-end: 1rem;
-  overflow-x: auto;
+.victory-results {
+  --victory-section-inset: 0.85rem;
+  container-type: inline-size;
+  flex: 1 1 0;
+  min-block-size: 0;
+  margin-block-end: 0.75rem;
+  padding-block-start: 0.75rem;
+  overflow: auto;
+  scrollbar-gutter: stable;
+  scroll-behavior: smooth;
+}
+
+.victory-results :is(.victory-section-title, .victory-dice, .victory-statistics-details) {
+  position: sticky;
+  inset-inline-start: var(--victory-section-inset);
+}
+
+.victory-results :is(.victory-dice, .victory-statistics-details) {
+  inline-size: calc(100cqi - 2 * var(--victory-section-inset) - 2px);
+}
+
+.victory-section {
+  box-sizing: border-box;
+  min-inline-size: calc(13rem + 6.5rem * var(--victory-player-count) + 2 * var(--victory-section-inset) + 2px);
+  margin-block-end: 1.4rem;
+  padding: var(--victory-section-inset);
+  border: 1px solid var(--setup-inset-border);
+  border-radius: 0.65rem;
+  background: var(--setup-inset-bg);
 }
 
 .victory-table {
   --winner-seat-color: var(--accent-gold);
   inline-size: 100%;
-  border-collapse: collapse;
+  table-layout: fixed;
+  border-collapse: separate;
+  border-spacing: 0;
   font-variant-numeric: tabular-nums;
 }
 
 .victory-table :is(th, td) {
-  padding: 0.52rem clamp(0.25rem, 2vw, 0.75rem);
+  box-sizing: border-box;
+  block-size: 3.1rem;
+  padding: 0.25rem 0.5rem;
+  line-height: 1.15;
   text-align: center;
   overflow-wrap: anywhere;
+}
+
+.victory-table thead th:first-child {
+  inline-size: 13rem;
 }
 
 .victory-table tr > :first-child {
@@ -46,18 +87,20 @@
 
 .victory-table thead th:not(:first-child) {
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
-.victory-table thead {
-  border-block-end: 1px solid #d5b87d;
+.victory-table thead th {
+  box-shadow: inset 0 -1px #d5b87d;
 }
 
 .victory-table tbody tr:nth-child(odd) {
   background: #ffffff0c;
 }
 
-.victory-table tfoot {
-  border-block-start: 1px solid #d5b87d;
+.victory-table tfoot :is(th, td) {
+  box-shadow: inset 0 1px #d5b87d;
   font-size: 1.25rem;
   font-weight: 800;
 }
@@ -127,7 +170,7 @@
   gap: 0.3rem 0.7rem;
 }
 
-.victory-dice figcaption span,
+.victory-dice figcaption,
 .victory-dice-legend {
   font-size: 0.78rem;
 }
@@ -160,7 +203,7 @@
 
 .victory-dice-column {
   position: relative;
-  block-size: 6rem;
+  block-size: 8rem;
   border-block-end: 1px solid #7897a4;
 }
 
@@ -181,4 +224,57 @@
   margin: 0 auto 0.45rem;
   border: 2px solid var(--accent-gold);
   font-size: 2rem;
+}
+
+.victory-statistics-table td[data-leader] {
+  color: var(--accent-gold);
+  font-weight: 700;
+}
+
+.victory-statistics-note {
+  margin-block: 0 1rem;
+  font-size: 0.875rem;
+}
+
+
+.victory-section-menu {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.4rem 1rem;
+  padding-block: 0.4rem 0.85rem;
+  border-block-end: 1px solid #ffffff36;
+  margin-block-end: 0.8rem;
+}
+
+.victory-section-menu a {
+  padding: 0.4rem 0.65rem;
+  border: 1px solid var(--setup-border);
+  border-radius: 0.45rem;
+  background: #23495a;
+  color: var(--dark-text);
+  text-decoration: none;
+}
+
+.victory-section-menu a:is(:hover, :focus-visible) {
+  border-color: var(--accent-gold);
+  color: var(--accent-gold);
+}
+
+.victory-section-title {
+  inline-size: fit-content;
+  margin: calc(-1 * var(--victory-section-inset) - 0.69rem - 1px) 0 1rem;
+  padding-inline: 0.4rem;
+  scroll-margin-block-start: 0.75rem;
+  background: var(--dark-surface);
+  color: var(--accent-gold);
+  font-size: 1.15rem;
+  line-height: 1.2;
+}
+
+
+@media (prefers-reduced-motion: reduce) {
+  .victory-results {
+    scroll-behavior: auto;
+  }
 }

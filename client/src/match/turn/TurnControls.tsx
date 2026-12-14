@@ -1,20 +1,27 @@
 import { PlayerName } from "../../players/PlayerName";
-import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import type { MatchSnapshot } from "../../../../shared/match";
+import { turnDeadline } from "./turnDeadline";
 import "./turn-controls.css";
 
-export function Countdown({ deadline, serverNow, label, onTick, warn = true }: {
-  deadline: number; serverNow: number; label: string; onTick?: () => void; warn?: boolean;
+export function Countdown({ deadline, serverNow, label, onTick, warn = true, paused = false, progress }: {
+  deadline: number; serverNow: number; label: string; onTick?: () => void; warn?: boolean; paused?: boolean;
+  progress?: { durationMs: number; reservedMs?: number; pausedMs?: number };
 }) {
-  const [seconds, setSeconds] = useState(() => Math.max(0, Math.ceil((deadline - serverNow) / 1000)));
+  const [remaining, setRemaining] = useState(() => Math.max(0, deadline - serverNow));
+  const seconds = Math.ceil(remaining / 1000);
   const lastTick = useRef<number>();
-  useEffect(() => {
+  useLayoutEffect(() => {
+    if (paused) {
+      setRemaining(Math.max(0, deadline - serverNow));
+      return;
+    }
     const endsAt = performance.now() + deadline - serverNow;
-    const tick = () => setSeconds(Math.max(0, Math.ceil((endsAt - performance.now()) / 1000)));
+    const tick = () => setRemaining(Math.max(0, endsAt - performance.now()));
     tick();
     const interval = setInterval(tick, 100);
     return () => clearInterval(interval);
-  }, [deadline, serverNow]);
+  }, [deadline, paused, serverNow]);
   const urgent = warn && seconds > 0 && seconds <= 10;
   useEffect(() => {
     if (onTick && urgent && lastTick.current !== seconds) {
@@ -22,7 +29,11 @@ export function Countdown({ deadline, serverNow, label, onTick, warn = true }: {
       onTick();
     }
   }, [seconds, onTick, urgent]);
-  return <span className="turn-timer" data-urgent={urgent || undefined} role="timer" aria-label={label}>{seconds}s</span>;
+  const progressRemaining = progress?.pausedMs ?? remaining + (progress?.reservedMs ?? 0);
+  return <span className="turn-timer" data-urgent={urgent || undefined} data-paused={paused || undefined} role="timer" aria-label={label}
+    style={progress ? { "--rail-progress": 1 - Math.min(1, progressRemaining / progress.durationMs) } as CSSProperties : undefined}>
+    {seconds}s{paused && " · Paused"}
+  </span>;
 }
 
 export function TurnControls({ snapshot, connected, message, canEndTurn, chooseVictim, countdownTick, showVictory }: {
@@ -34,30 +45,12 @@ export function TurnControls({ snapshot, connected, message, canEndTurn, chooseV
   countdownTick: () => void;
   showVictory?: () => void;
 }) {
-  const controls = useRef<HTMLElement>(null);
-
-  useLayoutEffect(() => {
-    const element = controls.current;
-    const activity = element?.parentElement;
-    if (!element || !activity) return;
-    const updateHeight = () => {
-      activity.style.setProperty("--turn-controls-height", `${element.offsetHeight}px`);
-    };
-    updateHeight();
-    const observer = new ResizeObserver(updateHeight);
-    observer.observe(element);
-    return () => {
-      observer.disconnect();
-      activity.style.removeProperty("--turn-controls-height");
-    };
-  }, []);
-
   const discard = snapshot?.robberStep?.type === "discard" ? snapshot.robberStep : undefined;
   const resourceChoice = snapshot?.resourceChoice;
   const waitingToRoll = snapshot?.rollDeadline !== undefined;
   const movingRobber = snapshot?.robberStep?.type === "move";
   const victims = snapshot?.robberStep?.type === "victim" ? snapshot.robberStep.playerIds : undefined;
-  const deadline = snapshot?.rollDeadline ?? resourceChoice?.deadline ?? discard?.deadline ?? snapshot?.deadline ?? null;
+  const deadline = turnDeadline(snapshot);
   const tradePause = snapshot?.ready ? snapshot.tradePauseMs : undefined;
   const activeSeat = snapshot?.players.findIndex(({ id }) => id === snapshot.activePlayerId) ?? -1;
   const winnerSeat = snapshot?.players.findIndex(({ id }) => id === snapshot.winnerId) ?? -1;
@@ -96,10 +89,9 @@ export function TurnControls({ snapshot, connected, message, canEndTurn, chooseV
     : canEndTurn ? "Your turn" : <>{activeName}{"'s turn"}</>;
 
   return (
-    <section ref={controls} className="turn-controls" aria-label="Match turn">
+    <section className="turn-controls" aria-label="Match turn">
       <div className="turn-status">
-        <strong role="status">{snapshot?.spectator && "Spectating · "}{message ?? status}</strong>
-        {showVictory && <button type="button" className="end-turn-button" onClick={showVictory}>Show victory screen</button>}
+        <strong className="turn-status-title" role="status">{snapshot?.spectator && "Spectating · "}{message ?? status}</strong>
         {connected && deadline !== null && snapshot && (
           <Countdown key={deadline} deadline={deadline} serverNow={snapshot.serverNow}
             warn={!waitingToRoll}
@@ -109,10 +101,11 @@ export function TurnControls({ snapshot, connected, message, canEndTurn, chooseV
         )}
         {connected && tradePause !== undefined && (
           <span className="turn-timer" role="timer" aria-label="Turn timer paused for trades">
-            {Math.ceil(tradePause / 1000)}s · Paused for trade
+            {Math.ceil(tradePause / 1000)}s · Paused
           </span>
         )}
       </div>
+        {showVictory && <button type="button" className="end-turn-button" onClick={showVictory}>Show victory screen</button>}
       {connected && snapshot?.ready && !!victims?.length && (
         <div className="turn-victims">
           {snapshot.players.map(({ id, name }, seat) => victims.includes(id) && (

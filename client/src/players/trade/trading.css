@@ -102,6 +102,7 @@
 }
 
 .trade-offer-slot {
+  --trade-offer-height: auto;
   overflow: clip;
   animation: trade-offer-enter 230ms ease-out backwards;
 }
