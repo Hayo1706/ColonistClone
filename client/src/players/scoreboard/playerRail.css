@@ -374,8 +374,11 @@
     transform var(--dice-dock-duration) cubic-bezier(0.35, 0, 0.2, 1);
 }
 
-.match-bars:has(.player-rail-dice[data-center]) {
-  z-index: calc(var(--hover-popup-layer) + 1);
+.dice-layer {
+  position: fixed;
+  inset: var(--window-block-inset) var(--window-inset) 0;
+  z-index: var(--dice-layer);
+  pointer-events: none;
 }
 
 .player-rail-dice[data-center] {

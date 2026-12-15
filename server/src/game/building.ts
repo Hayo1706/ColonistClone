@@ -25,13 +25,19 @@ export function buildSupply(state: MatchState, ownerId: string) {
 
 export function buildOptions(state: MatchState, ownerId: string, ready: boolean,
   freeRoadsOnly = !!state.roadBuildingRemaining, previewCosts = false) {
-  const options: BuildOptions = { settlement: [], city: [], road: [] };
-  const inactive = { options, canBuyDevelopment: false };
   const hand = state.hands[ownerId];
   if (!ready || state.winnerId || state.robberPhase || state.developmentChoice || state.resourceChoicePhase ||
       state.rollDeadline !== undefined ||
-      !hand || state.players[state.activeSeat]?.id !== ownerId) return inactive;
+      !hand || state.players[state.activeSeat]?.id !== ownerId) {
+    return { options: { settlement: [], city: [], road: [] }, canBuyDevelopment: false };
+  }
+  return placementOptions(state, ownerId, freeRoadsOnly, previewCosts);
+}
 
+export function placementOptions(state: MatchState, ownerId: string, freeRoadsOnly: boolean, previewCosts: boolean) {
+  const options: BuildOptions = { settlement: [], city: [], road: [] };
+  const inactive = { options, canBuyDevelopment: false };
+  const hand = state.hands[ownerId];
   const { vertices, edges } = boardGraph(state.board);
   const buildings = new Map(state.buildings.map((building) => [building.vertex, building]));
   const occupiedRoads = new Set(state.roads.map(({ edge }) => edge));

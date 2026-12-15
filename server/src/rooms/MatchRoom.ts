@@ -7,10 +7,10 @@ import { restockGodHands } from "../game/resources/resourceBank";
 import { advanceExpiredDeadline, emptyHand, nextDeadline, pauseTurn, startOrResumeTurn, type MatchState } from "../game/turn/turns";
 import { botForDraftSlot, isMatchBot, localBotMatchPrefix, localGodBotMatchPrefix, localGodMatchPrefix, matchConfig, type MatchMessage, type MatchPlayer } from "../../../shared/match";
 import { matchSnapshotForPlayers } from "./matchSnapshot";
-import { playtestBotAction } from "./playtestBots";
+import { botActionDelay, playtestBotAction } from "./playtestBots";
 import { parseMatchAction } from "./parseMatchAction";
 
-type Bindings = { CLIENT_ID: string; DISCORD_BOT_TOKEN?: string; LOCAL_MATCHES?: string };
+type Bindings = { CLIENT_ID: string; DISCORD_BOT_TOKEN?: string; LOCAL_MATCHES?: string; LOCAL_DEV?: string };
 type Attachment =
   | { playerId: string; verifiedActivity: true; joinedAt?: number }
   | { spectator: true; verifiedActivity: true; identity?: MatchPlayer; joinedAt?: number }
@@ -34,6 +34,10 @@ export class MatchRoom {
   private readonly cancelSignInDeadline = new Map<WebSocket, () => void>();
 
   constructor(private readonly ctx: DurableObjectState, private readonly env: Bindings) {}
+
+  private get localDevelopment() {
+    return this.env.LOCAL_DEV === "true" || this.env.LOCAL_MATCHES === "true";
+  }
 
   async fetch(request: Request) {
     if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") {
@@ -275,8 +279,13 @@ export class MatchRoom {
         this.broadcast(state, undefined, expired);
         return;
       }
-      const bot = ready ? playtestBotAction(state, now) : undefined;
-      const effects = bot ? applyMatchAction(state, bot.playerId, bot.action, now) : undefined;
+      const pending = state.pendingBotAction;
+      const bot = ready && pending && now >= pending.at ? playtestBotAction(state, now, this.localDevelopment) : undefined;
+      let effects: CardEffects | false | undefined;
+      if (bot && (this.localDevelopment || pending?.playerId === bot.playerId && pending.type === bot.action.type)) {
+        delete state.pendingBotAction;
+        effects = applyMatchAction(state, bot.playerId, bot.action, now);
+      }
       await this.save(state);
       if (effects) this.broadcast(state, undefined, effects);
     });
@@ -368,8 +377,15 @@ export class MatchRoom {
     restockGodHands(state);
     const expiresAt = state.expiresAt ??= Date.now() + matchLifetimeMs;
     const now = Date.now();
-    const botPending = ready && playtestBotAction(state, now);
-    const deadline = Math.min(nextDeadline(state) ?? Infinity, expiresAt, botPending ? now : Infinity);
+    const bot = ready ? playtestBotAction(state, now, this.localDevelopment) : undefined;
+    const pending = state.pendingBotAction;
+    if (!bot) delete state.pendingBotAction;
+    else if (this.localDevelopment) {
+      state.pendingBotAction = { playerId: bot.playerId, type: bot.action.type, at: now };
+    } else if (pending?.playerId !== bot.playerId || pending.type !== bot.action.type) {
+      state.pendingBotAction = { playerId: bot.playerId, type: bot.action.type, at: now + botActionDelay(bot.action.type) };
+    }
+    const deadline = Math.min(nextDeadline(state) ?? Infinity, expiresAt, state.pendingBotAction?.at ?? Infinity);
     await this.ctx.storage.transaction(async (storage) => {
       await storage.put(stateKey, state);
       await storage.setAlarm(deadline);

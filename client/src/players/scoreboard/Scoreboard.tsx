@@ -4,7 +4,7 @@ import { ActivityLog } from "./ActivityLog";
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { CardStack, developmentCardColor, resourceBackColor } from "../cards/CardStack";
-import { awardMinimums, awardPoints, emptyPlayerAwards, scoreCategories, type ActivityLogEntry, type PublicPlayer, type ResourceCounts } from "../../../../shared/match";
+import { awardMinimums, emptyPlayerAwards, scoreCategories, type ActivityLogEntry, type PublicPlayer, type ResourceCounts } from "../../../../shared/match";
 import { PlayerName } from "../PlayerName";
 import { ResourceBank } from "./ResourceBank";
 import { ScoreboardTooltip } from "./ScoreboardTooltip";
@@ -19,7 +19,7 @@ const awardCards = [
 
 type PointsAnchor = { id: string; button: HTMLButtonElement };
 
-export function Scoreboard({ players, stacked, compact, centerDice, apiRoot, viewerId, activePlayerId, bank, developmentSupply, activityLog, currentTurn, winningPoints, live, highlightRoadOwner, actions, dice, railTimer, railDryStreak, railBuildSupply, railTrades }: {
+export function Scoreboard({ players, stacked, compact, centerDice, apiRoot, viewerId, activePlayerId, bank, developmentSupply, activityLog, currentTurn, winningPoints, live, highlightRoadOwner, actions, dice, diceLayer, railTimer, railDryStreak, railBuildSupply, railTrades }: {
   players: PublicPlayer[];
   stacked: boolean;
   compact: boolean;
@@ -31,6 +31,7 @@ export function Scoreboard({ players, stacked, compact, centerDice, apiRoot, vie
   developmentSupply: ReactNode;
   actions: ReactNode;
   dice?: ReactNode;
+  diceLayer: HTMLDivElement | null;
   railTimer?: ReactNode;
   railDryStreak?: ReactNode;
   railBuildSupply?: ReactNode;
@@ -101,7 +102,7 @@ export function Scoreboard({ players, stacked, compact, centerDice, apiRoot, vie
     return () => document.removeEventListener("pointerdown", dismissOutside, true);
   }, [openPoints]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const before = previous.current;
     previous.current = live ? players : undefined;
     if (!before || !live || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
@@ -109,10 +110,12 @@ export function Scoreboard({ players, stacked, compact, centerDice, apiRoot, vie
       const owner = players.find((player) => player.awards?.[key].held)?.id;
       if (!owner || owner === before.find((player) => player.awards?.[key].held)?.id) continue;
       const card = scoreboard.current?.querySelector(`[data-card-target="${CSS.escape(`award-${owner}-${key}`)}"] .card-face`);
-      card?.animate([
-        { boxShadow: "0 0 0 2px #fff3ae, 0 0 14px 5px #ffd65a" },
-        { boxShadow: "0 0 0 0 #fff3ae00, 0 0 0 0 #ffd65a00" },
-      ], { duration: 950, easing: "ease-out" });
+      if (!card) continue;
+      const restingShadow = getComputedStyle(card).boxShadow;
+      card.animate([
+        { boxShadow: `${restingShadow}, 0 0 0 2px #fff3ae, 0 0 14px 5px #ffd65a` },
+        { boxShadow: restingShadow },
+      ], { duration: 950, easing: "ease-out", fill: "backwards" });
     }
   }, [live, players]);
   function claimRequirement(key: keyof typeof awardMinimums) {
@@ -148,8 +151,8 @@ export function Scoreboard({ players, stacked, compact, centerDice, apiRoot, vie
               ? `${count} Robber ${count === 1 ? "card" : "cards"} played${typeof requirement === "string" ? `. ${requirement}` : ""}`
               : requirement;
             return (
-              <CardStack key={key} label={`${label} points`} color={color}
-                count={held ? awardPoints : 0}
+              <CardStack key={key} label={label} color={color}
+                count={count}
                 animationTarget={`award-${id}-${key}`}
                 inspect={key === "longestRoad" ? (card) => highlightRoadOwner(card ? id : undefined) : undefined}
                 stack={false} showCount muted={false} dimFace={!held} scoreboardTooltip={tooltip}>
@@ -222,9 +225,10 @@ export function Scoreboard({ players, stacked, compact, centerDice, apiRoot, vie
           {railTrades}
         </div>
       )}
-      {activeSeat >= 0 && dice && (
+      {activeSeat >= 0 && dice && diceLayer && createPortal(
         <div ref={railDice} className="player-rail-dice" data-center={centerDice || undefined}
-          style={{ "--active-seat": activeSeat, "--dice-dock-duration": `${diceDockDurationMs}ms` } as CSSProperties}>{dice}</div>
+          style={{ "--active-seat": activeSeat, "--dice-dock-duration": `${diceDockDurationMs}ms` } as CSSProperties}>{dice}</div>,
+        diceLayer,
       )}
       {pointsPlayer && createPortal(
         <span ref={pointsTooltip} className="info-tooltip card-info-tooltip" id={`points-breakdown-${pointsPlayer.id}`}>

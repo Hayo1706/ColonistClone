@@ -104,8 +104,8 @@ export function SeatPicker({ players, lineup, seats, viewerId, apiRoot, editable
   return (
     <div ref={scroller} className="seat-picker-scroll">
       <div className="seat-picker">
-        <SettingsSlider name="seatCount" label="Seats" min={matchConfig.seatCount} max={matchConfig.maxSeatCount}
-          value={seats} unit="players" change={changeSeats} />
+        <SettingsSlider name="seatCount" label="Seats" min={matchConfig.minSeatCount} max={matchConfig.maxSeatCount}
+          value={seats} unit={seats === 1 ? "player" : "players"} change={changeSeats} />
         <div className="seat-tile-row">
           <ul ref={track} className="player-seat-track" aria-label="Seat preview"
             onPointerDownCapture={() => { touch.suppressClick.current = false; }}

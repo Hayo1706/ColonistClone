@@ -407,7 +407,7 @@
 .resource-flight-layer {
   position: fixed;
   inset: 0;
-  z-index: 4;
+  z-index: var(--card-flight-layer);
   pointer-events: none;
 }
 
@@ -480,42 +480,14 @@
   --seat-slider-gap: 0.3rem;
   --seat-slider-track-height: 0.25rem;
   --seat-size: calc((100% - 7 * var(--seat-gap)) / 8);
-  --seat-slider-min: calc(1.5 * var(--seat-size) + var(--seat-gap));
   min-inline-size: calc(8 * var(--seat-min-size) + 7 * var(--seat-gap));
-}
-
-.seat-picker > label {
-  position: relative;
-}
-
-.seat-picker > label::before,
-.seat-picker > label::after {
-  content: "";
-  position: absolute;
-  inset-block-end: calc(var(--seat-slider-gap) + var(--seat-thumb-size) / 2);
-  transform: translateY(50%);
-  pointer-events: none;
-}
-
-.seat-picker > label::before {
-  inset-inline-start: calc(var(--seat-size) / 2);
-  inline-size: calc(var(--seat-size) + var(--seat-gap));
-  block-size: var(--seat-slider-track-height);
-  background: color-mix(in srgb, var(--setup-border) 55%, var(--setup-surface-deep));
-}
-
-.seat-picker > label::after {
-  inset-inline-start: calc(var(--seat-slider-min) - 1px);
-  inline-size: 2px;
-  block-size: calc(var(--seat-thumb-size) + 0.25rem);
-  background: var(--accent-gold);
 }
 
 .new-game-dialog .seat-picker input[type="range"] {
   appearance: none;
   position: relative;
   justify-self: end;
-  inline-size: calc(100% - 2 * var(--seat-size) - var(--seat-gap) + var(--seat-thumb-size));
+  inline-size: calc(100% - var(--seat-size) + var(--seat-thumb-size));
   block-size: var(--seat-thumb-size);
   margin-inline-end: calc(var(--seat-size) / 2 - var(--seat-thumb-size) / 2);
   margin-block-end: var(--seat-slider-gap);

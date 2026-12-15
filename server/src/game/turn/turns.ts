@@ -34,6 +34,7 @@ export type MatchState = {
   turnStartRevision: number;
   deadline: number | null;
   rollDeadline?: number;
+  pendingBotAction?: { playerId: string; type: MatchAction["type"]; at: number };
   remainingMs: number;
   roll: DiceRoll | null;
   statistics?: MatchStatistics;

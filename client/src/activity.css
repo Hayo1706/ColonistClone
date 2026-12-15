@@ -24,6 +24,8 @@
   --card-aspect-ratio: 4 / 5;
   --card-radius: 0.3rem;
   --hover-popup-layer: 10;
+  --card-flight-layer: calc(var(--hover-popup-layer) + 4);
+  --dice-layer: calc(var(--card-flight-layer) + 1);
   font-family: system-ui, sans-serif;
   color: #f2f6ec;
   color-scheme: dark;

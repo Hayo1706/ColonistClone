@@ -1,9 +1,10 @@
 import type { ExpansionId } from "./expansions";
 import { resourceTypes, type Board, type BoardPosition, type Resource } from "./board";
 
-const matchSeatCounts: readonly number[] = [2, 3, 4, 5, 6, 7, 8];
+const matchSeatCounts: readonly number[] = [1, 2, 3, 4, 5, 6, 7, 8];
 export const matchConfig = {
-  seatCount: matchSeatCounts[0],
+  seatCount: 2,
+  minSeatCount: matchSeatCounts[0],
   maxSeatCount: matchSeatCounts[matchSeatCounts.length - 1],
   robberDiscardMs: 10_000,
   supply: { settlement: 5, city: 4, road: 15 },

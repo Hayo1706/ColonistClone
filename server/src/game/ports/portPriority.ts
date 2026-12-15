@@ -1,7 +1,7 @@
 import { resourceTypes, type TradeBoat } from "../../../../shared/board";
 import { boatVertices } from "../../../../shared/boardGraph";
 import {
-  defaultBankTradeRate, portCityOneToOneEnabled, type BankTradeRate, type BankTradeRates, type PortUpgrade,
+  defaultBankTradeRate, portCityOneToOneEnabled, type BankTradeRates, type PortUpgrade,
 } from "../../../../shared/match";
 import type { MatchState } from "../turn/turns";
 
@@ -24,6 +24,11 @@ function cityUpgrade(state: MatchState, boat: TradeBoat) {
   if (portCityOneToOneEnabled(state.settings)) return upgradedSpecializedPort;
 }
 
+export function portTradeRate(state: MatchState, boat: TradeBoat, kind: "settlement" | "city") {
+  const upgrade = kind === "city" ? cityUpgrade(state, boat) : undefined;
+  return upgrade ?? (boat.resource === "any" ? generalPort : specializedPort);
+}
+
 export function portBenefitsFor(state: MatchState, playerId: string) {
   const owned = new Map(state.buildings.filter(({ ownerId }) => ownerId === playerId).map(({ vertex, kind }) => [vertex, kind]));
   const upgrades: PortUpgrade[] = [];
@@ -35,7 +40,7 @@ export function portBenefitsFor(state: MatchState, playerId: string) {
     const upgrade = buildings.includes("city") ? cityUpgrade(state, boat) : undefined;
     if (upgrade) upgrades.push({ q: boat.q, r: boat.r, rate: upgrade });
 
-    const rate: BankTradeRate = upgrade ?? (boat.resource === "any" ? generalPort : specializedPort);
+    const rate = upgrade ?? portTradeRate(state, boat, "settlement");
     const resources = boat.resource === "any" ? resourceTypes : [boat.resource];
     for (const resource of resources) {
       const available = rates[resource];

@@ -67,6 +67,7 @@ export function ActivityApp() {
   const yourTurn = activePlayerId !== null && activePlayerId === snapshot?.yourId;
   const [picked, setPicked] = useState<{ kind: BuildKind; revision: number }>();
   const [highlightedRoadOwner, setHighlightedRoadOwner] = useState<string>();
+  const [diceLayer, setDiceLayer] = useState<HTMLDivElement | null>(null);
   const [tradeDraft, setTradeDraft] = useState<{ turn: number; give: ResourceCounts }>();
   const closeTrade = useCallback(() => setTradeDraft(undefined), []);
   const pendingDiscard = useRef<{ rollId: number; sources: DiscardSources }>();
@@ -188,7 +189,7 @@ export function ActivityApp() {
       data-stacked-scoreboard={stackedScoreboard || undefined}>
       <div className="match-bars">
         <Scoreboard players={players} stacked={stackedScoreboard} compact={compactRail}
-          centerDice={centerDice}
+          centerDice={centerDice} diceLayer={diceLayer}
           apiRoot={apiRoot} viewerId={snapshot?.yourId} activePlayerId={activePlayerId}
           bank={snapshot?.resourceBank} activityLog={snapshot?.activityLog} currentTurn={snapshot?.turn}
           developmentSupply={<DevelopmentSupplyCard snapshot={snapshot} canAct={hasHand && match.canAct}
@@ -288,6 +289,7 @@ export function ActivityApp() {
         landResourceCard={match.landResourceCard}
         cardLanded={cardLanded}
         consumeCardMovements={match.consumeCardMovements} pendingDiscard={pendingDiscard} />
+      <div ref={setDiceLayer} className="dice-layer" />
       {snapshot?.winnerId && <VictoryDialog winnerId={snapshot.winnerId} players={snapshot.players} apiRoot={apiRoot}
         statistics={snapshot.statistics} rollCounts={snapshot.rollCounts} lastRolledTurn={snapshot.roll?.turn ?? 0} dialog={victoryDialog} />}
     </main>
