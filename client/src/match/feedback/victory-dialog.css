@@ -117,9 +117,12 @@
   vertical-align: 0.1em;
 }
 
-.victory-dialog button {
-  display: block;
-  margin-inline: auto;
+.victory-actions {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.85rem clamp(1.7rem, 5vw, 2.15rem) 0.85rem 0.25rem;
+  overflow: clip;
 }
 
 .victory-confetti {
@@ -204,6 +207,11 @@
   position: relative;
   block-size: 8rem;
   border-block-end: 1px solid #7897a4;
+}
+
+.victory-dice-bars > li:is(:hover, :focus-visible) .victory-dice-column {
+  border-block-end-color: var(--accent-gold);
+  background: #f4d78114;
 }
 
 .victory-dice-column > span {

@@ -1,4 +1,4 @@
-import { Fragment, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { Fragment, memo, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { resourceTypes, type Resource } from "../../../../shared/board";
 import type { ActivityLogEntry, MatchPlayer } from "../../../../shared/match";
 import { PlayerName } from "../PlayerName";
@@ -100,17 +100,35 @@ export function ActivityLog({ entries, players, currentTurn, tradeDock = false }
       </button>
       <div ref={body} className="activity-log-body" aria-hidden={!open} data-collapsed={!open || undefined}>
         <ol ref={list} id="match-activity-entries">
-          {entries.length === 0 && <li>No activity yet.</li>}
-          {entries.map((entry, index) => {
+          {expanded && entries.length === 0 && <li>No activity yet.</li>}
+          {expanded && entries.map((entry, index) => {
             const turnEnded = entry.turn !== undefined && currentTurn !== undefined &&
               entry.turn < currentTurn && entries[index + 1]?.turn !== entry.turn;
-            return <li key={entry.id} data-turn-end={turnEnded || undefined}>{activityMessage(entry, players)}</li>;
+            return <ActivityRow key={entry.id} entry={entry} players={players} turnEnded={turnEnded} />;
           })}
         </ol>
       </div>
     </section>
   );
 }
+
+const ActivityRow = memo(function ActivityRow({ entry, players, turnEnded }: {
+  entry: ActivityLogEntry;
+  players: MatchPlayer[];
+  turnEnded: boolean;
+}) {
+  return <li data-turn-end={turnEnded || undefined}>{activityMessage(entry, players)}</li>;
+}, (before, after) => {
+  if (before.turnEnded !== after.turnEnded || before.entry.message !== after.entry.message) return false;
+  const mentions = before.entry.mentions ?? [];
+  const nextMentions = after.entry.mentions ?? [];
+  // Snapshots recreate entries. Compare the fields that affect the rendered mentions.
+  return mentions.length === nextMentions.length && mentions.every(({ playerId, start, end }, index) => {
+    const next = nextMentions[index];
+    return playerId === next.playerId && start === next.start && end === next.end &&
+      before.players.findIndex(({ id }) => id === playerId) === after.players.findIndex(({ id }) => id === playerId);
+  });
+});
 
 
 function activityMessage({ message, mentions }: ActivityLogEntry, players: MatchPlayer[]): ReactNode {

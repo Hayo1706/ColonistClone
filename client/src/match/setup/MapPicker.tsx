@@ -26,6 +26,11 @@ function MapImage({ board }: { board: Board }) {
   return <canvas ref={canvas} width={320} height={320} aria-hidden="true" />;
 }
 
+export function ClassicMapPreview() {
+  const map = maps.find(({ id }) => id === "classic");
+  return map ? <MapImage board={map.board} /> : null;
+}
+
 export function MapPicker({ mapIds, selected, select }: {
   mapIds: readonly string[];
   selected: string;

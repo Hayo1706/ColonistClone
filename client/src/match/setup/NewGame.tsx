@@ -1,5 +1,5 @@
 import { PolicyLinks } from "../../PolicyLinks";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type RefObject } from "react";
 import { defaultExpansionId, expansions, mapForExpansion } from "../../../../shared/expansions";
 import {
   botForDraftSlot, defaultMatchSettings, draftBotCount, dryStreakThreshold, isMatchBot, matchConfig, matchSettingsBounds, portCityOneToOneEnabled, validMatchSettings, validSeatCount,
@@ -9,9 +9,10 @@ import { SeatPicker } from "./SeatPicker";
 import { GameRules } from "./GameRules";
 import { MapPicker } from "./MapPicker";
 import { SettingsSlider } from "./SettingsSlider";
+import { TutorialBook } from "../tutorial/TutorialBook";
 
 const sliders = [
-  { name: "maxCards", label: "Robber discard limit", ...matchSettingsBounds.maxCards, unit: "cards" },
+  { name: "maxCards", label: "Robber discard limit", min: matchSettingsBounds.maxCards.min, max: 50, unit: "cards" },
   { name: "winningPoints", label: "Points to win", ...matchSettingsBounds.winningPoints, unit: "points" },
   { name: "turnSeconds", label: "Turn duration", ...matchSettingsBounds.turnSeconds, unit: "seconds" },
 ] as const;
@@ -31,7 +32,7 @@ function seatLineup(players: readonly MatchPlayer[], seatedPlayers: readonly Mat
 }
 
 export function NewGame({ settings, players, seatedPlayers, viewerId, apiRoot, connected, required, gameStartRevision, message,
-  draft, readOnly, resetRequired, change, start }: {
+  draft, readOnly, resetRequired, change, start, triggerRef }: {
   settings: MatchSettings;
   players: readonly MatchPlayer[];
   seatedPlayers: readonly MatchPlayer[];
@@ -44,6 +45,7 @@ export function NewGame({ settings, players, seatedPlayers, viewerId, apiRoot, c
   draft?: GameSetupDraft;
   readOnly: boolean;
   resetRequired: boolean;
+  triggerRef?: RefObject<HTMLButtonElement>;
   change: (change: GameSetupChange) => boolean;
   start: (settings: MatchSettings, seatCount: number, seatPlayerIds: string[], lineup: (string | null)[], confirmReset?: true) => boolean;
 }) {
@@ -94,7 +96,7 @@ export function NewGame({ settings, players, seatedPlayers, viewerId, apiRoot, c
     }
   }
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const element = dialog.current;
     if (required && !readOnly && element && !element.open) element.showModal();
     if (!required && (wasRequired.current || previousGame.current !== gameStartRevision)) {
@@ -132,7 +134,7 @@ export function NewGame({ settings, players, seatedPlayers, viewerId, apiRoot, c
 
   return (
     <div className="new-game">
-      <button type="button" className="match-settings-trigger game-settings-trigger"
+      <button ref={triggerRef} type="button" className="match-settings-trigger game-settings-trigger"
         aria-haspopup="dialog" disabled={!connected} onClick={() => {
         setOpenCount((count) => count + 1);
         dialog.current?.showModal();
@@ -147,6 +149,7 @@ export function NewGame({ settings, players, seatedPlayers, viewerId, apiRoot, c
               <h2 id="new-game-title">New Game</h2>
               {readOnly && <p>Spectating</p>}
             </div>
+            <TutorialBook />
             <div className="new-game-actions new-game-heading-actions">{gameActions}</div>
           </header>
           <fieldset className="new-game-fields" disabled={!editable}>
@@ -161,6 +164,22 @@ export function NewGame({ settings, players, seatedPlayers, viewerId, apiRoot, c
             </fieldset>
             <MapPicker mapIds={expansion.mapIds} selected={mapId}
               select={(id) => changeSettings({ mapId: id })} />
+            <fieldset className="new-game-settings">
+              <legend>Presets</legend>
+              <div className="new-game-actions new-game-presets">
+                {([defaultExpansionId, "port-priority"] as const).flatMap((presetExpansion) =>
+                  expansions[presetExpansion].presets.map(({ label, settings: preset }) => (
+                    <button key={label} type="button" onClick={() => changeSettings({
+                      ...defaultMatchSettings,
+                      ...preset,
+                      expansionId: presetExpansion,
+                      mapId: mapForExpansion(presetExpansion, preset.mapId),
+                      dryStreakRolls: dryStreakThreshold(preset),
+                      portCityOneToOne: portCityOneToOneEnabled(preset),
+                    })}>{label}</button>
+                  )))}
+              </div>
+            </fieldset>
             <GameRules key={openCount} players={seats} portPriority={expansionId === "port-priority"}
               cheats={draft?.previewCheats ?? false} knights={draft?.previewKnights ?? false}
               assignment={draft?.previewAssignment ?? "random"} changePreview={change}
@@ -174,17 +193,6 @@ export function NewGame({ settings, players, seatedPlayers, viewerId, apiRoot, c
               }} />
             <fieldset className="new-game-settings">
               <legend>General settings</legend>
-              <div className="new-game-preset-picker">
-                <p>Presets fill in the game settings below. You can still edit them.</p>
-                <div className="new-game-actions new-game-presets">
-                  {(expansionId === defaultExpansionId ? expansion.presets
-                    : [...expansions[defaultExpansionId].presets, ...expansion.presets]).map(({ label, settings: preset }) => (
-                    <button key={label} type="button" onClick={() => changeSettings({ dryStreakRolls: dryStreakThreshold(preset), ...preset })}>
-                      {label}
-                    </button>
-                  ))}
-                </div>
-              </div>
               {sliders.filter(({ name }) => expansion.settings.includes(name)).map((slider) => (
                 <SettingsSlider key={slider.name} {...slider}
                   value={current[slider.name] ?? defaultMatchSettings[slider.name]}

@@ -221,16 +221,6 @@
   background: var(--setup-inset-bg);
 }
 
-.new-game-preset-picker {
-  display: grid;
-  gap: 0.45rem;
-}
-
-.new-game-preset-picker p {
-  color: var(--dark-muted-text);
-  font-size: 0.875rem;
-}
-
 .new-game-dialog input, .new-game-dialog select {
   padding: 0.4rem;
   border: 1px solid var(--setup-border);

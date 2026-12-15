@@ -1,0 +1,220 @@
+.tutorial-trigger {
+  flex: none;
+}
+
+.new-game-dialog .tutorial-trigger {
+  background: var(--hud-bg);
+  border-color: var(--hud-border);
+  color: var(--hud-text);
+}
+
+.tutorial-map-preview canvas {
+  display: block;
+  inline-size: min(100%, 12rem, 34dvh);
+  block-size: auto;
+  margin-inline: auto;
+  border-radius: 0.4rem;
+  background: #075c95;
+}
+
+.tutorial-book-icon {
+  inline-size: 1.05rem;
+  block-size: 0.8rem;
+  border: 1.5px solid currentColor;
+  border-radius: 0.15rem 0.15rem 0.25rem 0.25rem;
+  background: linear-gradient(currentColor, currentColor) center / 1px 100% no-repeat;
+}
+
+.tutorial-dialog {
+  box-sizing: border-box;
+  inline-size: min(45rem, calc(100dvw - var(--window-left-inset) - var(--window-right-inset)));
+  block-size: min(48rem, calc(100dvh - var(--window-block-inset) - var(--window-bottom-inset)));
+  inset: var(--window-block-inset) var(--window-right-inset) var(--window-bottom-inset) var(--window-left-inset);
+  margin: auto;
+  max-inline-size: 100%;
+  max-block-size: 100%;
+  padding: clamp(0.55rem, 2vw, 1.1rem);
+  border: 1px solid var(--setup-border);
+  border-radius: var(--dialog-radius);
+  background: linear-gradient(150deg, var(--setup-surface), var(--setup-surface-deep) 65%);
+  box-shadow: 0 1.2rem 3.5rem #020d18a8;
+  color: var(--dark-text);
+  pointer-events: auto;
+}
+
+.tutorial-dialog[open] {
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr);
+  gap: 0.65rem;
+}
+
+.tutorial-dialog::backdrop {
+  background: var(--dialog-backdrop);
+}
+
+.tutorial-header, .tutorial-tabs {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.tutorial-header {
+  justify-content: space-between;
+}
+
+.tutorial-header h2, .tutorial-page h3 {
+  margin: 0;
+  font-family: Georgia, serif;
+  font-size: clamp(1.3rem, 4vw, 2rem);
+}
+
+.tutorial-header h2 {
+  color: var(--accent-gold);
+}
+
+.tutorial-dialog button {
+  min-block-size: 2rem;
+  padding: 0.3rem 0.55rem;
+  border: 1px solid var(--setup-border);
+  border-radius: 0.35rem;
+  background: var(--setup-surface-deep);
+  color: var(--dark-text);
+  font: inherit;
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+
+.tutorial-dialog button:is([aria-pressed="true"], [aria-current="page"]) {
+  border-color: var(--accent-gold);
+  background: var(--accent-gold);
+  color: #24211a;
+}
+
+.tutorial-spread {
+  display: grid;
+  grid-template-columns: minmax(5rem, 25%) minmax(0, 1fr);
+  min-block-size: 0;
+  border-radius: 0.55rem;
+  overflow: hidden;
+  background: #102b3b;
+}
+
+.tutorial-chapters {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.3rem;
+  padding: 0.45rem;
+  border-inline-end: 2px solid #ba9451;
+  background: linear-gradient(90deg, #102b3b, #1d4050);
+  overflow: auto;
+}
+
+.tutorial-chapters button {
+  flex: none;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+
+.tutorial-page {
+  --card-width: clamp(1.15rem, 4vw, 2.15rem);
+  min-inline-size: 0;
+  overflow: auto;
+  padding: clamp(0.65rem, 3vw, 1.5rem);
+  background: linear-gradient(110deg, #ddc9a0, #f8edcf 15%);
+  color: #292115;
+  color-scheme: light;
+  font-size: clamp(0.8rem, 2.7vw, 1rem);
+}
+
+.tutorial-page p {
+  margin-block: 0.65em;
+}
+
+.tutorial-example {
+  margin: 0.7rem 0;
+  padding: 0.55rem;
+  border: 1px solid #a68a456b;
+  border-radius: 0.45rem;
+  text-align: center;
+  background: #fff8;
+}
+
+.tutorial-example .card-row {
+  align-items: center;
+  gap: 0.2rem;
+}
+
+.tutorial-example figcaption {
+  margin-block-start: 0.3rem;
+  font-size: 0.78rem;
+}
+
+.tutorial-board {
+  position: relative;
+  max-inline-size: min(16rem, 62dvh);
+  margin-inline: auto;
+  border-radius: 0.35rem;
+  background: #075c95;
+}
+
+.tutorial-board canvas {
+  display: block;
+  inline-size: 100%;
+  block-size: auto;
+}
+
+.tutorial-board-piece, .tutorial-board-road, .tutorial-board-marker {
+  position: absolute;
+  translate: -50% -50%;
+}
+
+.tutorial-board-piece {
+  inline-size: 10%;
+  color: #e88751;
+}
+
+.tutorial-board-road {
+  translate: none;
+  block-size: 0.22rem;
+  border-radius: 0.15rem;
+  background: #e88751;
+  box-shadow: 0 0 0 1px #542732;
+}
+
+.tutorial-board-marker {
+  display: grid;
+  place-items: center;
+  inline-size: 1.15rem;
+  aspect-ratio: 1;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+  background: #102b3b;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.tutorial-board-blocked { color: #ff9a91; }
+.tutorial-board-open { color: #b6efaf; }
+
+.tutorial-score-guide {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr);
+  gap: 0.35rem 0.65rem;
+}
+
+.tutorial-score-guide dt { font-weight: 700; }
+.tutorial-score-guide dd { margin: 0; }
+
+.tutorial-robber .robber-pawn {
+  display: inline-block;
+  inline-size: 2rem;
+  block-size: 2.75rem;
+}
+
+@media (width < 960px), (pointer: coarse) and (height <= 600px) {
+  .activity[data-player-rail] .rail-settings:has(.tutorial-book)
+    :is(.match-settings-trigger:not(.game-settings-trigger), .tutorial-trigger) {
+    inline-size: 1.55rem;
+  }
+}

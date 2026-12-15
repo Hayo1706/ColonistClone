@@ -108,7 +108,8 @@ export function ScoreboardTooltip({ children, confirmOnSecondTap = false }: {
     <>
       <span ref={marker} hidden />
       {visible && createPortal(
-        <span ref={popup} className="info-tooltip card-info-tooltip" aria-hidden="true">{children}</span>, document.body)}
+        <span ref={popup} className="info-tooltip card-info-tooltip" aria-hidden="true">{children}</span>,
+        marker.current?.closest("dialog") ?? document.body)}
     </>
   );
 }

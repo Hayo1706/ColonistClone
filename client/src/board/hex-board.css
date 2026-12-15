@@ -16,6 +16,15 @@
   background: #075c95;
 }
 
+.board-entrance-cover {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background: #075c95;
+  opacity: 0;
+  pointer-events: none;
+}
+
 .board-frame {
   position: absolute;
   inset: clamp(42px, 12dvh, 100px) 0 clamp(56px, 19dvh, 154px);
@@ -237,7 +246,7 @@
   cursor: pointer;
 }
 
-.board-target::before, .board-target::after {
+.board-target-ring, .board-target::after {
   content: "";
   position: absolute;
   left: 50%;
@@ -246,20 +255,19 @@
   pointer-events: none;
 }
 
-@property --placement-orbit-angle {
-  syntax: "<angle>";
-  inherits: false;
-  initial-value: -45deg;
-}
-
-.board-target::before {
+.board-target-ring {
   inline-size: var(--target-indicator-size);
   block-size: var(--target-indicator-size);
-  /* Rotate the colors inside the stationary ring to keep its edge pixel-aligned. */
-  background: conic-gradient(from var(--placement-orbit-angle, -45deg), var(--accent-gold) 50%, #153643 0);
   mask-image: radial-gradient(circle closest-side,
     transparent calc(81.818% - 0.5px), black calc(81.818% + 0.5px),
     black calc(100% - 0.5px), transparent 100%);
+}
+
+.board-target-ring::before {
+  content: "";
+  position: absolute;
+  inset: -25%;
+  background: conic-gradient(from -45deg, var(--accent-gold) 50%, #153643 0);
   animation: placement-orbit 1.8s linear infinite;
 }
 
@@ -268,12 +276,11 @@
 }
 
 @keyframes placement-orbit {
-  from { --placement-orbit-angle: -45deg; }
-  to { --placement-orbit-angle: 315deg; }
+  to { transform: rotate(1turn); }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .board-target::before {
+  .board-target-ring::before {
     animation: none;
   }
 }
@@ -297,9 +304,8 @@
   }
 }
 
-.board-target--direct:not([data-preview])::before {
-  visibility: hidden;
-  animation: none;
+.board-target--direct:not([data-preview]) .board-target-ring {
+  display: none;
 }
 
 .board-target--direct:not([data-preview])::after {

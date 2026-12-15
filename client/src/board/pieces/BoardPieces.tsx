@@ -412,7 +412,9 @@ export const BoardPieces = memo(function BoardPieces({ board, width, height, top
             previewPlacement();
             showCost(kind, event.currentTarget);
           }}
-          onBlur={() => { if (!touchPreviewActive) clearPreview(); }} />;
+          onBlur={() => { if (!touchPreviewActive) clearPreview(); }}>
+          <span className="board-target-ring" aria-hidden="true" />
+        </button>;
       })}
       {hover && previewed && hover.revision === snapshot.revision && hover.camera === camera &&
         <BuildCost anchor={hover.anchor} snapshot={snapshot} />}
@@ -434,7 +436,9 @@ export const BoardPieces = memo(function BoardPieces({ board, width, height, top
         return <button key={`robber:${tile.q},${tile.r}`} type="button" className="board-target board-target--robber"
           style={{ left: originX + x * scale, top: originY + y * scale, width: scale, height: scale }}
           aria-label={`Move robber to ${name} tile at ${tile.q}, ${tile.r}`}
-          onClick={() => moveRobber(target)} />;
+          onClick={() => moveRobber(target)}>
+          <span className="board-target-ring" aria-hidden="true" />
+        </button>;
       })}
     </div>
   );

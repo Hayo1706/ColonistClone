@@ -43,7 +43,7 @@ export function dryStreakThreshold(settings: MatchSettings) {
 export const defaultMatchSettings: MatchSettings = {
   maxCards: 7, winningPoints: 10, turnSeconds: 60, balancedDice: false, friendlyRobber: false,
 };
-export const duelMatchSettings: MatchSettings = { maxCards: 9, winningPoints: 15, turnSeconds: 30, balancedDice: true, friendlyRobber: true };
+export const duelMatchSettings: MatchSettings = { maxCards: 9, winningPoints: 14, turnSeconds: 30, balancedDice: true, friendlyRobber: true };
 export const pieterMatchSettings: MatchSettings = {
   ...defaultMatchSettings,
   turnSeconds: 2 * defaultMatchSettings.turnSeconds,

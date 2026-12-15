@@ -16,6 +16,7 @@ import { TurnControls } from "./match/turn/TurnControls";
 import { useMatch } from "./match/useMatch";
 import { NewGame } from "./match/setup/NewGame";
 import { MatchSettingsButton } from "./match/settings/MatchSettingsButton";
+import { TutorialBook } from "./match/tutorial/TutorialBook";
 import { DiceDisplay, DryStreakCounter } from "./match/turn/DiceDisplay";
 import { useCenteredDice } from "./match/turn/useCenteredDice";
 import { ResourceFlights } from "./match/feedback/ResourceFlights";
@@ -25,6 +26,7 @@ import { handBeforeArrivals } from "./match/feedback/cardArrivals";
 import "./players/mobileActivity.css";
 
 const compactRailQuery = "(width < 960px), (pointer: coarse) and (height <= 600px)";
+const boardPreviewQuery = "(max-width: 300px), (max-height: 200px), (max-width: 480px) and (max-height: 280px)";
 
 function ConnectionStatus({ message }: { message?: string }) {
   return (
@@ -39,6 +41,15 @@ function ConnectionStatus({ message }: { message?: string }) {
 
 export function ActivityApp() {
   const inDiscord = new URLSearchParams(window.location.search).has("frame_id");
+  const [boardPreview, setBoardPreview] = useState(() => inDiscord && matchMedia(boardPreviewQuery).matches);
+  useEffect(() => {
+    if (!inDiscord) return;
+    const query = matchMedia(boardPreviewQuery);
+    const update = () => setBoardPreview(query.matches);
+    query.addEventListener("change", update);
+    update();
+    return () => query.removeEventListener("change", update);
+  }, [inDiscord]);
   const apiRoot = apiRootFor(inDiscord);
   const { authError, user, participants, matchSession } = useDiscordActivity(inDiscord);
   const match = useMatch(inDiscord, matchSession);
@@ -46,7 +57,7 @@ export function ActivityApp() {
   useEffect(() => {
     function endTurn(event: KeyboardEvent) {
       if (event.code !== "Space" || event.repeat || event.defaultPrevented || event.altKey || event.ctrlKey ||
-          event.metaKey || event.shiftKey || (!canRoll && !canEndTurn) || document.querySelector("dialog[open]") ||
+          event.metaKey || event.shiftKey || boardPreview || (!canRoll && !canEndTurn) || document.querySelector("dialog[open]") ||
           (event.target instanceof HTMLElement && (event.target.isContentEditable ||
             event.target.closest("button, input, select, textarea, a, [role=button]")))) return;
       event.preventDefault();
@@ -55,19 +66,20 @@ export function ActivityApp() {
     }
     window.addEventListener("keydown", endTurn);
     return () => window.removeEventListener("keydown", endTurn);
-  }, [act, canEndTurn, canRoll]);
+  }, [act, boardPreview, canEndTurn, canRoll]);
   const { snapshot } = match;
   const connecting = (inDiscord || import.meta.env.DEV) && !match.connected;
   const lobby = snapshot?.awaitingNewGame === true;
   const spectator = snapshot?.spectator === true;
   const victoryDialog = useRef<HTMLDialogElement>(null);
+  const gameSettingsTrigger = useRef<HTMLButtonElement>(null);
   const activity = useRef<HTMLElement>(null);
-  const boardPanel = useRef<HTMLElement>(null);
+  const boardEntranceCover = useRef<HTMLDivElement>(null);
   const gameStartRevision = snapshot?.gameStartRevision;
   useLayoutEffect(() => {
-    const board = boardPanel.current;
-    if (!board || connecting || lobby || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    const entrance = board.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 220, easing: "ease-out" });
+    const cover = boardEntranceCover.current;
+    if (!cover || connecting || lobby || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const entrance = cover.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 220, easing: "ease-out" });
     return () => entrance.cancel();
   }, [connecting, lobby, gameStartRevision]);
   const highlightHand = useCallback(() => {
@@ -153,7 +165,7 @@ export function ActivityApp() {
       root.style.removeProperty("--rail-seat-height");
       root.style.removeProperty("--compact-controls-center");
     };
-  }, [connecting, hasHand, compactRail, players.length, stackedScoreboard]);
+  }, [boardPreview, connecting, hasHand, compactRail, players.length, stackedScoreboard]);
 
   if (connecting) {
     return (
@@ -214,10 +226,11 @@ export function ActivityApp() {
     <main ref={activity} className="activity" data-your-turn={yourTurn && !snapshot?.setup}
       data-player-rail
       data-discord={inDiscord || undefined}
+      data-board-preview={boardPreview || undefined}
       data-reverse-setup={snapshot?.setup && snapshot.setup.index >= snapshot.seatCount ? true : undefined}
       data-lobby={lobby || undefined}
       data-stacked-scoreboard={stackedScoreboard || undefined}>
-      <div className="match-bars">
+      {!boardPreview && <div className="match-bars">
         <Scoreboard players={players} stacked={stackedScoreboard} compact={compactRail}
           centerDice={centerDice} diceLayer={diceLayer}
           apiRoot={apiRoot} viewerId={snapshot?.yourId} activePlayerId={activePlayerId}
@@ -239,7 +252,7 @@ export function ActivityApp() {
           actions={<div className="match-top-actions">
             <MatchSettingsButton volume={soundVolume} changeVolume={changeSoundVolume} />
             {(spectator || hand) && (
-              <NewGame settings={snapshot?.settings ?? defaultMatchSettings} connected={match.connected}
+              <NewGame triggerRef={gameSettingsTrigger} settings={snapshot?.settings ?? defaultMatchSettings} connected={match.connected}
                 players={snapshot?.connectedPlayers ?? snapshot?.players.filter(({ id }) => !isMatchBot(id)) ?? []}
                 seatedPlayers={snapshot?.players ?? []}
                 viewerId={snapshot?.spectatorId ?? snapshot?.yourId}
@@ -252,29 +265,31 @@ export function ActivityApp() {
                   match.act({ type: "newGame", settings, seatCount, seatPlayerIds, seatLineup, confirmReset,
                     setupRevision: snapshot?.gameSetupDraft?.revision ?? 0 })} />
             )}
+            <TutorialBook />
           </div>} />
-      </div>
-      {snapshot && !lobby ? (
-        <section ref={boardPanel} className="board-panel" aria-label="Match board">
+      </div>}
+      {snapshot && (!lobby || boardPreview) ? (
+        <section className="board-panel" aria-label="Match board">
           <HexBoard board={snapshot.board} rolledNumber={snapshot.rollDeadline === undefined ? snapshot.roll?.total : undefined}
             robberLanded={robberLanded}
             pieces={{
             snapshot,
             pieceLanded,
             highlightedRoadOwner,
-            pulseRoll: centerDice ? undefined : match.newRoll,
-            hideProductionShade: centerDice,
+            pulseRoll: !boardPreview && centerDice ? undefined : match.newRoll,
+            hideProductionShade: !boardPreview && centerDice,
             connected: match.connected,
-            selection,
-            directBuild: match.canEndTurn && !snapshot.setup,
-            moveRobber: match.canMoveRobber ? (target) => match.act({ type: "moveRobber", target }) : undefined,
+            selection: boardPreview ? undefined : selection,
+            directBuild: !boardPreview && match.canEndTurn && !snapshot.setup,
+            moveRobber: !boardPreview && match.canMoveRobber ? (target) => match.act({ type: "moveRobber", target }) : undefined,
             selectTarget: (kind, target) => match.act({ type: "build", kind, target }),
           }} />
+          <div ref={boardEntranceCover} className="board-entrance-cover" aria-hidden="true" />
         </section>
       ) : (
         <section className="board-panel" aria-label="Waiting for match board" />
       )}
-      <div className="match-bottom" style={hand ? {
+      {!boardPreview && <div className="match-bottom" style={hand ? {
         "--hand-card-count": resourceTypes.length + Object.values(hand.development).filter((count) => count > 0).length,
       } as CSSProperties : undefined}>
         <div className="match-bottom-controls">
@@ -313,8 +328,11 @@ export function ActivityApp() {
             )}
           </ResourcePicker>
         </div>}
-      </div>
-      <ResourceFlights cardMovements={match.cardMovements} deferRollFeedback={deferRollFeedback}
+      </div>}
+      {boardPreview && !spectator && (lobby || yourTurn || match.canDiscard || match.canChooseResources ||
+        match.canChooseDevelopment || Object.keys(snapshot?.tradeReplyTargets ?? {}).length > 0) &&
+        <p className="board-preview-prompt" role="status">Expand to continue</p>}
+      <ResourceFlights cardMovements={match.cardMovements} deferRollFeedback={!boardPreview && deferRollFeedback}
         landResourceCard={match.landResourceCard}
         cardLanded={cardLanded}
         consumeCardMovements={match.consumeCardMovements} pendingDiscard={pendingDiscard} />
@@ -322,8 +340,9 @@ export function ActivityApp() {
       {match.connected && <div className="match-connection match-connection-exit" aria-hidden="true">
         <div className="match-connection-status"><ConnectionStatus /></div>
       </div>}
-      {snapshot?.winnerId && <VictoryDialog winnerId={snapshot.winnerId} players={snapshot.players} apiRoot={apiRoot}
-        statistics={snapshot.statistics} rollCounts={snapshot.rollCounts} lastRolledTurn={snapshot.roll?.turn ?? 0} dialog={victoryDialog} />}
+      {!boardPreview && snapshot?.winnerId && <VictoryDialog winnerId={snapshot.winnerId} players={snapshot.players} apiRoot={apiRoot}
+        statistics={snapshot.statistics} rollCounts={snapshot.rollCounts} lastRolledTurn={snapshot.roll?.turn ?? 0}
+        dialog={victoryDialog} openNewGame={() => gameSettingsTrigger.current?.click()} />}
     </main>
   );
 }

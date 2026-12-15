@@ -804,6 +804,7 @@
   border: 1px solid var(--hud-border);
   border-radius: 0.4rem;
   background: var(--hud-bg);
+  color: var(--hud-text);
   font-size: 0.75rem;
 }
 
