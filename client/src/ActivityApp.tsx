@@ -220,9 +220,9 @@ export function ActivityApp() {
           bank={snapshot?.resourceBank} activityLog={snapshot?.activityLog} currentTurn={snapshot?.turn}
           developmentSupply={<DevelopmentSupplyCard snapshot={snapshot} canAct={hasHand && match.canAct}
             buy={() => match.act({ type: "buyDevelopment" })} />}
-          dice={snapshot && (snapshot.roll || snapshot.rollDeadline !== undefined || activePlayerId) && (
+          dice={snapshot && !snapshot.setup && (snapshot.roll || snapshot.rollDeadline !== undefined) && (
             <DiceDisplay roll={snapshot.roll} pending={snapshot.rollDeadline !== undefined}
-              active={yourTurn && !snapshot.setup}
+              active={yourTurn}
               rollNow={match.canRoll ? () => match.act({ type: "roll" }) : undefined} />
           )}
           railDryStreak={dryStreak && <DryStreakCounter {...dryStreak} />}
