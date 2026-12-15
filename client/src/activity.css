@@ -133,7 +133,44 @@ body {
   grid-row: 1 / -1;
 }
 
-.discord-status,
+.match-connection {
+  display: grid;
+  place-items: center;
+  min-block-size: 100dvh;
+  padding: 1.5rem;
+  background: var(--dark-surface);
+  color: var(--dark-text);
+  text-align: center;
+}
+
+.match-connection [role="status"] {
+  display: grid;
+  justify-items: center;
+  gap: 0.75rem;
+}
+
+.match-connection p {
+  margin: 0;
+}
+
+.match-connection-spinner {
+  inline-size: 1.5rem;
+  aspect-ratio: 1;
+  border: 2px solid var(--setup-border);
+  border-block-start-color: var(--dark-text);
+  border-radius: 50%;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .match-connection-spinner {
+    animation: match-connection-spin 850ms linear infinite;
+  }
+}
+
+@keyframes match-connection-spin {
+  to { transform: rotate(1turn); }
+}
+
 .board-description {
   position: absolute;
   inset: 0 auto auto 0;

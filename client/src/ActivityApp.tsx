@@ -2,8 +2,6 @@ import { PolicyLinks } from "./PolicyLinks";
 import { apiRootFor } from "./apiUrls";
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import { HexBoard } from "./board/HexBoard";
-import { LocalBoardPreview } from "./board/LocalBoardPreview";
-import { DiscordActivityStatus } from "./discord/DiscordActivityStatus";
 import { useDiscordActivity } from "./discord/useDiscordActivity";
 import { Scoreboard } from "./players/scoreboard/Scoreboard";
 import { PlayerRailTimer } from "./players/scoreboard/PlayerRailTimer";
@@ -31,7 +29,7 @@ const compactRailQuery = "(width < 960px)";
 export function ActivityApp() {
   const inDiscord = new URLSearchParams(window.location.search).has("frame_id");
   const apiRoot = apiRootFor(inDiscord);
-  const { authMessage, user, participants, matchSession } = useDiscordActivity(inDiscord);
+  const { authError, user, participants, matchSession } = useDiscordActivity(inDiscord);
   const match = useMatch(inDiscord, matchSession);
   const { act, canEndTurn, canRoll } = match;
   useEffect(() => {
@@ -48,6 +46,7 @@ export function ActivityApp() {
     return () => window.removeEventListener("keydown", endTurn);
   }, [act, canEndTurn, canRoll]);
   const { snapshot } = match;
+  const connecting = (inDiscord || import.meta.env.DEV) && !match.connected;
   const spectator = snapshot?.spectator === true;
   const victoryDialog = useRef<HTMLDialogElement>(null);
   const activity = useRef<HTMLElement>(null);
@@ -134,7 +133,19 @@ export function ActivityApp() {
       root.style.removeProperty("--rail-seat-height");
       root.style.removeProperty("--compact-controls-center");
     };
-  }, [hasHand, compactRail, players.length, stackedScoreboard]);
+  }, [connecting, hasHand, compactRail, players.length, stackedScoreboard]);
+
+  if (connecting) {
+    const message = authError ?? match.message;
+    return (
+      <main className="match-connection">
+        <div role="status">
+          {!message && <span className="match-connection-spinner" aria-hidden="true" />}
+          <p>{message ?? "Connecting to match…"}</p>
+        </div>
+      </main>
+    );
+  }
 
   function changeTradeGive(resource: Resource, amount: number) {
     if (!snapshot) return;
@@ -241,7 +252,7 @@ export function ActivityApp() {
             selectTarget: (kind, target) => match.act({ type: "build", kind, target }),
           }} />
         </section>
-      ) : !inDiscord && import.meta.env.DEV ? <LocalBoardPreview /> : (
+      ) : (
         <section className="board-panel" aria-label="Waiting for match board" />
       )}
       <div className="match-bottom" style={hand ? {
@@ -284,7 +295,6 @@ export function ActivityApp() {
           </ResourcePicker>
         </div>}
       </div>
-      {inDiscord && <DiscordActivityStatus message={authMessage} />}
       <ResourceFlights cardMovements={match.cardMovements} deferRollFeedback={deferRollFeedback}
         landResourceCard={match.landResourceCard}
         cardLanded={cardLanded}

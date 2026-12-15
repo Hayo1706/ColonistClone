@@ -17,7 +17,7 @@ function toPlayerIdentity(user: DiscordUser): PlayerIdentity {
 }
 
 export function useDiscordActivity(enabled: boolean) {
-  const [authMessage, setAuthMessage] = useState("Connecting to Discord…");
+  const [authError, setAuthError] = useState<string>();
   const [user, setUser] = useState<PlayerIdentity>();
   const [participants, setParticipants] = useState<PlayerIdentity[]>([]);
   const [matchSession, setMatchSession] = useState<{ instance: string; token: string }>();
@@ -41,7 +41,6 @@ export function useDiscordActivity(enabled: boolean) {
       await sdk.ready();
       if (signal.aborted) return;
 
-      setAuthMessage("Waiting for Discord authorization…");
       failureMessage = "Discord authorization failed. Check the app settings and try again.";
       const { code } = await sdk.commands.authorize({
         client_id: clientId,
@@ -53,7 +52,6 @@ export function useDiscordActivity(enabled: boolean) {
       if (signal.aborted) return;
       if (!code) throw new Error("Missing authorization code");
 
-      setAuthMessage("Exchanging the Discord authorization code…");
       failureMessage = "Token exchange failed. Check the /api URL mapping and Worker credentials.";
       const response = await fetch(`${apiRootFor(enabled)}/token`, {
         signal: AbortSignal.any([signal, AbortSignal.timeout(15_000)]),
@@ -72,7 +70,6 @@ export function useDiscordActivity(enabled: boolean) {
       failureMessage = "Discord rejected the sign-in. Relaunch the Activity and try again.";
       const auth = await sdk.commands.authenticate({ access_token });
       if (signal.aborted) return;
-      setAuthMessage(`Hello, ${auth.user.username}!`);
       setUser(toPlayerIdentity(auth.user));
       setMatchSession({ instance: sdk.instanceId, token: access_token });
 
@@ -105,7 +102,7 @@ export function useDiscordActivity(enabled: boolean) {
           ? error.code
           : undefined;
       const details = typeof code === "number" ? ` (Discord error ${code})` : "";
-      setAuthMessage(failureMessage + details);
+      setAuthError(failureMessage + details);
     });
 
     return () => {
@@ -114,5 +111,5 @@ export function useDiscordActivity(enabled: boolean) {
     };
   }, [enabled]);
 
-  return { authMessage, user, participants, matchSession };
+  return { authError, user, participants, matchSession };
 }
