@@ -7,8 +7,6 @@ const minZoom = 0.7;
 const maxZoom = 3.5;
 const dragThreshold = 5;
 const wheelSettleMs = 60;
-const doubleTapMs = 320;
-const doubleTapDistance = 30;
 
 function clamp(value: number, min: number, max: number) {
   return Math.max(min, Math.min(max, value));
@@ -168,13 +166,8 @@ export function useBoardCamera(board: Board) {
   function pointerUp(event: PointerEvent<HTMLDivElement>) {
     if (!dragged.current && emptyTapPointer.current === event.pointerId && event.target === event.currentTarget) {
       const next = { x: event.clientX, y: event.clientY, time: performance.now() };
-      const previous = lastEmptyTap.current;
-      if (previous && next.time - previous.time <= doubleTapMs &&
-          Math.hypot(next.x - previous.x, next.y - previous.y) <= doubleTapDistance) {
-        reset();
-      } else {
-        lastEmptyTap.current = next;
-      }
+      lastEmptyTap.current = next;
+
     }
     pointerEnd(event);
   }
