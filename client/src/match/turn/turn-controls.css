@@ -132,6 +132,9 @@
   inline-size: min(48rem, calc(100% - 2 * var(--window-inset)));
   max-inline-size: none;
   max-block-size: calc(100dvh - 2 * var(--window-inset));
+  overflow-x: hidden;
+  overflow-y: auto;
+  scrollbar-gutter: stable both-edges;
   padding: clamp(0.75rem, 2.5vw, 1.2rem);
   border: 1px solid var(--setup-border);
   border-radius: var(--dialog-radius);
@@ -150,6 +153,7 @@
 }
 
 .new-game-dialog form {
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.6rem;
 }
 
@@ -180,7 +184,19 @@
 
 .new-game-heading-actions {
   margin-inline-start: auto;
-  padding-inline-end: 0.45rem;
+}
+
+.new-game-heading-actions,
+.new-game-footer:has(.new-game-start) {
+  padding: 0.25rem 0.6rem;
+}
+
+.new-game-start {
+  --button-pulse-scale: 1.035;
+  --button-ring-scale: 1.07;
+  --button-ring-opacity: 0.45;
+  --button-ring-width: 1px;
+  --button-ring-shadow: none;
 }
 
 .new-game-heading h2 {
@@ -452,6 +468,7 @@
   grid-auto-columns: clamp(7rem, 19vw, 8rem);
   gap: 0.4rem;
   overflow-x: auto;
+  scrollbar-width: none;
   padding: 0.35rem;
 }
 

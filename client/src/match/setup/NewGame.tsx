@@ -126,7 +126,7 @@ export function NewGame({ settings, players, seatedPlayers, viewerId, apiRoot, c
   const gameActions = (
     <>
       {(!required || readOnly) && <button type="button" onClick={() => dialog.current?.close()}>Cancel</button>}
-      <button type="submit" className="end-turn-button new-game-start" disabled={!canStart}>New Game</button>
+      <button type="submit" className="end-turn-button new-game-start" disabled={!canStart}>Start Game</button>
     </>
   );
 

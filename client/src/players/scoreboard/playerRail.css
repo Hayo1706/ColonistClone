@@ -416,8 +416,8 @@
     content: "";
     position: absolute;
     inset: 0;
-    border: 2px solid #fff4bd;
-    box-shadow: 0 0 0.3rem #ffce59;
+    border: var(--button-ring-width, 2px) solid #fff4bd;
+    box-shadow: var(--button-ring-shadow, 0 0 0.3rem #ffce59);
     border-radius: inherit;
     pointer-events: none;
     animation: roll-button-ring 1.4s ease-out infinite;
@@ -425,13 +425,13 @@
 
   @keyframes roll-button-pulse {
     0%, 100% { scale: 1; }
-    40% { scale: 1.2; }
+    40% { scale: var(--button-pulse-scale, 1.2); }
   }
 
   @keyframes roll-button-ring {
     0%, 19% { scale: 1; opacity: 0; }
-    20% { scale: 1; opacity: 1; }
-    90%, 100% { scale: 1.65; opacity: 0; }
+    20% { scale: 1; opacity: var(--button-ring-opacity, 1); }
+    90%, 100% { scale: var(--button-ring-scale, 1.65); opacity: 0; }
   }
 }
 
