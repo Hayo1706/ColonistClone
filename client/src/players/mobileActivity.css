@@ -1,7 +1,11 @@
-@media (width < 960px) {
+@media (width < 960px), (pointer: coarse) and (height <= 600px) {
   .activity[data-player-rail] {
-    --window-inset: max(0.45rem, env(safe-area-inset-top), env(safe-area-inset-right),
-      env(safe-area-inset-bottom), env(safe-area-inset-left));
+    --window-inset: 0.45rem;
+    --window-block-inset: max(var(--window-inset), env(safe-area-inset-top, 0px));
+    --window-bottom-inset: max(var(--window-inset), env(safe-area-inset-bottom, 0px));
+    --window-left-inset: max(var(--window-inset), env(safe-area-inset-left, 0px));
+    --window-right-inset: max(var(--window-inset), env(safe-area-inset-right, 0px));
+    --player-rail-space: calc(var(--player-rail-width) + var(--window-left-inset) + var(--window-inset));
     --player-rail-width: max(6.1rem, 5 * var(--rail-card-width) + 2 * var(--rail-card-group-gap) + 2 * var(--rail-card-gap) + 0.74rem);
     --rail-card-gap: clamp(0.14rem, 0.48vw, 0.28rem);
     --rail-card-width: clamp(0.75rem, calc(3.9vw - 1px), 1.95rem);
@@ -24,7 +28,7 @@
     display: grid;
     grid-template-columns: var(--player-rail-width) minmax(0, 1fr) var(--mobile-log-width);
     grid-template-rows: var(--rail-settings-height) minmax(0, 1fr) auto;
-    inline-size: calc(100dvw - 2 * var(--window-inset));
+    inline-size: calc(100dvw - var(--window-left-inset) - var(--window-right-inset));
     gap: var(--mobile-rail-gap);
   }
 
@@ -102,7 +106,7 @@
 
   .activity[data-player-rail] .scoreboard-center .resource-bank {
     --card-width: min(
-      (100dvw - 2 * var(--window-inset) - var(--player-rail-width)
+      (100dvw - var(--window-left-inset) - var(--window-right-inset) - var(--player-rail-width)
         - var(--mobile-log-width) - 2 * var(--mobile-rail-gap) - 0.6rem - 2px - 2 * var(--mobile-bank-padding)) / 6,
       (var(--rail-settings-height) - 2px - 2 * var(--mobile-bank-padding)) * (var(--card-aspect-ratio)));
     inline-size: max-content;
@@ -159,7 +163,7 @@
 
   .activity[data-player-rail] .scoreboard [data-trade-dock]:has(.trade-offers) {
     inset: 50% auto auto 50%;
-    inline-size: min(22rem, calc(100dvw - 2 * var(--window-inset)));
+    inline-size: min(22rem, calc(100dvw - var(--window-left-inset) - var(--window-right-inset)));
     block-size: auto;
     min-block-size: 0;
     transform: translate(-50%, -50%);
@@ -167,7 +171,7 @@
 
   .activity[data-player-rail] [data-trade-dock] .trade-offers {
     container-type: inline-size;
-    max-block-size: calc(100dvh - 2 * var(--window-inset));
+    max-block-size: calc(100dvh - var(--window-block-inset) - var(--window-bottom-inset));
   }
 
   .activity[data-player-rail] > .match-bottom {
@@ -175,7 +179,7 @@
     --hand-row-padding: 0.1rem;
     --hand-card-gap: 0.18rem;
     --hand-stack-depth: 4px;
-    --mobile-hand-room: calc(100dvw - var(--player-rail-space) - var(--window-inset));
+    --mobile-hand-room: calc(100dvw - var(--player-rail-space) - var(--window-right-inset));
     --mobile-hand-width: min(var(--mobile-hand-room),
       var(--hand-card-count) * (var(--mobile-hand-card-width) + var(--hand-stack-depth))
       + (var(--hand-card-count) - 1) * var(--hand-card-gap)
@@ -194,8 +198,8 @@
 
   .activity[data-player-rail] > .match-bottom > .match-bottom-controls {
     grid-column: 1 / -1;
-    inline-size: calc(100dvw - 2 * var(--window-inset));
-    margin-inline-start: calc(var(--window-inset) - var(--player-rail-space));
+    inline-size: calc(100dvw - var(--window-left-inset) - var(--window-right-inset));
+    margin-inline-start: calc(var(--window-left-inset) - var(--player-rail-space));
   }
 
   .activity[data-player-rail] .match-footer {
@@ -218,14 +222,14 @@
   .activity[data-player-rail] :is(.match-footer .discard-menu, .turn-victims) {
     position: fixed;
     inset: 50% auto auto 50%;
-    max-block-size: calc(100dvh - 2 * var(--window-inset));
+    max-block-size: calc(100dvh - var(--window-block-inset) - var(--window-bottom-inset));
     overflow: auto;
     transform: translate(-50%, -50%);
   }
 
   .activity[data-player-rail] .turn-victims {
     inline-size: max-content;
-    max-inline-size: calc(100dvw - 2 * var(--window-inset));
+    max-inline-size: calc(100dvw - var(--window-left-inset) - var(--window-right-inset));
     padding: 0.6rem;
     border: 1px solid var(--hud-border);
     border-radius: var(--panel-radius);

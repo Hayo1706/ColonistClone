@@ -24,7 +24,7 @@ import { VictoryDialog } from "./match/feedback/VictoryDialog";
 import { handBeforeArrivals } from "./match/feedback/cardArrivals";
 import "./players/mobileActivity.css";
 
-const compactRailQuery = "(width < 960px)";
+const compactRailQuery = "(width < 960px), (pointer: coarse) and (height <= 600px)";
 
 function ConnectionStatus({ message }: { message?: string }) {
   return (

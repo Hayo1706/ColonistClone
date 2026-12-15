@@ -8,7 +8,7 @@
   align-items: center;
   justify-items: center;
   gap: 0.26rem;
-  margin: var(--window-block-inset) var(--window-inset) 0;
+  margin: var(--window-block-inset) var(--window-right-inset) 0 var(--window-left-inset);
   pointer-events: none;
 }
 

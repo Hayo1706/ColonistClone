@@ -19,7 +19,7 @@
   --rail-min-seat: calc(var(--rail-card-height) + 1.35rem);
   --rail-max-seat: 5.3rem;
   --sidebar-span-max: 1800px;
-  --sidebar-offset: max(0px, (100dvw - var(--sidebar-span-max)) / 2 - var(--window-inset));
+  --sidebar-offset: 0px;
   --sidebar-inset: calc(var(--window-inset) + var(--sidebar-offset));
   --player-rail-space: calc(var(--player-rail-width) + var(--sidebar-inset) + var(--window-inset));
   --track-width: 0.48rem;
@@ -30,8 +30,9 @@
   --compact-controls-center: 50dvw;
 }
 
-@media (width >= 960px) {
+@media (width >= 960px) and (not ((pointer: coarse) and (height <= 600px))) {
   .activity[data-player-rail] {
+    --sidebar-offset: max(0px, (100dvw - var(--sidebar-span-max)) / 2 - var(--window-inset));
     --window-block-inset: max(0.65rem, env(safe-area-inset-top), env(safe-area-inset-bottom));
   }
 
@@ -119,7 +120,7 @@
   flex-direction: column;
   gap: clamp(0.55rem, 1.35dvh, 0.85rem);
   inline-size: var(--player-rail-width);
-  block-size: calc(100dvh - 2 * var(--window-block-inset));
+  block-size: calc(100dvh - var(--window-block-inset) - var(--window-bottom-inset));
 }
 
 .activity[data-player-rail] .rail-section,
@@ -208,7 +209,7 @@
   flex-direction: column;
   gap: clamp(0.55rem, 1.35dvh, 0.85rem);
   inline-size: var(--player-rail-width);
-  block-size: calc(100dvh - 2 * var(--window-block-inset));
+  block-size: calc(100dvh - var(--window-block-inset) - var(--window-bottom-inset));
 }
 
 .activity[data-player-rail] .scoreboard-side .activity-log {
@@ -381,7 +382,7 @@
 
 .dice-layer {
   position: fixed;
-  inset: var(--window-block-inset) var(--window-inset) 0;
+  inset: var(--window-block-inset) var(--window-right-inset) 0 var(--window-left-inset);
   z-index: var(--dice-layer);
   pointer-events: none;
 }
@@ -389,7 +390,7 @@
 .player-rail-dice[data-center] {
   z-index: 3;
   inset-block-start: calc(50dvh - var(--window-block-inset));
-  inset-inline-start: calc(50dvw - var(--window-inset));
+  inset-inline-start: calc(50dvw - var(--window-left-inset));
   transform: translate(-50%, -50%) scale(3.25);
 }
 

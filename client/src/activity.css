@@ -110,6 +110,9 @@ body {
 
 .activity {
   --window-block-inset: var(--window-inset);
+  --window-bottom-inset: var(--window-block-inset);
+  --window-left-inset: var(--window-inset);
+  --window-right-inset: var(--window-inset);
   --match-entry-fade-duration: 180ms;
   --settings-space: 8.5rem;
   display: grid;

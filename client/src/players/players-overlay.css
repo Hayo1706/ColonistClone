@@ -372,7 +372,7 @@
   grid-row: footer;
   display: grid;
   gap: 0.22rem;
-  margin: 0 var(--window-inset) var(--window-block-inset);
+  margin: 0 var(--window-right-inset) var(--window-bottom-inset) var(--window-left-inset);
   pointer-events: none;
 }
 
