@@ -55,10 +55,14 @@ export const BoardPieces = memo(function BoardPieces({ board, width, height, top
   const layer = useRef<HTMLDivElement>(null);
   const previous = useRef<{ keys: Set<string>; connected: boolean }>();
   const placementInput = useRef<"touch" | "pointer" | "keyboard">();
+  const emptyTouch = useRef<{ id: number; x: number; y: number }>();
+  const lastEmptyTouch = useRef<{ x: number; y: number; time: number }>();
   const coarsePointer = useMemo(() => matchMedia("(hover: none) and (pointer: coarse)"), []);
   const { buildings, roads } = snapshot;
   const [hover, setHover] = useState<{ anchor: BuildCostAnchor; revision: number; camera: BoardCamera }>();
   const [placementPreview, setPlacementPreview] = useState<PlacementPreview>();
+  const [placementNotice, setPlacementNotice] = useState<{ text: string; x: number; y: number; time: number; camera: BoardCamera }>();
+  const noticeFading = !!placementNotice && placementNotice.camera !== camera;
   const [roadHover, setRoadHover] = useState<{ edge: string; ownerId: string; x: number; y: number; camera: BoardCamera }>();
 
   useLayoutEffect(() => {
@@ -134,6 +138,123 @@ export const BoardPieces = memo(function BoardPieces({ board, width, height, top
     setHover(undefined);
     setPlacementPreview(undefined);
   }
+
+  function placementProblem(kind: BuildKind, target: string) {
+    if (snapshot.supply[kind] === 0) return `No ${kind}s left to build`;
+    if (kind === "road") {
+      if (roads.some(({ edge }) => edge === target)) return "There’s already a road here";
+      if (!preview.road.includes(target)) return snapshot.setup
+        ? "Place the road next to your new settlement" : "Connect the road to your network";
+    } else {
+      const building = buildings.find(({ vertex }) => vertex === target);
+      if (kind === "city" && (building?.ownerId !== snapshot.yourId || building.kind !== "settlement")) {
+        return "Build a city on one of your settlements";
+      }
+      if (kind === "settlement") {
+        if (building) return "There’s already a building here";
+        const tooClose = [...edges.values()].some(({ from, to }) =>
+          (from.id === target && buildings.some(({ vertex }) => vertex === to.id)) ||
+          (to.id === target && buildings.some(({ vertex }) => vertex === from.id)));
+        if (tooClose) return "Too close to another building";
+      }
+    }
+    return `You can’t build a ${kind} here`;
+  }
+
+  useEffect(() => {
+    if (!placementNotice) return;
+    const timer = window.setTimeout(() => setPlacementNotice(undefined), noticeFading ? 150 : 1800);
+    return () => window.clearTimeout(timer);
+  }, [placementNotice, noticeFading]);
+
+  useEffect(() => {
+    const overlay = layer.current;
+    const viewport = overlay?.closest(".board-viewport");
+    if (!overlay || !viewport || !connected || !kinds.length) return;
+
+    function explainMiss(event: Event) {
+      if (!(event instanceof MouseEvent) || event.defaultPrevented ||
+          !(event.target instanceof Element) || event.target.closest("button")) return;
+      const bounds = layer.current?.getBoundingClientRect();
+      if (!bounds) return;
+      const zoom = bounds.width / width;
+      if (!zoom) return;
+      const x = event.clientX;
+      const y = event.clientY;
+      const distance = (vertex: Vertex) => {
+        const spot = point(vertex);
+        return Math.hypot(x - bounds.left - spot.x * zoom, y - bounds.top - spot.y * zoom);
+      };
+      let nearest: { kind: BuildKind; target: string; distance: number } | undefined;
+      for (const kind of kinds) {
+        const spots = kind === "road" ? [...edges.values()].map(({ id, from, to }) =>
+          ({ id, x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 })) : vertices.values();
+        for (const spot of spots) {
+          if (!selection && kind !== "road") {
+            const ownSettlement = buildings.some(({ vertex, ownerId, kind }) =>
+              vertex === spot.id && ownerId === snapshot.yourId && kind === "settlement");
+            if ((kind === "city") !== ownSettlement) continue;
+          }
+          const gap = distance(spot);
+          if (!nearest || gap < nearest.distance) nearest = { kind, target: spot.id, distance: gap };
+        }
+      }
+      const touch = event instanceof PointerEvent && event.pointerType === "touch";
+      const reach = touch ? Math.max(22, Math.min(34, scale * zoom * 0.4)) : Math.max(12, Math.min(28, scale * zoom * 0.3));
+      if (nearest && nearest.distance <= reach &&
+          !canPlacePiece(nearest.kind, nearest.target)) {
+        setPlacementNotice({ text: placementProblem(nearest.kind, nearest.target), x, y, time: performance.now(), camera });
+      }
+    }
+
+    function startTouch(event: Event) {
+      if (!(event instanceof PointerEvent) || event.pointerType !== "touch") return;
+      emptyTouch.current = event.isPrimary && event.target instanceof Element && !event.target.closest("button")
+        ? { id: event.pointerId, x: event.clientX, y: event.clientY } : undefined;
+    }
+
+    function cancelTouch() {
+      emptyTouch.current = undefined;
+    }
+
+    function moveTouch(event: Event) {
+      const start = emptyTouch.current;
+      if (event instanceof PointerEvent && start?.id === event.pointerId &&
+          Math.hypot(event.clientX - start.x, event.clientY - start.y) > 8) cancelTouch();
+    }
+
+    function finishTouch(event: Event) {
+      const start = emptyTouch.current;
+      if (!(event instanceof PointerEvent) || start?.id !== event.pointerId) return;
+      cancelTouch();
+      if (Math.hypot(event.clientX - start.x, event.clientY - start.y) <= 8) {
+        lastEmptyTouch.current = { x: event.clientX, y: event.clientY, time: performance.now() };
+        explainMiss(event);
+      }
+    }
+
+    function explainClick(event: Event) {
+      if (event instanceof PointerEvent && event.pointerType === "touch") return;
+      const touch = lastEmptyTouch.current;
+      // Some mobile WebViews follow pointerup with a plain MouseEvent click.
+      if (event instanceof MouseEvent && touch && performance.now() - touch.time < 500 &&
+          Math.hypot(event.clientX - touch.x, event.clientY - touch.y) <= 8) return;
+      explainMiss(event);
+    }
+
+    viewport.addEventListener("click", explainClick);
+    viewport.addEventListener("pointerdown", startTouch);
+    viewport.addEventListener("pointermove", moveTouch);
+    viewport.addEventListener("pointerup", finishTouch);
+    viewport.addEventListener("pointercancel", cancelTouch);
+    return () => {
+      viewport.removeEventListener("click", explainClick);
+      viewport.removeEventListener("pointerdown", startTouch);
+      viewport.removeEventListener("pointermove", moveTouch);
+      viewport.removeEventListener("pointerup", finishTouch);
+      viewport.removeEventListener("pointercancel", cancelTouch);
+    };
+  });
 
   useEffect(() => {
     if (!touchPreviewActive) return;
@@ -255,21 +376,32 @@ export const BoardPieces = memo(function BoardPieces({ board, width, height, top
             if (!picked) return;
             const confirmed = previewed?.touch && previewed.kind === picked.kind && previewed.target === picked.target;
             const canPlace = canPlacePiece(picked.kind, picked.target);
-            if (touch && !snapshot.setup && !confirmed && (!selection || !canPlace)) {
+            if (!canPlace && !canAffordMatchBuild(snapshot, picked.kind)) {
+              setPlacementNotice(undefined);
+              setPlacementPreview({ ...picked, revision: snapshot.revision, camera, touch: touch ? true : undefined });
+              showCost(picked.kind, button);
+              return;
+            }
+            if (!canPlace) {
+              const rect = button.getBoundingClientRect();
+              clearPreview();
+              setPlacementNotice({ text: placementProblem(picked.kind, picked.target),
+                x: rect.left + rect.width / 2, y: rect.top + rect.height / 2, time: performance.now(), camera });
+              return;
+            }
+            if (touch && !snapshot.setup && !confirmed && !selection) {
               setPlacementPreview({ ...picked, revision: snapshot.revision, camera, touch: true });
               showCost(picked.kind, button);
               return;
             }
-            if (canPlace) {
-              clearPreview();
-              selectTarget(picked.kind, picked.target);
-            }
+            clearPreview();
+            setPlacementNotice(undefined);
+            selectTarget(picked.kind, picked.target);
           }}
           onPointerEnter={trackPointer}
           onPointerMove={trackPointer}
           onPointerDown={(event) => {
             placementInput.current = event.pointerType === "touch" || coarsePointer.matches ? "touch" : "pointer";
-            if (placementInput.current === "pointer") clearPreview();
           }}
           onTouchStart={() => { placementInput.current = "touch"; }}
           onPointerCancel={clearPreview}
@@ -284,6 +416,16 @@ export const BoardPieces = memo(function BoardPieces({ board, width, height, top
       })}
       {hover && previewed && hover.revision === snapshot.revision && hover.camera === camera &&
         <BuildCost anchor={hover.anchor} snapshot={snapshot} />}
+      {createPortal(<div role="status" className="board-placement-status" data-fading={noticeFading || undefined}>
+        {placementNotice && <span key={placementNotice.time}
+          style={{
+            left: `clamp(var(--placement-notice-edge), ${placementNotice.x}px, calc(100vw - var(--placement-notice-edge)))`,
+            top: placementNotice.y,
+          }}
+          data-below={placementNotice.y < 100 || undefined}>
+          {placementNotice.text}
+        </span>}
+      </div>, document.body)}
       {moveRobber && snapshot.robberStep?.type === "move" && snapshot.robberStep.targets.map((target) => {
         const tile = board.tiles.find((tile) => samePosition(tile, target));
         if (!tile) return null;

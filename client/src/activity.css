@@ -155,6 +155,10 @@ body {
   gap: 0.75rem;
 }
 
+.match-connection-emblem {
+  position: relative;
+}
+
 .match-connection-logo {
   display: block;
   inline-size: min(9rem, 38dvh);
@@ -165,14 +169,6 @@ body {
 
 .match-connection p {
   margin: 0;
-}
-
-.match-connection-spinner {
-  inline-size: 1.5rem;
-  aspect-ratio: 1;
-  border: 2px solid var(--setup-border);
-  border-block-start-color: var(--dark-text);
-  border-radius: 50%;
 }
 
 .activity[data-lobby],
@@ -189,8 +185,26 @@ body {
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .match-connection:not(.match-connection-exit) .match-connection-spinner {
-    animation: match-connection-spin 850ms linear infinite;
+  .match-connection:not(.match-connection-exit) .match-connection-emblem[data-loading] {
+    --logo-cycle: 1.08s;
+  }
+
+  .match-connection:not(.match-connection-exit) .match-connection-emblem[data-loading] .match-connection-logo {
+    --button-pulse-scale: 1.05;
+    animation: roll-button-pulse var(--logo-cycle) ease-in-out infinite;
+  }
+
+  .match-connection:not(.match-connection-exit) .match-connection-emblem[data-loading]::after {
+    --button-ring-scale: 1.35;
+    --button-ring-opacity: 0.75;
+    content: "";
+    position: absolute;
+    inset: 18% 21%;
+    background: var(--accent-gold);
+    clip-path: polygon(50% 0%, 100% 25%, 100% 75%, 50% 100%, 0% 75%, 0% 25%, 50% 0%,
+      50% 2%, 2% 26%, 2% 74%, 50% 98%, 98% 74%, 98% 26%, 50% 2%);
+    pointer-events: none;
+    animation: roll-button-ring var(--logo-cycle) ease-out infinite;
   }
 
   .match-connection-exit {
@@ -209,10 +223,6 @@ body {
   .activity[data-lobby] .new-game-dialog:not(.new-game-confirmation):modal::backdrop {
     animation: match-lobby-backdrop-in var(--match-entry-fade-duration) ease-out;
   }
-}
-
-@keyframes match-connection-spin {
-  to { transform: rotate(1turn); }
 }
 
 @keyframes match-connection-fade {

@@ -29,8 +29,9 @@ const compactRailQuery = "(width < 960px), (pointer: coarse) and (height <= 600p
 function ConnectionStatus({ message }: { message?: string }) {
   return (
     <>
-      <img className="match-connection-logo" src={`${import.meta.env.BASE_URL}match-logo.png`} alt="" />
-      {!message && <span className="match-connection-spinner" aria-hidden="true" />}
+      <span className="match-connection-emblem" data-loading={!message || undefined}>
+        <img className="match-connection-logo" src={`${import.meta.env.BASE_URL}match-logo.png`} alt="" />
+      </span>
       <p>{message ?? "Connecting to match…"}</p>
     </>
   );

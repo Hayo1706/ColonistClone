@@ -79,6 +79,7 @@ export function PlayerHand({ hand, pickResource, canPick, resourceActionLabel = 
             label={developmentCards[card]}
             color={developmentCardColor}
             count={hand.development[card] ?? 0}
+            dimFace={card !== "bonusPoint" && developmentAvailability?.[card] !== "ready"}
             animationTarget={`hand-development-${card}`}
             details={[effects[card], lockMessage(card)].filter(Boolean).join(" ")}
             inspect={(element) => {

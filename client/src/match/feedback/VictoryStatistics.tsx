@@ -26,33 +26,35 @@ export function VictoryStatistics({ statistics, players }: { statistics?: MatchS
 
   return (
     <>
-      <table className="victory-table victory-statistics-table" aria-label="Match statistics by player">
-        <thead>
-          <tr>
-            <th scope="col">Statistic</th>
-            {players.map(({ id, name }, seat) => <th key={id} scope="col"><PlayerName name={name} seat={seat} /></th>)}
-          </tr>
-        </thead>
-        <tbody>
-          <tr>
-            <th scope="row">Total time spent</th>
-            {players.map(({ id }) => <td key={id}>{turnTimeMs ? formatDuration(turnTimeMs[id] ?? 0) : "Unavailable"}</td>)}
-          </tr>
-          {statistics && rows.map(({ label, values, decimals }) => {
-            const highest = Math.max(0, ...values);
-            return (
-              <tr key={label}>
-                <th scope="row">{label}</th>
-                {values.map((value, seat) => (
-                  <td key={players[seat].id} data-leader={value > 0 && value === highest || undefined}>
-                    {decimals ? value.toFixed(1) : value}
-                  </td>
-                ))}
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
+      <div className="victory-horizontal-scroll" role="region" aria-label="Player statistics table" tabIndex={0}>
+        <table className="victory-table victory-statistics-table" aria-label="Match statistics by player">
+          <thead>
+            <tr>
+              <th scope="col">Statistic</th>
+              {players.map(({ id, name }, seat) => <th key={id} scope="col"><PlayerName name={name} seat={seat} /></th>)}
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th scope="row">Total time spent</th>
+              {players.map(({ id }) => <td key={id}>{turnTimeMs ? formatDuration(turnTimeMs[id] ?? 0) : "Unavailable"}</td>)}
+            </tr>
+            {statistics && rows.map(({ label, values, decimals }) => {
+              const highest = Math.max(0, ...values);
+              return (
+                <tr key={label}>
+                  <th scope="row">{label}</th>
+                  {values.map((value, seat) => (
+                    <td key={players[seat].id} data-leader={value > 0 && value === highest || undefined}>
+                      {decimals ? value.toFixed(1) : value}
+                    </td>
+                  ))}
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
       <div className="victory-statistics-details">
         {startedAt !== undefined && finishedAt !== undefined && <p>Match duration {formatDuration(finishedAt - startedAt)}</p>}
         <p className="victory-statistics-note">

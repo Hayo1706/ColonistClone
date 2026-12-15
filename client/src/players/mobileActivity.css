@@ -21,6 +21,9 @@
     --mobile-rail-gap: clamp(0.25rem, 0.8dvh, 0.55rem);
     --mobile-log-width: clamp(5.5rem, 31vw, 15rem);
     --mobile-bank-padding: 6px;
+    --mobile-menu-width: min(26rem, calc(100dvw - var(--window-left-inset) - var(--window-right-inset)));
+    --mobile-menu-x: calc(50dvw + (var(--window-left-inset) - var(--window-right-inset)) / 2);
+    --mobile-menu-y: calc(50dvh + (var(--window-block-inset) - var(--window-bottom-inset)) / 2);
     overflow: clip;
   }
 
@@ -176,14 +179,15 @@
   }
 
   .activity[data-player-rail] .scoreboard [data-trade-dock]:has(.trade-offers) {
-    inset: 50% auto auto 50%;
-    inline-size: min(22rem, calc(100dvw - var(--window-left-inset) - var(--window-right-inset)));
+    inset: var(--mobile-menu-y) auto auto var(--mobile-menu-x);
+    inline-size: var(--mobile-menu-width);
     block-size: auto;
     min-block-size: 0;
     transform: translate(-50%, -50%);
   }
 
   .activity[data-player-rail] [data-trade-dock] .trade-offers {
+    --card-width: clamp(1.7rem, 6vw, 2.4rem);
     container-type: inline-size;
     max-block-size: calc(100dvh - var(--window-block-inset) - var(--window-bottom-inset));
   }
@@ -235,10 +239,19 @@
 
   .activity[data-player-rail] :is(.match-footer .discard-menu, .turn-victims) {
     position: fixed;
-    inset: 50% auto auto 50%;
+    inset: var(--mobile-menu-y) auto auto var(--mobile-menu-x);
     max-block-size: calc(100dvh - var(--window-block-inset) - var(--window-bottom-inset));
     overflow: auto;
     transform: translate(-50%, -50%);
+  }
+
+  .activity[data-player-rail] .match-footer .discard-menu {
+    --picker-width: var(--mobile-menu-width);
+  }
+
+  .activity[data-player-rail] .match-footer .discard-menu .resource-pick-options {
+    --hand-card-gap: 0.3rem;
+    --card-width: min(3.75rem, var(--picker-card-width));
   }
 
   .activity[data-player-rail] .turn-victims {

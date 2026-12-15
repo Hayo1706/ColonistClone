@@ -31,28 +31,24 @@
 .victory-results {
   --victory-player-count: 2;
   --victory-section-inset: 0.85rem;
-  container-type: inline-size;
   flex: 1 1 0;
   min-block-size: 0;
   margin-block-end: 0.75rem;
   padding-block-start: 0.75rem;
-  overflow: auto;
+  overflow: hidden auto;
   scrollbar-gutter: stable;
   scroll-behavior: smooth;
 }
 
-.victory-results :is(.victory-section-title, .victory-dice, .victory-statistics-details) {
-  position: sticky;
-  inset-inline-start: var(--victory-section-inset);
-}
-
-.victory-results :is(.victory-dice, .victory-statistics-details) {
-  inline-size: calc(100cqi - 2 * var(--victory-section-inset) - 2px);
+.victory-horizontal-scroll {
+  min-inline-size: 0;
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
 }
 
 .victory-section {
   box-sizing: border-box;
-  min-inline-size: calc(13rem + 6.5rem * var(--victory-player-count) + 2 * var(--victory-section-inset) + 2px);
+  min-inline-size: 0;
   margin-block-end: 1.4rem;
   padding: var(--victory-section-inset);
   border: 1px solid var(--setup-inset-border);
@@ -63,6 +59,7 @@
 .victory-table {
   --winner-seat-color: var(--accent-gold);
   inline-size: 100%;
+  min-inline-size: calc(13rem + 6.5rem * var(--victory-player-count));
   table-layout: fixed;
   border-collapse: separate;
   border-spacing: 0;
@@ -192,6 +189,7 @@
 
 .victory-dice-bars {
   display: grid;
+  min-inline-size: 22rem;
   grid-template-columns: repeat(11, minmax(0, 1fr));
   gap: 0.2rem;
   margin: 0;

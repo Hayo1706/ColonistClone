@@ -580,10 +580,6 @@
   cursor: default;
 }
 
-.activity[data-your-turn="true"] .card-stack:has(.card-action:disabled .development-icon) {
-  filter: grayscale(1);
-}
-
 .card-action:disabled:has(.development-icon) {
   pointer-events: none;
 }

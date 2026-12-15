@@ -26,18 +26,20 @@ function DiceHistory({ counts, lastRolledTurn }: { counts: Record<number, number
       <figcaption>{total} recorded</figcaption>
       {total > 0 ? <>
         <div className="victory-dice-legend"><span>Actual</span><span>Expected with two dice</span></div>
-        <ol className="victory-dice-bars" aria-label="Actual and expected rolls by dice total">
-          {bars.map(({ number, actual, expected }) => (
-            <li key={number} title={`${number} · ${actual} actual, ${expected.toFixed(1)} expected`}
-              aria-label={`${number}, ${actual} actual, ${expected.toFixed(1)} expected`}>
-              <div className="victory-dice-column" aria-hidden="true">
-                <span className="victory-dice-expected" style={{ height: `${100 * expected / peak}%` }} />
-                <span className="victory-dice-actual" style={{ height: `${100 * actual / peak}%` }} />
-              </div>
-              <span aria-hidden="true">{number}</span>
-            </li>
-          ))}
-        </ol>
+        <div className="victory-horizontal-scroll" role="region" aria-label="Dice roll chart" tabIndex={0}>
+          <ol className="victory-dice-bars" aria-label="Actual and expected rolls by dice total">
+            {bars.map(({ number, actual, expected }) => (
+              <li key={number} title={`${number} · ${actual} actual, ${expected.toFixed(1)} expected`}
+                aria-label={`${number}, ${actual} actual, ${expected.toFixed(1)} expected`}>
+                <div className="victory-dice-column" aria-hidden="true">
+                  <span className="victory-dice-expected" style={{ height: `${100 * expected / peak}%` }} />
+                  <span className="victory-dice-actual" style={{ height: `${100 * actual / peak}%` }} />
+                </div>
+                <span aria-hidden="true">{number}</span>
+              </li>
+            ))}
+          </ol>
+        </div>
       </> : <small>No dice rolls recorded.</small>}
       {total < lastRolledTurn && <small>Earlier rolls from this match are unavailable.</small>}
     </figure>
@@ -83,32 +85,34 @@ export function VictoryDialog({ winnerId, players, statistics, rollCounts = {}, 
         style={{ "--victory-player-count": players.length } as CSSProperties}>
         <section className="victory-section" aria-labelledby="victory-points">
           <h3 className="victory-section-title" id="victory-points" tabIndex={-1}>Points</h3>
-          <table className="victory-table" aria-label="Final score breakdown">
-            <thead>
-              <tr>
-                <th scope="col">Points from</th>
-                {players.map(({ id, name }, index) => (
-                  <th key={id} scope="col" style={{ "--winner-seat-color": seatColor(index) } as CSSProperties}>
-                    <span className="victory-seat" aria-hidden="true" /><PlayerName name={name} seat={index} />
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {scoreCategories.map(([category, label]) => (
-                <tr key={category}>
-                  <th scope="row">{label}</th>
-                  {players.map(({ id, finalScore }) => <td key={id}>{finalScore?.[category] ?? "–"}</td>)}
+          <div className="victory-horizontal-scroll" role="region" aria-label="Points table" tabIndex={0}>
+            <table className="victory-table" aria-label="Final score breakdown">
+              <thead>
+                <tr>
+                  <th scope="col">Points from</th>
+                  {players.map(({ id, name }, index) => (
+                    <th key={id} scope="col" style={{ "--winner-seat-color": seatColor(index) } as CSSProperties}>
+                      <span className="victory-seat" aria-hidden="true" /><PlayerName name={name} seat={index} />
+                    </th>
+                  ))}
                 </tr>
-              ))}
-            </tbody>
-            <tfoot>
-              <tr>
-                <th scope="row">Total</th>
-                {players.map(({ id, points }) => <td key={id} data-winner={id === winnerId || undefined}>{points}</td>)}
-              </tr>
-            </tfoot>
-          </table>
+              </thead>
+              <tbody>
+                {scoreCategories.map(([category, label]) => (
+                  <tr key={category}>
+                    <th scope="row">{label}</th>
+                    {players.map(({ id, finalScore }) => <td key={id}>{finalScore?.[category] ?? "–"}</td>)}
+                  </tr>
+                ))}
+              </tbody>
+              <tfoot>
+                <tr>
+                  <th scope="row">Total</th>
+                  {players.map(({ id, points }) => <td key={id} data-winner={id === winnerId || undefined}>{points}</td>)}
+                </tr>
+              </tfoot>
+            </table>
+          </div>
         </section>
         <section className="victory-section" aria-labelledby="victory-rolls">
           <h3 className="victory-section-title" id="victory-rolls" tabIndex={-1}>Dice rolls</h3>
