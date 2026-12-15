@@ -29,6 +29,7 @@ const compactRailQuery = "(width < 960px), (pointer: coarse) and (height <= 600p
 function ConnectionStatus({ message }: { message?: string }) {
   return (
     <>
+      <img className="match-connection-logo" src={`${import.meta.env.BASE_URL}match-logo.png`} alt="" />
       {!message && <span className="match-connection-spinner" aria-hidden="true" />}
       <p>{message ?? "Connecting to match…"}</p>
     </>
@@ -211,6 +212,7 @@ export function ActivityApp() {
   return (
     <main ref={activity} className="activity" data-your-turn={yourTurn && !snapshot?.setup}
       data-player-rail
+      data-discord={inDiscord || undefined}
       data-reverse-setup={snapshot?.setup && snapshot.setup.index >= snapshot.seatCount ? true : undefined}
       data-lobby={lobby || undefined}
       data-stacked-scoreboard={stackedScoreboard || undefined}>
