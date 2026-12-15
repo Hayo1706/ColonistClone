@@ -404,13 +404,15 @@
 
 @media (prefers-reduced-motion: no-preference) {
   .player-rail-dice[data-center] .turn-roll--clickable,
-  .match-end-turn:enabled {
+  .match-end-turn:enabled,
+  .new-game-start:enabled {
     position: relative;
     animation: roll-button-pulse 1.4s ease-in-out infinite;
   }
 
   .player-rail-dice[data-center] .turn-roll--clickable::after,
-  .match-end-turn:enabled::after {
+  .match-end-turn:enabled::after,
+  .new-game-start:enabled::after {
     content: "";
     position: absolute;
     inset: 0;

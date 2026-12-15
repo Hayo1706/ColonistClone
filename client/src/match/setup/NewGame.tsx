@@ -123,6 +123,13 @@ export function NewGame({ settings, players, seatedPlayers, viewerId, apiRoot, c
     if (editable) change({ settings });
   }
 
+  const gameActions = (
+    <>
+      {(!required || readOnly) && <button type="button" onClick={() => dialog.current?.close()}>Cancel</button>}
+      <button type="submit" className="end-turn-button new-game-start" disabled={!canStart}>New Game</button>
+    </>
+  );
+
   return (
     <div className="new-game">
       <button type="button" className="match-settings-trigger game-settings-trigger"
@@ -136,8 +143,11 @@ export function NewGame({ settings, players, seatedPlayers, viewerId, apiRoot, c
         onCancel={(event) => { if (required && !readOnly) event.preventDefault(); }}>
         <form onSubmit={submit}>
           <header className="new-game-heading">
-            <h2 id="new-game-title">New Game</h2>
-            {readOnly && <p>Spectating</p>}
+            <div>
+              <h2 id="new-game-title">New Game</h2>
+              {readOnly && <p>Spectating</p>}
+            </div>
+            <div className="new-game-actions new-game-heading-actions">{gameActions}</div>
           </header>
           <fieldset className="new-game-fields" disabled={!editable}>
             <fieldset className="new-game-settings">
@@ -191,10 +201,7 @@ export function NewGame({ settings, players, seatedPlayers, viewerId, apiRoot, c
               </div>
             </fieldset>
           </fieldset>
-          <div className="new-game-actions new-game-footer">
-            {(!required || readOnly) && <button type="button" onClick={() => dialog.current?.close()}>Close</button>}
-            <button type="submit" className="end-turn-button" disabled={!canStart}>New Game</button>
-          </div>
+          <div className="new-game-actions new-game-footer">{gameActions}</div>
           <PolicyLinks />
           {message && <p role="alert">{message}</p>}
         </form>

@@ -169,6 +169,20 @@
   margin: 0;
 }
 
+.new-game-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem 1rem;
+  padding-block: 0.25rem;
+}
+
+.new-game-heading-actions {
+  margin-inline-start: auto;
+  padding-inline-end: 0.45rem;
+}
+
 .new-game-heading h2 {
   color: var(--accent-gold);
   font-size: 1.55rem;
