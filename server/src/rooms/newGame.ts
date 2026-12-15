@@ -3,7 +3,7 @@ import { defaultExpansionId, expansions, mapForExpansion, validExpansionId } fro
 import { createBoard } from "../board/createBoard";
 import { findBoardLayout, getDefaultBoardLayout } from "../board/findBoardLayout";
 import { createMatch, emptyHand, type MatchState } from "../game/turn/turns";
-import { botForDraftSlot, defaultMatchSettings, dryStreakThreshold, isMatchBot, matchConfig, portCityOneToOneEnabled, validMatchSettings, validSeatCount, type GameSetupChange, type MatchAction, type MatchPlayer, type MatchSettings } from "../../../shared/match";
+import { botForDraftSlot, defaultMatchSettings, draftBotCount, dryStreakThreshold, isMatchBot, matchConfig, portCityOneToOneEnabled, validMatchSettings, validSeatCount, type GameSetupChange, type MatchAction, type MatchPlayer, type MatchSettings } from "../../../shared/match";
 
 export const matchLifetimeMs = 2 * 60 * 60 * 1000;
 
@@ -77,6 +77,10 @@ export function updateGameSetup(state: MatchState, change: GameSetupChange, rost
       const bot = botForDraftSlot(id);
       if ((!available.has(id) && !bot) || ids.has(bot?.id ?? id)) return false;
       ids.add(bot?.id ?? id);
+    }
+    const previousLineup = previous.seatLineup ?? state.players.map(({ id }) => id);
+    if (change.seatCount === undefined && draftBotCount(change.seatLineup) !== draftBotCount(previousLineup)) {
+      delete draft.seatCount;
     }
     draft.seatLineup = change.seatLineup;
   }

@@ -171,6 +171,11 @@ export function botForDraftSlot(id: string): MatchPlayer | undefined {
   const slot = /^bot:([1-8])$/.exec(id)?.[1];
   if (slot) return { id: `playtest-bot-${slot}`, name: `Bot ${slot}` };
 }
+
+export function draftBotCount(lineup: readonly (string | null)[]) {
+  return lineup.filter((id) => id !== null && (isMatchBot(id) || botForDraftSlot(id))).length;
+}
+
 type PlayerAward = { count: number; held: boolean };
 export type PlayerAwards = { longestRoad: PlayerAward; largestArmy: PlayerAward };
 export const awardMinimums = { longestRoad: 5, largestArmy: 3 } as const;

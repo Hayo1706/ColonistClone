@@ -2,7 +2,7 @@ import { PolicyLinks } from "../../PolicyLinks";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { defaultExpansionId, expansions, mapForExpansion } from "../../../../shared/expansions";
 import {
-  botForDraftSlot, defaultMatchSettings, dryStreakThreshold, isMatchBot, matchConfig, matchSettingsBounds, portCityOneToOneEnabled, validMatchSettings, validSeatCount,
+  botForDraftSlot, defaultMatchSettings, draftBotCount, dryStreakThreshold, isMatchBot, matchConfig, matchSettingsBounds, portCityOneToOneEnabled, validMatchSettings, validSeatCount,
   type GameSetupChange, type GameSetupDraft, type MatchPlayer, type MatchSettings,
 } from "../../../../shared/match";
 import { SeatPicker } from "./SeatPicker";
@@ -67,7 +67,8 @@ export function NewGame({ settings, players, seatedPlayers, viewerId, apiRoot, c
   const confirmedLineup = seatLineup(players, seatedPlayers, draft?.seatLineup);
   const slots = awaitingLineup ? seatLineup(players, seatedPlayers, pendingLineup.slots) : confirmedLineup;
   const occupied = slots.filter((id) => id !== null);
-  const manualSeats = draft?.seatCount;
+  const botCountChanged = awaitingLineup && draftBotCount(slots) !== draftBotCount(confirmedLineup);
+  const manualSeats = botCountChanged ? undefined : draft?.seatCount;
   const seats = manualSeats ?? Math.max(matchConfig.minSeatCount, occupied.length);
   const lineup = manualSeats === undefined ? [...occupied, ...slots.filter((id) => id === null)] : slots;
   const bots = seatedPlayers.filter(({ id }) => isMatchBot(id));
