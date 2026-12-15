@@ -211,6 +211,7 @@ export function ActivityApp() {
   return (
     <main ref={activity} className="activity" data-your-turn={yourTurn && !snapshot?.setup}
       data-player-rail
+      data-reverse-setup={snapshot?.setup && snapshot.setup.index >= snapshot.seatCount ? true : undefined}
       data-lobby={lobby || undefined}
       data-stacked-scoreboard={stackedScoreboard || undefined}>
       <div className="match-bars">

@@ -319,8 +319,13 @@
   pointer-events: none;
 }
 
-.activity[data-player-rail] .scoreboard .opponent:has(~ [data-seat-active])::before {
+.activity[data-player-rail]:not([data-reverse-setup]) .scoreboard .opponent:has(~ [data-seat-active])::before,
+.activity[data-player-rail][data-reverse-setup] .scoreboard [data-seat-active] ~ .opponent::before {
   background: #fff3a0;
+}
+
+.activity[data-reverse-setup] {
+  --rail-fill-origin: bottom;
 }
 
 .activity[data-player-rail] .scoreboard .opponent:has(.player-rail-clock .turn-timer)::before {
@@ -476,7 +481,7 @@
 }
 
 .player-rail-clock .turn-timer::before {
-  background: linear-gradient(#fff3a0, #fff3a0) top / 100% calc(100% * var(--rail-progress)) no-repeat #806948;
+  background: linear-gradient(#fff3a0, #fff3a0) var(--rail-fill-origin, top) / 100% calc(100% * var(--rail-progress)) no-repeat #806948;
   transition: background-size 100ms linear;
 }
 
