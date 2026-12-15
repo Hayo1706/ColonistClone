@@ -25,11 +25,12 @@ const locked: Record<Exclude<DevelopmentStatus, "ready" | "turn" | "noTarget">, 
   bank: "Bank has fewer than 2 resources.",
 };
 
-export function PlayerHand({ hand, pickResource, canPick, resourceActionLabel = "Set aside", playDevelopment, developmentAvailability, children }: {
+export function PlayerHand({ hand, pickResource, canPick, resourceActionLabel = "Set aside", hideResourceTooltips, playDevelopment, developmentAvailability, children }: {
   hand: PrivateHand;
   pickResource?: (resource: Resource) => void;
   canPick?: (resource: Resource) => boolean;
   resourceActionLabel?: string;
+  hideResourceTooltips?: boolean;
   playDevelopment?: (card: PlayableDevelopmentCard) => void;
   developmentAvailability?: DevelopmentAvailability;
   children?: ReactNode;
@@ -64,7 +65,7 @@ export function PlayerHand({ hand, pickResource, canPick, resourceActionLabel = 
           const { label } = resources[resource];
           const count = hand.resources[resource] ?? 0;
           return (
-            <ResourceCardStack key={resource} resource={resource} count={count}
+            <ResourceCardStack key={resource} resource={resource} count={count} scoreboardTooltip={!hideResourceTooltips}
               action={pickResource ? {
                 label: `${resourceActionLabel} ${label}`, run: () => pickResource(resource),
                 disabled: count === 0 || canPick?.(resource) === false,

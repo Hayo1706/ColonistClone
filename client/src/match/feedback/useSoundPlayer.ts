@@ -4,18 +4,18 @@ export const defaultSoundVolume = 0.55;
 
 function createAudioContext() {
   try {
-    return new AudioContext({ latencyHint: "interactive" });
+    const Context = window.AudioContext ??
+      (window as Window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    return Context ? new Context() : undefined;
   } catch {
     return undefined;
   }
 }
 
 function createSoundPlayer(urls: readonly string[], foregroundUrls: readonly string[]) {
-  const context = createAudioContext();
-  const masterGain = context?.createGain();
-  const effectsGain = context?.createGain();
-  if (masterGain && context) masterGain.connect(context.destination);
-  if (effectsGain && masterGain) effectsGain.connect(masterGain);
+  let context: AudioContext | undefined;
+  let masterGain: GainNode | undefined;
+  let effectsGain: GainNode | undefined;
   const foreground = new Set(foregroundUrls);
   const controller = new AbortController();
   const decoded = new Map<string, AudioBuffer>();
@@ -35,22 +35,40 @@ function createSoundPlayer(urls: readonly string[], foregroundUrls: readonly str
     for (const clip of media.values()) clip.refreshVolume();
   }
 
-  if (context) {
-    for (const url of new Set(urls)) {
-      void fetch(url, { signal: controller.signal }).then(async (response) => {
-        if (!response.ok) return;
-        const buffer = await context.decodeAudioData(await response.arrayBuffer());
-        if (!controller.signal.aborted) decoded.set(url, buffer);
-      }).catch(() => undefined);
-    }
-  }
+  const assets = new Map([...new Set(urls)].map((url) => [url,
+    fetch(url, { signal: controller.signal })
+      .then((response) => response.ok ? response.arrayBuffer() : undefined)
+      .catch(() => undefined),
+  ]));
 
   function unlock() {
     if (masterVolume === 0) return;
     enabled = true;
-    if (context && context.state !== "running" && context.state !== "closed") {
-      void context.resume().catch(() => undefined);
+    if (!context) {
+      const audio = createAudioContext();
+      if (!audio) return;
+      context = audio;
+      masterGain = audio.createGain();
+      effectsGain = audio.createGain();
+      masterGain.gain.value = masterVolume;
+      effectsGain.gain.value = effectsVolume;
+      effectsGain.connect(masterGain).connect(audio.destination);
+      for (const [url, asset] of assets) {
+        void asset.then(async (bytes) => {
+          if (!bytes || controller.signal.aborted) return;
+          const buffer = await audio.decodeAudioData(bytes);
+          if (!controller.signal.aborted) decoded.set(url, buffer);
+        }).catch(() => undefined);
+      }
     }
+    if (context.state === "running" || context.state === "closed") return;
+    void context.resume().catch(() => undefined);
+    // Prime the output synchronously during the gesture in mobile WebViews.
+    const silence = context.createBufferSource();
+    silence.buffer = context.createBuffer(1, 1, context.sampleRate);
+    silence.connect(context.destination);
+    silence.onended = () => silence.disconnect();
+    silence.start();
   }
 
   function stop(keep?: string) {
@@ -152,7 +170,7 @@ export function useSoundPlayer(urls: readonly string[], foregroundUrls: readonly
     const current = createSoundPlayer(urls, foregroundUrls);
     player.current = current;
     // Touch release and click qualify as user gestures for iOS audio.
-    const gestures: Array<keyof WindowEventMap> = ["touchend", "click", "pointerdown", "keydown"];
+    const gestures: Array<keyof WindowEventMap> = ["touchend", "pointerup", "click", "keydown"];
     for (const gesture of gestures) window.addEventListener(gesture, current.unlock, true);
     return () => {
       for (const gesture of gestures) window.removeEventListener(gesture, current.unlock, true);

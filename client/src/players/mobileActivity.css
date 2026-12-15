@@ -113,13 +113,19 @@
   }
 
   .activity[data-player-rail] .scoreboard-center .resource-bank {
+    --bank-room: calc(100dvw - var(--window-left-inset) - var(--window-right-inset)
+      - var(--player-rail-width) - var(--mobile-log-width) - 2 * var(--mobile-rail-gap));
+    --bank-chrome: calc(0.6rem + 2px + 2 * var(--mobile-bank-padding));
     --card-width: min(
-      (100dvw - var(--window-left-inset) - var(--window-right-inset) - var(--player-rail-width)
-        - var(--mobile-log-width) - 2 * var(--mobile-rail-gap) - 0.6rem - 2px - 2 * var(--mobile-bank-padding)) / 6,
+      (var(--bank-room) - var(--bank-chrome)) / 6,
       (var(--rail-settings-height) - 2px - 2 * var(--mobile-bank-padding)) * (var(--card-aspect-ratio)));
+    --bank-center-slack: max(0px, (var(--bank-room) - var(--bank-chrome) - 6 * var(--card-width)) / 2);
     inline-size: max-content;
     justify-self: center;
     grid-template-rows: 1fr;
+    translate: clamp(calc(-1 * var(--bank-center-slack)),
+      (var(--window-right-inset) + var(--mobile-log-width) - var(--window-left-inset) - var(--player-rail-width)) / 2,
+      var(--bank-center-slack));
   }
 
   .activity[data-player-rail] .scoreboard-center .resource-bank h2 {

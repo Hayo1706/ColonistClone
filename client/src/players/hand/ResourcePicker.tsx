@@ -1,11 +1,10 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { copiesPerResource, resources, resourceTypes, type Resource } from "../../../../shared/board";
+import { copiesPerResource, resourceTypes, type Resource } from "../../../../shared/board";
 import {
   resourceCount, type DevelopmentAvailability, type PlayableDevelopmentCard, type PrivateHand, type ResourceCounts,
   type ResourceDevelopmentCard,
 } from "../../../../shared/match";
 import { selectedResource, validResourceSelection } from "../../../../shared/resourceSelection";
-import { ResourceCardStack } from "../cards/ResourceCardStack";
 import { PlayerHand } from "./PlayerHand";
 import { ResourceCardPicker } from "../cards/ResourceCardPicker";
 
@@ -103,32 +102,19 @@ function ResourcePickerSession({
 
   return (
     <PlayerHand hand={visibleHand} pickResource={closing ? tradeResource : isDiscard ? pick : undefined}
+      hideResourceTooltips={isDiscard}
       canPick={closing ? undefined : () => canSelect && total < required} resourceActionLabel={closing ? "Offer" : undefined}
       playDevelopment={playDevelopment} developmentAvailability={developmentAvailability}>
       <section className="discard-menu" aria-labelledby="resource-picker-title" ref={menu}
         data-closing={closing || undefined} aria-hidden={closing || undefined}>
         <h2 id="resource-picker-title">{titles[kind]}</h2>
         <p role="status">{total} of {required} selected ({required - total} left)</p>
-        {!isDiscard && <ResourceCardPicker label="Available resources" selected={selected} pick={pick}
+        <ResourceCardPicker label={isDiscard ? "Cards set aside" : "Available resources"} selected={selected} pick={pick}
+          actionLabel={isDiscard ? "Set aside" : undefined}
+          animationTarget={isDiscard ? (resource) => `discard-${resource}` : undefined}
           canPick={(resource) => canSelect && (selectsResourceType ||
             (total < required && (selected[resource] ?? 0) < limitFor(resource)))}
-          remove={selectsResourceType ? undefined : remove} removeDisabled={!canSelect} />}
-        {isDiscard && (
-          <ul className="card-row discard-selection" aria-label="Cards set aside">
-            {resourceTypes.map((resource) => {
-              const { label } = resources[resource];
-              const count = selected[resource] ?? 0;
-              return (
-                <ResourceCardStack key={resource} resource={resource} count={count}
-                  animationTarget={`discard-${resource}`}
-                  action={{
-                    label: `Return ${label} to hand`,
-                    run: () => remove(resource), disabled: !canSelect || count === 0,
-                  }} />
-              );
-            })}
-          </ul>
-        )}
+          remove={selectsResourceType ? undefined : remove} removeDisabled={!canSelect} />
         <button type="button" className="end-turn-button" disabled={!canSelect ||
           !(selectsResourceType ? selectedResource(selected) !== undefined : validResourceSelection(selected, required, available))}
           onClick={submit}>

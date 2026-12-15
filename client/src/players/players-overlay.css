@@ -511,19 +511,9 @@
 .match-footer .discard-menu .card-row {
   --picker-row-padding: 0.25rem;
   --picker-card-width: calc((100cqi - 2 * var(--picker-row-padding) - 4 * var(--hand-card-gap)) / 5);
-  --card-width: min(clamp(1.35rem, 6.8vw, 2.65rem), calc(var(--picker-card-width) - var(--picker-stack-space, 0px)));
+  --card-width: min(clamp(1.35rem, 6.8vw, 2.65rem), var(--picker-card-width));
   overflow: visible;
   padding-inline: var(--picker-row-padding);
-}
-
-.match-footer .discard-menu .discard-selection {
-  --stack-depth-limit: var(--hand-stack-depth);
-  --picker-stack-space: var(--stack-depth-limit);
-}
-
-.discard-selection .card-stack {
-  flex-basis: calc(var(--card-width) + var(--stack-depth-limit, 18px));
-  justify-items: start;
 }
 
 .discard-menu[data-closing] {
@@ -546,20 +536,39 @@
 }
 
 .resource-remove-card {
-  min-inline-size: 1.15rem;
-  margin-block-start: 0.18rem;
-  padding: 0.05rem 0.18rem;
+  display: grid;
+  place-items: center;
+  position: relative;
+  z-index: 1;
+  inline-size: 1.35rem;
+  block-size: 1.2rem;
+  margin-block-start: 0.25rem;
+  padding: 0;
   border: 1px solid var(--hud-border);
   border-radius: 0.25rem;
-  background: var(--hud-button);
-  color: var(--hud-text);
+  background: var(--setup-surface-deep);
+  color: var(--dark-text);
   font: inherit;
-  font-size: var(--hud-font-size);
+  font-size: 1rem;
+  font-weight: 700;
+  line-height: 1;
   cursor: pointer;
 }
 
-.resource-remove-card:disabled {
+.resource-remove-card[data-selected="false"] {
   visibility: hidden;
+}
+
+@media (pointer: coarse), (width < 960px) {
+  .resource-remove-card {
+    touch-action: manipulation;
+  }
+
+  .resource-remove-card:enabled::after {
+    content: "";
+    position: absolute;
+    inset: -0.15rem -0.3rem -0.3rem;
+  }
 }
 
 .card-action {
@@ -770,7 +779,7 @@
     + var(--cost-gap) * (var(--cost-card-count) - 1)) / 2);
   --cost-edge: calc(var(--cost-half) + 0.35rem);
   position: fixed;
-  z-index: var(--hover-popup-layer);
+  z-index: var(--tooltip-layer);
   left: clamp(var(--cost-edge), var(--cost-anchor), calc(100% - var(--cost-edge)));
   inline-size: max-content;
   transform: translate(-50%, calc(-100% - 0.35rem));

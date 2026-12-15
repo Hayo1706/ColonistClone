@@ -45,7 +45,7 @@ export function CardStack({
       aria-label={inspect && details && (!action || action.disabled) ? `${description}. ${details}` : action ? undefined : description}
       aria-description={typeof scoreboardTooltip === "string" ? scoreboardTooltip : undefined}
       data-card-target={animationTarget}
-      title={inspect || scoreboardTooltip ? undefined : description}
+      title={inspect || scoreboardTooltip !== undefined ? undefined : description}
       data-dim-face={dimFace || undefined}
       className={`card-stack${(muted ?? (count === 0 && !faceDown)) ? " card-stack--empty" : ""}`}
       style={style}

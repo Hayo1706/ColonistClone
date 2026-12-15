@@ -27,6 +27,7 @@
   --hover-popup-layer: 10;
   --card-flight-layer: calc(var(--hover-popup-layer) + 4);
   --dice-layer: calc(var(--card-flight-layer) + 1);
+  --tooltip-layer: calc(var(--dice-layer) + 1);
   font-family: system-ui, sans-serif;
   color: #f2f6ec;
   color-scheme: dark;
@@ -47,7 +48,7 @@
 
 .info-tooltip {
   position: fixed;
-  z-index: var(--hover-popup-layer);
+  z-index: var(--tooltip-layer);
   display: grid;
   gap: 0.12rem;
   align-items: center;
