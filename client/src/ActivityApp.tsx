@@ -1,6 +1,6 @@
 import { PolicyLinks } from "./PolicyLinks";
 import { apiRootFor } from "./apiUrls";
-import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { HexBoard } from "./board/HexBoard";
 import { useDiscordActivity } from "./discord/useDiscordActivity";
 import { Scoreboard } from "./players/scoreboard/Scoreboard";
@@ -60,6 +60,14 @@ export function ActivityApp() {
   const spectator = snapshot?.spectator === true;
   const victoryDialog = useRef<HTMLDialogElement>(null);
   const activity = useRef<HTMLElement>(null);
+  const boardPanel = useRef<HTMLElement>(null);
+  const gameStartRevision = snapshot?.gameStartRevision;
+  useLayoutEffect(() => {
+    const board = boardPanel.current;
+    if (!board || connecting || lobby || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const entrance = board.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 220, easing: "ease-out" });
+    return () => entrance.cancel();
+  }, [connecting, lobby, gameStartRevision]);
   const highlightHand = useCallback(() => {
     const highlight = activity.current?.querySelector(".hand-turn-highlight");
     if (!highlight) return;
@@ -243,7 +251,7 @@ export function ActivityApp() {
           </div>} />
       </div>
       {snapshot && !lobby ? (
-        <section className="board-panel" aria-label="Match board">
+        <section ref={boardPanel} className="board-panel" aria-label="Match board">
           <HexBoard board={snapshot.board} rolledNumber={snapshot.rollDeadline === undefined ? snapshot.roll?.total : undefined}
             robberLanded={robberLanded}
             pieces={{

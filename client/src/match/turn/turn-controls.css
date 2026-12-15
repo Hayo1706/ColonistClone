@@ -213,6 +213,11 @@
   margin: 0;
   padding: 0;
   accent-color: var(--accent-gold);
+  outline: none;
+}
+
+.new-game-dialog label:has(> input[type="range"]:focus-visible) > .new-game-slider-heading {
+  text-decoration: underline;
 }
 
 .new-game-slider-heading {
