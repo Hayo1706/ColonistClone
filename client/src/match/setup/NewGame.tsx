@@ -1,6 +1,6 @@
 import { PolicyLinks } from "../../PolicyLinks";
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type RefObject } from "react";
-import { defaultExpansionId, expansions, mapForExpansion } from "../../../../shared/expansions";
+import { defaultExpansionId, expansions, mapForExpansion, validExpansionId } from "../../../../shared/expansions";
 import {
   botForDraftSlot, defaultMatchSettings, draftBotCount, dryStreakThreshold, isMatchBot, matchConfig, matchSettingsBounds, portCityOneToOneEnabled, validMatchSettings, validSeatCount,
   type GameSetupChange, type GameSetupDraft, type MatchPlayer, type MatchSettings,
@@ -10,6 +10,14 @@ import { GameRules } from "./GameRules";
 import { MapPicker } from "./MapPicker";
 import { SettingsSlider } from "./SettingsSlider";
 import { TutorialBook } from "../tutorial/TutorialBook";
+import { readLocalPreference, writeLocalPreference } from "../../localPreferences";
+
+const gameSettingsKey = "colonist-game-settings";
+
+function savedGameSettings() {
+  const saved = readLocalPreference(gameSettingsKey);
+  if (validMatchSettings(saved) && (saved.expansionId === undefined || validExpansionId(saved.expansionId))) return saved;
+}
 
 const sliders = [
   { name: "maxCards", label: "Robber discard limit", min: matchSettingsBounds.maxCards.min, max: 50, unit: "cards" },
@@ -54,13 +62,14 @@ export function NewGame({ settings, players, seatedPlayers, viewerId, apiRoot, c
   const wasRequired = useRef(false);
   const previousGame = useRef(gameStartRevision);
   const [openCount, setOpenCount] = useState(0);
+  const [preferredSettings, setPreferredSettings] = useState(savedGameSettings);
   const [pendingLineup, setPendingLineup] = useState<{
     slots: (string | null)[];
     revision: number | undefined;
     gameRevision: number | undefined;
     message: string | undefined;
   }>();
-  const current = draft?.settings ?? settings;
+  const current = draft?.settings ?? preferredSettings ?? settings;
   const expansionId = current.expansionId ?? defaultExpansionId;
   const expansion = expansions[expansionId];
   const mapId = mapForExpansion(expansionId, current.mapId);
@@ -111,7 +120,7 @@ export function NewGame({ settings, players, seatedPlayers, viewerId, apiRoot, c
   function startGame(confirmReset?: true) {
     const next = { ...current, expansionId, mapId };
     if (!canStart || !validMatchSettings(next) || !validSeatCount(seats)) return;
-    start(next, seats, players.slice(0, seats).map(({ id }) => id), lineup, confirmReset);
+    if (start(next, seats, players.slice(0, seats).map(({ id }) => id), lineup, confirmReset)) rememberSettings(next);
   }
 
   function submit(event: FormEvent<HTMLFormElement>) {
@@ -121,8 +130,14 @@ export function NewGame({ settings, players, seatedPlayers, viewerId, apiRoot, c
     else startGame();
   }
 
-  function changeSettings(settings: Partial<MatchSettings>) {
-    if (editable) change({ settings });
+  function rememberSettings(next: MatchSettings) {
+    setPreferredSettings(next);
+    writeLocalPreference(gameSettingsKey, next);
+  }
+
+  function changeSettings(update: Partial<MatchSettings>) {
+    const next = { ...current, mapId, ...update };
+    if (editable && validMatchSettings(next) && change({ settings: next })) rememberSettings(next);
   }
 
   const gameActions = (

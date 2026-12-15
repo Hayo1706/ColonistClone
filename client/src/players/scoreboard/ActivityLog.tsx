@@ -3,9 +3,11 @@ import { resourceTypes, type Resource } from "../../../../shared/board";
 import type { ActivityLogEntry, MatchPlayer } from "../../../../shared/match";
 import { PlayerName } from "../PlayerName";
 import { InlineResourceCard } from "../cards/InlineResourceCard";
+import { readLocalPreference, writeLocalPreference } from "../../localPreferences";
 import "./activityLog.css";
 
 const resourceCountPattern = new RegExp(`\\b(\\d+) (${resourceTypes.join("|")})\\b`, "g");
+const activityLogKey = "colonist-activity-log-expanded";
 
 export function ActivityLog({ entries, players, currentTurn, tradeDock = false }: {
   entries: ActivityLogEntry[];
@@ -13,7 +15,10 @@ export function ActivityLog({ entries, players, currentTurn, tradeDock = false }
   currentTurn?: number;
   tradeDock?: boolean;
 }) {
-  const [expanded, setExpanded] = useState(tradeDock);
+  const [expanded, setExpanded] = useState(() => {
+    const saved = readLocalPreference(activityLogKey);
+    return typeof saved === "boolean" ? saved : tradeDock;
+  });
   const [crowded, setCrowded] = useState(false);
   const temporarilyCollapsed = tradeDock && crowded;
   const open = expanded && !temporarilyCollapsed;
@@ -94,7 +99,10 @@ export function ActivityLog({ entries, players, currentTurn, tradeDock = false }
     <section className="activity-log" aria-label="Match activity">
       <button ref={toggle} type="button" aria-expanded={open} aria-controls="match-activity-entries"
         disabled={temporarilyCollapsed} title={temporarilyCollapsed ? "Trade offers are using the available space" : undefined}
-        onClick={() => setExpanded((open) => !open)}>
+        onClick={() => {
+          setExpanded(!expanded);
+          writeLocalPreference(activityLogKey, !expanded);
+        }}>
         Activity log
         <span aria-hidden="true">{open ? "-" : "+"}</span>
       </button>
