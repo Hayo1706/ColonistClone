@@ -110,6 +110,7 @@ body {
 
 .activity {
   --window-block-inset: var(--window-inset);
+  --match-entry-fade-duration: 180ms;
   --settings-space: 8.5rem;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -143,7 +144,7 @@ body {
   text-align: center;
 }
 
-.match-connection [role="status"] {
+.match-connection-status {
   display: grid;
   justify-items: center;
   gap: 0.75rem;
@@ -161,14 +162,56 @@ body {
   border-radius: 50%;
 }
 
+.activity[data-lobby],
+.activity[data-lobby] .new-game-dialog::backdrop {
+  background: color-mix(in srgb, var(--dark-surface) 75%, black);
+}
+
+.activity[data-lobby] > .board-panel {
+  display: none;
+}
+
+.match-connection-exit {
+  display: none;
+}
+
 @media (prefers-reduced-motion: no-preference) {
-  .match-connection-spinner {
+  .match-connection:not(.match-connection-exit) .match-connection-spinner {
     animation: match-connection-spin 850ms linear infinite;
+  }
+
+  .match-connection-exit {
+    display: grid;
+    position: fixed;
+    inset: 0;
+    z-index: calc(var(--dice-layer) + 1);
+    pointer-events: none;
+    animation: match-connection-fade var(--match-entry-fade-duration) ease-out both;
+  }
+
+  .activity[data-lobby] .new-game-dialog:not(.new-game-confirmation):modal {
+    animation: match-lobby-dialog-in var(--match-entry-fade-duration) ease-out both;
+  }
+
+  .activity[data-lobby] .new-game-dialog:not(.new-game-confirmation):modal::backdrop {
+    animation: match-lobby-backdrop-in var(--match-entry-fade-duration) ease-out;
   }
 }
 
 @keyframes match-connection-spin {
   to { transform: rotate(1turn); }
+}
+
+@keyframes match-connection-fade {
+  to { opacity: 0; visibility: hidden; }
+}
+
+@keyframes match-lobby-dialog-in {
+  from { opacity: 0; }
+}
+
+@keyframes match-lobby-backdrop-in {
+  from { background: var(--dark-surface); }
 }
 
 .board-description {

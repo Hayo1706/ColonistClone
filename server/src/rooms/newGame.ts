@@ -78,9 +78,6 @@ export function updateGameSetup(state: MatchState, change: GameSetupChange, rost
       if ((!available.has(id) && !bot) || ids.has(bot?.id ?? id)) return false;
       ids.add(bot?.id ?? id);
     }
-    const previousLineup = previous.seatLineup ?? state.players.map(({ id }) => id);
-    const countBots = (lineup: (string | null)[]) => lineup.filter((id) => id !== null && (isMatchBot(id) || botForDraftSlot(id))).length;
-    if (change.seatCount === undefined && countBots(change.seatLineup) !== countBots(previousLineup)) delete draft.seatCount;
     draft.seatLineup = change.seatLineup;
   }
   if (change.previewCheats !== undefined) draft.previewCheats = change.previewCheats;

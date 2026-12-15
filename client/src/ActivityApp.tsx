@@ -26,6 +26,15 @@ import "./players/mobileActivity.css";
 
 const compactRailQuery = "(width < 960px)";
 
+function ConnectionStatus({ message }: { message?: string }) {
+  return (
+    <>
+      {!message && <span className="match-connection-spinner" aria-hidden="true" />}
+      <p>{message ?? "Connecting to match…"}</p>
+    </>
+  );
+}
+
 export function ActivityApp() {
   const inDiscord = new URLSearchParams(window.location.search).has("frame_id");
   const apiRoot = apiRootFor(inDiscord);
@@ -47,6 +56,7 @@ export function ActivityApp() {
   }, [act, canEndTurn, canRoll]);
   const { snapshot } = match;
   const connecting = (inDiscord || import.meta.env.DEV) && !match.connected;
+  const lobby = snapshot?.awaitingNewGame === true;
   const spectator = snapshot?.spectator === true;
   const victoryDialog = useRef<HTMLDialogElement>(null);
   const activity = useRef<HTMLElement>(null);
@@ -136,13 +146,9 @@ export function ActivityApp() {
   }, [connecting, hasHand, compactRail, players.length, stackedScoreboard]);
 
   if (connecting) {
-    const message = authError ?? match.message;
     return (
       <main className="match-connection">
-        <div role="status">
-          {!message && <span className="match-connection-spinner" aria-hidden="true" />}
-          <p>{message ?? "Connecting to match…"}</p>
-        </div>
+        <div className="match-connection-status" role="status"><ConnectionStatus message={authError ?? match.message} /></div>
       </main>
     );
   }
@@ -197,6 +203,7 @@ export function ActivityApp() {
   return (
     <main ref={activity} className="activity" data-your-turn={yourTurn && !snapshot?.setup}
       data-player-rail
+      data-lobby={lobby || undefined}
       data-stacked-scoreboard={stackedScoreboard || undefined}>
       <div className="match-bars">
         <Scoreboard players={players} stacked={stackedScoreboard} compact={compactRail}
@@ -235,7 +242,7 @@ export function ActivityApp() {
             )}
           </div>} />
       </div>
-      {snapshot ? (
+      {snapshot && !lobby ? (
         <section className="board-panel" aria-label="Match board">
           <HexBoard board={snapshot.board} rolledNumber={snapshot.rollDeadline === undefined ? snapshot.roll?.total : undefined}
             robberLanded={robberLanded}
@@ -300,6 +307,9 @@ export function ActivityApp() {
         cardLanded={cardLanded}
         consumeCardMovements={match.consumeCardMovements} pendingDiscard={pendingDiscard} />
       <div ref={setDiceLayer} className="dice-layer" />
+      {match.connected && <div className="match-connection match-connection-exit" aria-hidden="true">
+        <div className="match-connection-status"><ConnectionStatus /></div>
+      </div>}
       {snapshot?.winnerId && <VictoryDialog winnerId={snapshot.winnerId} players={snapshot.players} apiRoot={apiRoot}
         statistics={snapshot.statistics} rollCounts={snapshot.rollCounts} lastRolledTurn={snapshot.roll?.turn ?? 0} dialog={victoryDialog} />}
     </main>

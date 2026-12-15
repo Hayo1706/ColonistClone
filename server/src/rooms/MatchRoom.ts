@@ -243,7 +243,6 @@ export class MatchRoom {
       if (!state) return;
       const departedId = "spectator" in attachment ? attachment.identity?.id : attachment.playerId;
       const rosterChanged = departedId !== undefined && !this.roomRoster(state, socket).roster.some(({ id }) => id === departedId);
-      if (rosterChanged) await this.clearDraftSeatCount(state);
       if ("spectator" in attachment) {
         this.broadcast(state, socket);
         return;
@@ -304,7 +303,6 @@ export class MatchRoom {
   private async join(socket: WebSocket, identity: MatchPlayer, godMode: boolean, playtestBots: boolean) {
     if (socket.readyState !== WebSocket.OPEN) return;
     const state = await this.load() ?? createRoomLobby(godMode, playtestBots);
-    const joiningRoster = !this.roomRoster(state).roster.some(({ id }) => id === identity.id);
     const seat = state.players.findIndex(({ id }) => id === identity.id);
     if (!identity.name) {
       const { roster } = this.roomRoster(state);
@@ -331,7 +329,6 @@ export class MatchRoom {
           spectator: true, verifiedActivity: true, identity,
           joinedAt: Date.now(),
         } satisfies Attachment);
-        if (joiningRoster) await this.clearDraftSeatCount(state);
         this.broadcast(state);
         return;
       }
@@ -344,20 +341,11 @@ export class MatchRoom {
 
     this.clearSignInTimer(socket);
     socket.serializeAttachment({ playerId: identity.id, verifiedActivity: true, joinedAt: Date.now() } satisfies Attachment);
-    if (joiningRoster) await this.clearDraftSeatCount(state);
     const now = Date.now();
     const expired = advanceExpiredDeadline(state, now, this.allSeatedOnline(state));
     if (!state.winnerId && this.allSeatedOnline(state)) startOrResumeTurn(state, now);
     await this.save(state);
     this.broadcast(state, undefined, expired);
-  }
-
-  private async clearDraftSeatCount(state: MatchState) {
-    const draft = state.gameSetupDraft;
-    if (draft?.seatCount === undefined) return;
-    delete draft.seatCount;
-    draft.revision = (draft.revision ?? 0) + 1;
-    await this.ctx.storage.put(stateKey, state);
   }
 
   private connectedPlayerIds(excluded?: WebSocket) {

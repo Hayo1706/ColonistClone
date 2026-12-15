@@ -67,8 +67,8 @@ export function NewGame({ settings, players, seatedPlayers, viewerId, apiRoot, c
   const confirmedLineup = seatLineup(players, seatedPlayers, draft?.seatLineup);
   const slots = awaitingLineup ? seatLineup(players, seatedPlayers, pendingLineup.slots) : confirmedLineup;
   const occupied = slots.filter((id) => id !== null);
-  const manualSeats = occupied.length === confirmedLineup.filter((id) => id !== null).length ? draft?.seatCount : undefined;
-  const seats = manualSeats ?? Math.max(matchConfig.seatCount, occupied.length);
+  const manualSeats = draft?.seatCount;
+  const seats = manualSeats ?? Math.max(matchConfig.minSeatCount, occupied.length);
   const lineup = manualSeats === undefined ? [...occupied, ...slots.filter((id) => id === null)] : slots;
   const bots = seatedPlayers.filter(({ id }) => isMatchBot(id));
   const selectedLineup = lineup.slice(0, seats);
@@ -136,7 +136,6 @@ export function NewGame({ settings, players, seatedPlayers, viewerId, apiRoot, c
         <form onSubmit={submit}>
           <header className="new-game-heading">
             <h2 id="new-game-title">New Game</h2>
-            <p>Players are seated in tile order. Anyone past the seat limit will spectate.</p>
             {readOnly && <p>Spectating</p>}
           </header>
           <fieldset className="new-game-fields" disabled={!editable}>
