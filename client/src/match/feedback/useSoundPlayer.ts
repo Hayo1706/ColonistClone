@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { readLocalPreference, writeLocalPreference } from "../../localPreferences";
 
 export const defaultSoundVolume = 0.55;
+const soundVolumeKey = "colonist-sound-volume";
 
 function createAudioContext() {
   try {
@@ -12,7 +14,7 @@ function createAudioContext() {
   }
 }
 
-function createSoundPlayer(urls: readonly string[], foregroundUrls: readonly string[]) {
+function createSoundPlayer(urls: readonly string[], foregroundUrls: readonly string[], volume: number) {
   let context: AudioContext | undefined;
   let masterGain: GainNode | undefined;
   let effectsGain: GainNode | undefined;
@@ -22,7 +24,7 @@ function createSoundPlayer(urls: readonly string[], foregroundUrls: readonly str
   const sources = new Map<AudioBufferSourceNode, string>();
   const media = new Map<HTMLAudioElement, { url: string; refreshVolume: () => void; stop: () => void }>();
   let enabled = false;
-  let masterVolume = 1;
+  let masterVolume = volume / 100;
   let effectsVolume = 1;
 
   function updateMix() {
@@ -157,17 +159,23 @@ function createSoundPlayer(urls: readonly string[], foregroundUrls: readonly str
 
 export function useSoundPlayer(urls: readonly string[], foregroundUrls: readonly string[]) {
   const player = useRef<ReturnType<typeof createSoundPlayer>>();
-  const [soundVolume, setSoundVolume] = useState(100);
+  const [soundVolume, setSoundVolume] = useState(() => {
+    const saved = readLocalPreference(soundVolumeKey);
+    return typeof saved === "number" && saved >= 0 && saved <= 100 ? saved : 100;
+  });
+  const currentVolume = useRef(soundVolume);
   function changeSoundVolume(value: number) {
+    currentVolume.current = value;
     player.current?.setVolume(value);
     setSoundVolume(value);
+    writeLocalPreference(soundVolumeKey, value);
   }
   const play = useCallback((url: string, volume = defaultSoundVolume, fadeOut = 0) =>
     player.current?.play(url, volume, fadeOut), []);
   const stop = useCallback((keep?: string) => player.current?.stop(keep), []);
 
   useEffect(() => {
-    const current = createSoundPlayer(urls, foregroundUrls);
+    const current = createSoundPlayer(urls, foregroundUrls, currentVolume.current);
     player.current = current;
     // Touch release and click qualify as user gestures for iOS audio.
     const gestures: Array<keyof WindowEventMap> = ["touchend", "pointerup", "click", "keydown"];
