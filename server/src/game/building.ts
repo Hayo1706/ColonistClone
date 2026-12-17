@@ -8,7 +8,7 @@ import { setupSettlementTargets } from "./turn/setupSpace";
 import { checkVictory } from "./scoring/scoring";
 import type { CardEffects } from "./cardEffects";
 import { grantStartingResources, grantTileResources } from "./resources/production";
-import { portSettlementReward } from "./ports/portPriority";
+import { portSettlementReward, type PortRules } from "./ports/portRules";
 import { beginResourceChoice } from "./resources/resourceChoice";
 
 function touches(edge: BoardEdge, vertex: string) {
@@ -90,13 +90,13 @@ export function placementOptions(state: MatchState, ownerId: string, freeRoadsOn
   return { options, canBuyDevelopment: canAffordDevelopment(hand.resources, state.deck.length) };
 }
 
-export function applyBuild(state: MatchState, ownerId: string, action: Extract<MatchAction, { type: "build" }>, now: number): false | CardEffects {
+export function applyBuild(ports: PortRules, state: MatchState, ownerId: string, action: Extract<MatchAction, { type: "build" }>, now: number): false | CardEffects {
   const { options } = buildOptions(state, ownerId, true);
   const effects: CardEffects = {};
   const { kind, target } = action;
   if (!options[kind].includes(target)) return false;
   activity(state)`${mention(ownerId)} built a ${kind}.`;
-  const payouts = place(state, ownerId, kind, target, now);
+  const payouts = place(ports, state, ownerId, kind, target, now);
   if (payouts?.length) {
     if (kind === "road") effects.discoveryPayouts = payouts;
     else effects.setupPayouts = payouts;
@@ -115,7 +115,7 @@ function rewardDiscovery(state: MatchState, ownerId: string, discovered: BoardTi
   return payouts;
 }
 
-function place(state: MatchState, ownerId: string, kind: BuildKind, target: string, now: number) {
+function place(ports: PortRules, state: MatchState, ownerId: string, kind: BuildKind, target: string, now: number) {
   const discovered: BoardTile[] = [];
   if (kind === "road") {
     state.roads.push({ ownerId, edge: target });
@@ -132,7 +132,7 @@ function place(state: MatchState, ownerId: string, kind: BuildKind, target: stri
     else state.buildings.push({ ownerId, vertex: target, kind });
   }
 
-  const portReward = kind === "settlement" ? portSettlementReward(state, target) : 0;
+  const portReward = kind === "settlement" ? portSettlementReward(ports, state.board, target) : 0;
   if (!state.setup) {
     if (kind === "road" && state.roadBuildingRemaining) {
       state.roadBuildingRemaining -= 1;

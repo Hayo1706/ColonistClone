@@ -1,3 +1,4 @@
+import type { PortRules } from "../ports/portRules";
 import { canRollBeforeDeadline, rollWindowMs } from "../../../../shared/roll";
 import { hasTradeResponders } from "../trading";
 import { activity, mention, recordActivity, recordCardEffects, recordProduction } from "./activityLog";
@@ -258,7 +259,7 @@ export function nextDeadline(state: MatchState) {
 }
 
 // Process pending rolls first, then feature deadlines, then the active seat's clock.
-export function advanceExpiredDeadline(state: MatchState, now: number, ready: boolean): CardEffects | undefined {
+export function advanceExpiredDeadline(ports: PortRules, state: MatchState, now: number, ready: boolean): CardEffects | undefined {
   if (state.rollDeadline !== undefined && now >= state.rollDeadline) {
     resolvePendingRoll(state, now);
     if (!ready) pauseTurn(state, now);
@@ -284,7 +285,7 @@ export function advanceExpiredDeadline(state: MatchState, now: number, ready: bo
     return { resourceChoicePayouts };
   }
   if (state.deadline !== null && now >= state.deadline) {
-    if (state.setup) return expireSetup(state, now);
+    if (state.setup) return expireSetup(ports, state, now);
     return finishTurn(state, now, true);
   }
   if (tradesExpired) {
@@ -293,7 +294,7 @@ export function advanceExpiredDeadline(state: MatchState, now: number, ready: bo
   }
 }
 
-function expireSetup(state: MatchState, now: number): CardEffects {
+function expireSetup(ports: PortRules, state: MatchState, now: number): CardEffects {
   const ownerId = state.players[state.activeSeat].id;
   activity(state)`${mention(ownerId)} ran out of setup time.`;
   const effects: CardEffects = {};
@@ -306,7 +307,7 @@ function expireSetup(state: MatchState, now: number): CardEffects {
       break;
     }
     const target = targets[Math.floor(Math.random() * targets.length)];
-    const placed = applyMatchAction(state, ownerId, { type: "build", kind, target }, now);
+    const placed = applyMatchAction(ports, state, ownerId, { type: "build", kind, target }, now);
     if (placed) Object.assign(effects, placed);
     if (kind === "road") break;
   }

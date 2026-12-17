@@ -1,3 +1,4 @@
+import type { PortRules } from "../ports/portRules";
 import { activity, mention, recordAcceptedAction, recordActivity } from "./activityLog";
 import type { MatchAction } from "../../../../shared/match";
 import { recordActionStatistics } from "../statistics";
@@ -12,11 +13,11 @@ import { applyEndTurn, applyRoll, turnClockOpen, type MatchState } from "./turns
 type GameplayAction = Exclude<MatchAction, { type: "newGame" | "updateGameSetup" }>;
 
 export function applyMatchAction(
-  state: MatchState, ownerId: string, action: GameplayAction, now: number,
+  ports: PortRules, state: MatchState, ownerId: string, action: GameplayAction, now: number,
   revision = state.revision, ready = true,
 ): false | CardEffects {
   const previousAwards = { ...state.awardHolders };
-  const effects = applyAction(state, ownerId, action, now, revision, ready);
+  const effects = applyAction(ports, state, ownerId, action, now, revision, ready);
   if (!effects) return effects;
   recordActionStatistics(state, effects);
   recordAcceptedAction(state, ownerId, action, effects);
@@ -31,7 +32,7 @@ export function applyMatchAction(
 }
 
 function applyAction(
-  state: MatchState, ownerId: string, action: GameplayAction, now: number,
+  ports: PortRules, state: MatchState, ownerId: string, action: GameplayAction, now: number,
   revision: number, ready: boolean,
 ): false | CardEffects {
   if (state.winnerId) return false;
@@ -39,7 +40,7 @@ function applyAction(
   if (action.type === "chooseResources") return applyResourceChoice(state, ownerId, action, now, ready);
   if (state.resourceChoicePhase) return false;
   if (action.type === "bankTrade" || action.type === "offerTrade" || action.type === "replyTrade") {
-    return applyTradeAction(state, ownerId, action, now, revision, ready);
+    return applyTradeAction(ports, state, ownerId, action, now, revision, ready);
   }
   if (action.type === "discard") return applyDiscard(state, ownerId, action, now);
   if (state.players[state.activeSeat]?.id !== ownerId) return false;
@@ -52,6 +53,6 @@ function applyAction(
     case "playDevelopment": return applyDevelopmentPlay(state, ownerId, action, now);
     case "buyDevelopment": return applyDevelopmentPurchase(state, ownerId, action, now);
     case "end": return applyEndTurn(state, now);
-    case "build": return applyBuild(state, ownerId, action, now);
+    case "build": return applyBuild(ports, state, ownerId, action, now);
   }
 }

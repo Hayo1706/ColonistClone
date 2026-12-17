@@ -103,7 +103,7 @@ const chapters: { title: string; content: ReactNode }[][] = [
         <li aria-hidden="true">&rarr;</li>
         <ResourceCardStack resource="grain" count={2} stack={false} scoreboardTooltip={false} />
       </ul><figcaption>Example city trade at a general port</figcaption></figure>
-      <p>If 1:1 city trades are enabled, a city at a specialized port can exchange one of that port's resource for one different resource.</p>
+      <p>If 2:2 city trades are enabled, a city at a specialized port can exchange two cards of that port's resource for two cards of other resources.</p>
     </> },
     { title: "Robber and dice options", content: <>
       <figure className="tutorial-example tutorial-robber"><RobberPawn /><figcaption>Friendly Robber</figcaption></figure>

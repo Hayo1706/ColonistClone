@@ -3,6 +3,7 @@ import { apiRootFor } from "./apiUrls";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { HexBoard } from "./board/HexBoard";
 import { useDiscordActivity } from "./discord/useDiscordActivity";
+import { useBrowserTestMatch } from "./browserTest/useBrowserTestMatch";
 import { Scoreboard } from "./players/scoreboard/Scoreboard";
 import { PlayerRailTimer } from "./players/scoreboard/PlayerRailTimer";
 import { ResourcePicker, type DiscardSources, type ResourcePick } from "./players/hand/ResourcePicker";
@@ -51,8 +52,9 @@ export function ActivityApp() {
     return () => query.removeEventListener("change", update);
   }, [inDiscord]);
   const apiRoot = apiRootFor(inDiscord);
-  const { authError, user, participants, matchSession } = useDiscordActivity(inDiscord);
-  const match = useMatch(inDiscord, matchSession);
+  const { authError, user, participants, matchConnection } = useDiscordActivity(inDiscord);
+  const browserTest = useBrowserTestMatch(!inDiscord);
+  const match = useMatch(inDiscord ? matchConnection : browserTest?.connection);
   const { act, canEndTurn, canRoll } = match;
   useEffect(() => {
     function endTurn(event: KeyboardEvent) {
@@ -170,7 +172,7 @@ export function ActivityApp() {
   if (connecting) {
     return (
       <main className="match-connection">
-        <div className="match-connection-status" role="status"><ConnectionStatus message={authError ?? match.message} /></div>
+        <div className="match-connection-status" role="status"><ConnectionStatus message={authError ?? browserTest?.error ?? match.message} /></div>
       </main>
     );
   }
@@ -272,6 +274,8 @@ export function ActivityApp() {
         <section className="board-panel" aria-label="Match board">
           <HexBoard board={snapshot.board} rolledNumber={snapshot.rollDeadline === undefined ? snapshot.roll?.total : undefined}
             robberLanded={robberLanded}
+            openTrade={!boardPreview && snapshot.allowedActions.bankTrade && match.canStartTrade
+              ? () => setTradeDraft((current) => current ?? { turn: snapshot.turn, give: {} }) : undefined}
             pieces={{
             snapshot,
             pieceLanded,

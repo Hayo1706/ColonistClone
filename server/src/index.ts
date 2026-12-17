@@ -3,7 +3,7 @@ import { discordOAuth } from "./auth/discordOAuth";
 import { getDefaultBoardLayout } from "./board/findBoardLayout";
 import { createBoard } from "./board/createBoard";
 import { visibleBoard } from "../../shared/board";
-import { validMatchInstance } from "../../shared/match";
+import { matchInstanceForRequest } from "./auth/matchAdmission";
 export { MatchRoom } from "./rooms/MatchRoom";
 
 const app = new Hono<{ Bindings: { MATCHES: DurableObjectNamespace; LOCAL_MATCHES?: string } }>();
@@ -26,9 +26,8 @@ app.get("/avatar/:id/:hash", async (c) => {
   });
 });
 app.get("/match/:instance", (c) => {
-  const instance = c.req.param("instance");
-  const local = instance.startsWith("local-");
-  if (!validMatchInstance(instance) || (local && c.env.LOCAL_MATCHES !== "true")) {
+  const instance = matchInstanceForRequest(c.req.raw, c.env);
+  if (!instance) {
     return c.text("Match not found", 404);
   }
   const id = c.env.MATCHES.idFromName(instance);

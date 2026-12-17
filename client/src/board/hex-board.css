@@ -31,6 +31,18 @@
   pointer-events: none;
 }
 
+.board-trade-boat {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  aspect-ratio: 1;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  pointer-events: auto;
+  cursor: pointer;
+}
+
 .board-viewport {
   position: absolute;
   inset: 0;

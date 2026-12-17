@@ -1,7 +1,6 @@
-﻿import { useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { resources, resourceTypes } from "../../../../shared/board";
 import { buildKinds, costs, matchConfig, type BuildKind, type MatchSnapshot } from "../../../../shared/match";
-import { canAffordMatchBuild, canAffordMatchDevelopment } from "../../match/buildAffordability";
 import { BuildingIcon } from "../../board/pieces/BuildingIcon";
 import { BuildCost } from "./BuildCost";
 import { buildCostAnchor, type BuildCostAnchor } from "./buildCostAnchor";
@@ -82,7 +81,7 @@ export function DevelopmentSupplyCard({ snapshot, canAct, buy, showStock = true 
   const count = snapshot?.developmentCardsRemaining;
   return <SupplyCard kind="development" snapshot={snapshot} count={showStock ? count : undefined} showStock={showStock}
     animationTarget={showStock ? "buy-development" : undefined} activate={buy}
-    enabled={canAct && !!snapshot?.canBuyDevelopment && count !== 0 && canAffordMatchDevelopment(snapshot)} />;
+    enabled={canAct && snapshot?.allowedActions.buyDevelopment === true} />;
 }
 
 export function BuildSupply({ snapshot, selection, canAct, select, buy }: {
@@ -97,7 +96,7 @@ export function BuildSupply({ snapshot, selection, canAct, select, buy }: {
       <ul className="card-row">
         {buildKinds.map((kind) => <SupplyCard key={kind} kind={kind} snapshot={snapshot}
           count={(snapshot?.supply ?? matchConfig.supply)[kind]} selected={selection === kind}
-          enabled={canAct && !!snapshot?.options[kind].length && canAffordMatchBuild(snapshot, kind)}
+          enabled={canAct && snapshot?.allowedActions.build === true && snapshot.options[kind].length > 0}
           activate={() => select(kind)} />)}
         <DevelopmentSupplyCard snapshot={snapshot} canAct={canAct} buy={buy} showStock={false} />
       </ul>

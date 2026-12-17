@@ -1,20 +1,20 @@
-import { tradeReplyTargetsFor, visibleTradeOffers } from "../game/trading";
-import { allowedMatchActions } from "../game/turn/allowedMatchActions";
-import { visibleBoard } from "../../../shared/board";
-import { dryStreakThreshold, emptyPlayerAwards, type MatchPlayer, type MatchSnapshot } from "../../../shared/match";
-import { awardsForPlayers } from "../game/scoring/awards";
-import { buildOptions, buildSupply } from "../game/building";
-import { cardMovementFor, tradeMovementFor, type CardEffects } from "../game/cardEffects";
-import { developmentAvailabilityFor, developmentStepFor } from "../game/development";
-import { portBenefitsFor } from "../game/ports/portPriority";
-import { resourceChoiceFor } from "../game/resources/resourceChoice";
-import { resourceBank } from "../game/resources/resourceBank";
-import { robberStepFor } from "../game/robber";
-import { cardCounts, scoreBreakdown } from "../game/scoring/scoring";
-import { emptyHand, setupStep, waitingForTrade, type MatchState } from "../game/turn/turns";
+import { tradeReplyTargetsFor, visibleTradeOffers } from "../trading";
+import { allowedMatchActions } from "../turn/allowedMatchActions";
+import { visibleBoard } from "../../../../shared/board";
+import { dryStreakThreshold, emptyPlayerAwards, type MatchPlayer, type MatchSnapshot } from "../../../../shared/match";
+import { awardsForPlayers } from "../scoring/awards";
+import { buildOptions, buildSupply } from "../building";
+import { cardMovementFor, tradeMovementFor, type CardEffects } from "../cardEffects";
+import { developmentAvailabilityFor, developmentStepFor } from "../development";
+import { portBenefitsFor, type PortRules } from "../ports/portRules";
+import { resourceChoiceFor } from "../resources/resourceChoice";
+import { resourceBank } from "../resources/resourceBank";
+import { robberStepFor } from "../robber";
+import { cardCounts, scoreBreakdown } from "../scoring/scoring";
+import { emptyHand, setupStep, waitingForTrade, type MatchState } from "../turn/turns";
 
-export function matchSnapshotForPlayers(state: MatchState, ready: boolean, serverNow: number,
-  connectedPlayers: MatchPlayer[], moveEffects?: CardEffects) {
+export function projectDefaultGameSnapshot(state: MatchState, ready: boolean, serverNow: number,
+  connectedPlayers: MatchPlayer[], portRules: PortRules, moveEffects?: CardEffects) {
   const bank = resourceBank(state);
   const awards = awardsForPlayers(state);
   const board = visibleBoard(state.board);
@@ -26,7 +26,7 @@ export function matchSnapshotForPlayers(state: MatchState, ready: boolean, serve
     const robberStep = spectator ? null : robberStepFor(state, playerId);
     const developmentStep = spectator ? null : developmentStepFor(state, playerId, bank);
     const developmentAvailability = spectator ? {} : developmentAvailabilityFor(state, playerId, serverNow, ready, bank);
-    const ports = portBenefitsFor(state, playerId);
+    const ports = portBenefitsFor(portRules, state, playerId);
     const resourceChoice = spectator ? undefined : resourceChoiceFor(state, playerId, bank);
 
     const tradeOffers = spectator ? [] : visibleTradeOffers(state, playerId);

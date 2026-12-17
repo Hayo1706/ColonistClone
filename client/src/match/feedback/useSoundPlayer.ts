@@ -45,6 +45,14 @@ function createSoundPlayer(urls: readonly string[], foregroundUrls: readonly str
 
   function unlock() {
     if (masterVolume === 0) return;
+    if (!enabled) {
+      try {
+        const session = (navigator as Navigator & { audioSession?: { type: string } }).audioSession;
+        if (session) session.type = "playback";
+      } catch {
+        // Embedded browsers can restrict audio session changes.
+      }
+    }
     enabled = true;
     if (!context) {
       const audio = createAudioContext();

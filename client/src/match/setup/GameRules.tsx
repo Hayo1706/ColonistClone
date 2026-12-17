@@ -69,7 +69,7 @@ export function GameRules({ portPriority, changePortPriority, portCityOneToOne, 
           <label className="game-rule-toggle">
             <input type="checkbox" checked={portCityOneToOne}
               onChange={(event) => changePortCityOneToOne(event.currentTarget.checked)} />
-            Allow 1:1 city trades at specialized ports
+            Allow 2:2 city trades at specialized ports
           </label>
         }>
         <p>Build a settlement at a port to take one resource of your choice. A city improves that port’s trade rate.</p>

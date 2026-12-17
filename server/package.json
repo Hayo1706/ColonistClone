@@ -1,6 +1,7 @@
 {
   "name": "server",
   "scripts": {
+    "test": "node generate-map-catalog.mjs && esbuild test/defaultGame.test.js --bundle --platform=node --outfile=node_modules/.cache/defaultGame.test.cjs && node node_modules/.cache/defaultGame.test.cjs",
     "predev": "node generate-map-catalog.mjs",
     "predeploy": "node generate-map-catalog.mjs",
     "dev": "wrangler dev src/index.ts --var LOCAL_DEV:true",
@@ -12,6 +13,7 @@
   "devDependencies": {
     "@cloudflare/workers-types": "^4.20240529.0",
     "@types/node": "^22.5.0",
+    "esbuild": "0.17.19",
     "wrangler": "^3.114.17"
   }
 }

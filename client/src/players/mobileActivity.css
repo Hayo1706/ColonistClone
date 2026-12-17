@@ -63,10 +63,12 @@
 
   .activity[data-player-rail] .rail-settings .game-settings-trigger {
     inline-size: 100%;
-    padding-inline: 0.22rem;
-    font-size: 0.72rem;
+    padding-inline: 0.1rem;
+    font-size: 0.625rem;
     line-height: 1.05;
     white-space: normal;
+    overflow-wrap: anywhere;
+    text-align: center;
   }
 
   .activity[data-player-rail] .scoreboard-roster {

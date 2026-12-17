@@ -1,16 +1,14 @@
 import { activity, mention } from "../game/turn/activityLog";
-import { verifyActivityPlayer } from "../auth/verifyActivityPlayer";
+import { matchInstanceForRequest, verifyMatchJoin, type MatchAdmission, type MatchAdmissionBindings } from "../auth/matchAdmission";
 import { createRoomLobby, matchLifetimeMs, restartMatch, updateGameSetup } from "./newGame";
-import { applyMatchAction } from "../game/turn/applyMatchAction";
+import { resolveDefaultGame } from "../game/modes/defaultGame";
 import type { CardEffects } from "../game/cardEffects";
-import { restockGodHands } from "../game/resources/resourceBank";
-import { advanceExpiredDeadline, emptyHand, nextDeadline, pauseTurn, startOrResumeTurn, type MatchState } from "../game/turn/turns";
-import { botForDraftSlot, isMatchBot, localBotMatchPrefix, localGodBotMatchPrefix, localGodMatchPrefix, matchConfig, type MatchMessage, type MatchPlayer } from "../../../shared/match";
-import { matchSnapshotForPlayers } from "./matchSnapshot";
-import { botActionDelay, playtestBotAction } from "./playtestBots";
+import type { MatchState } from "../game/turn/turns";
+import { botForDraftSlot, isMatchBot, matchConfig, type MatchMessage, type MatchPlayer } from "../../../shared/match";
 import { parseMatchAction } from "./parseMatchAction";
 
-type Bindings = { CLIENT_ID: string; DISCORD_BOT_TOKEN?: string; LOCAL_MATCHES?: string; LOCAL_DEV?: string };
+type Bindings = MatchAdmissionBindings & { LOCAL_DEV?: string };
+// The verifiedActivity field also marks admitted local sockets in existing hibernation attachments.
 type Attachment =
   | { playerId: string; verifiedActivity: true; joinedAt?: number }
   | { spectator: true; verifiedActivity: true; identity?: MatchPlayer; joinedAt?: number }
@@ -43,7 +41,8 @@ export class MatchRoom {
     if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") {
       return new Response("Expected WebSocket", { status: 426 });
     }
-    const instance = new URL(request.url).pathname.split("/").at(-1) ?? "";
+    const instance = matchInstanceForRequest(request, this.env);
+    if (!instance) return new Response("Match not found", { status: 404 });
     return this.ctx.blockConcurrencyWhile(async () => {
       const openSockets = this.ctx.getWebSockets().filter((socket) => {
         if (socket.readyState !== WebSocket.OPEN) return false;
@@ -96,8 +95,8 @@ export class MatchRoom {
       }
       if (command.type !== "join" || attachment.joining || !("token" in command) || typeof command.token !== "string") return;
       socket.serializeAttachment({ ...attachment, joining: true } satisfies Attachment);
-      const identity = await this.identify(command.token, attachment.instance).catch(() => undefined);
-      if (!identity || Date.now() >= attachment.authDeadline) {
+      const admission = await verifyMatchJoin(this.env, attachment.instance, command.token).catch(() => undefined);
+      if (!admission || Date.now() >= attachment.authDeadline) {
         this.reject(socket, "Could not verify access to this Discord Activity.");
         return;
       }
@@ -106,10 +105,7 @@ export class MatchRoom {
           this.reject(socket, "Match sign-in timed out. Relaunch the Activity.");
           return;
         }
-        const godMode = this.env.LOCAL_MATCHES === "true" && attachment.instance.startsWith(localGodMatchPrefix);
-        const playtestBots = this.env.LOCAL_MATCHES === "true" &&
-          (attachment.instance.startsWith(localBotMatchPrefix) || attachment.instance.startsWith(localGodBotMatchPrefix));
-        return this.join(socket, identity, godMode, playtestBots);
+        return this.join(socket, admission);
       });
       return;
     }
@@ -191,7 +187,7 @@ export class MatchRoom {
         const ready = this.allSeatedOnline(next, connected);
         const seated = new Set(next.players.map(({ id }) => id));
         next.spectatorIds = roster.filter(({ id }) => !seated.has(id)).map(({ id }) => id);
-        if (ready) startOrResumeTurn(next, Date.now());
+        if (ready) resolveDefaultGame(next.settings).lifecycle.resume(next, Date.now());
         await this.save(next, ready);
         for (const [peer, { identity, joinedAt }] of identities) {
           peer.serializeAttachment(seated.has(identity.id)
@@ -201,29 +197,20 @@ export class MatchRoom {
         this.broadcast(next, undefined, { gameStarted: true });
         return;
       }
-      if (state.awaitingNewGame) {
-        this.send(socket, { type: "error", message: "Create a game before playing." });
-        return;
-      }
+      const game = resolveDefaultGame(state.settings).lifecycle;
       const now = Date.now();
       const ready = this.allSeatedOnline(state);
-      const expired = advanceExpiredDeadline(state, now, ready);
-      if (expired) {
-        await this.save(state);
-        this.broadcast(state, undefined, expired);
-        if (action.type === "roll" && state.roll?.turn === state.turn) return;
-        if (action.type === "discard" && action.rollId === expired.discard?.rollId &&
-            expired.discard.players[playerId]) return;
-        if (action.type === "chooseResources" && expired.resourceChoicePayouts) return;
+      const prepared = game.prepareAction(state, playerId, action, now, ready);
+      if (prepared.error) {
+        this.send(socket, { type: "error", message: prepared.error });
+        return;
       }
-      // Discards and independent offers can arrive from the same snapshot.
-      const independent = action.type === "discard" || action.type === "chooseResources" || action.type === "offerTrade" || action.type === "replyTrade";
-      const purchaseInTurn = action.type === "buyDevelopment" && action.purchaseId !== undefined &&
-        revision >= state.turnStartRevision;
-      const validRevision = revision === state.revision || (revision < state.revision && (independent || purchaseInTurn));
-      const allowed = ready || action.type === "chooseResources" || (action.type === "replyTrade" && action.reply === "decline");
-      const effects = allowed && validRevision &&
-        applyMatchAction(state, playerId, action, now, revision, ready);
+      if (prepared.expired) {
+        await this.save(state);
+        this.broadcast(state, undefined, prepared.expired);
+        if (prepared.handled) return;
+      }
+      const effects = game.applyAction(state, playerId, action, now, revision, ready);
       if (!effects) {
         this.send(socket, { type: "error", message: "That action is unavailable this turn." });
         return;
@@ -252,10 +239,8 @@ export class MatchRoom {
         return;
       }
       const now = Date.now();
-      const expired = advanceExpiredDeadline(state, now, false);
-      const paused = state.deadline !== null;
-      pauseTurn(state, now);
-      if (expired || paused) await this.save(state);
+      const { expired, changed } = resolveDefaultGame(state.settings).lifecycle.disconnected(state, now);
+      if (changed) await this.save(state);
       this.broadcast(state, socket, expired);
     });
   }
@@ -269,39 +254,17 @@ export class MatchRoom {
       const now = Date.now();
       const state = await this.load();
       if (!state) return;
-      const deadline = nextDeadline(state);
       const ready = this.allSeatedOnline(state);
-      if (deadline !== null && deadline <= now) {
-        const expired = advanceExpiredDeadline(state, now, ready);
-        if (!ready) pauseTurn(state, now);
-        await this.save(state);
-        this.broadcast(state, undefined, expired);
-        return;
-      }
-      const pending = state.pendingBotAction;
-      const bot = ready && pending && now >= pending.at ? playtestBotAction(state, now, this.localDevelopment) : undefined;
-      let effects: CardEffects | false | undefined;
-      if (bot && (this.localDevelopment || pending?.playerId === bot.playerId && pending.type === bot.action.type)) {
-        delete state.pendingBotAction;
-        effects = applyMatchAction(state, bot.playerId, bot.action, now);
-      }
+      const result = resolveDefaultGame(state.settings).lifecycle.alarm(state, now, ready, this.localDevelopment);
       await this.save(state);
-      if (effects) this.broadcast(state, undefined, effects);
+      if (result.broadcast) this.broadcast(state, undefined, result.effects);
     });
   }
 
-  private async identify(token: string, instance: string): Promise<MatchPlayer | undefined> {
-    if (instance.startsWith("local-")) {
-      if (this.env.LOCAL_MATCHES === "true" && /^guest:[\da-f-]{36}$/i.test(token)) {
-        return { id: token, name: "" };
-      }
-      return;
-    }
-    return verifyActivityPlayer(this.env, instance, token);
-  }
-
-  private async join(socket: WebSocket, identity: MatchPlayer, godMode: boolean, playtestBots: boolean) {
+  private async join(socket: WebSocket, admission: MatchAdmission) {
     if (socket.readyState !== WebSocket.OPEN) return;
+    const { godMode, playtestBots } = admission;
+    let { identity } = admission;
     const state = await this.load() ?? createRoomLobby(godMode, playtestBots);
     const seat = state.players.findIndex(({ id }) => id === identity.id);
     if (!identity.name) {
@@ -337,13 +300,12 @@ export class MatchRoom {
     } else {
       state.players[seat] = identity;
     }
-    state.hands[identity.id] ??= emptyHand();
+    resolveDefaultGame(state.settings).lifecycle.initializePlayer(state, identity.id);
 
     this.clearSignInTimer(socket);
     socket.serializeAttachment({ playerId: identity.id, verifiedActivity: true, joinedAt: Date.now() } satisfies Attachment);
     const now = Date.now();
-    const expired = advanceExpiredDeadline(state, now, this.allSeatedOnline(state));
-    if (!state.winnerId && this.allSeatedOnline(state)) startOrResumeTurn(state, now);
+    const expired = resolveDefaultGame(state.settings).lifecycle.connected(state, now, this.allSeatedOnline(state));
     await this.save(state);
     this.broadcast(state, undefined, expired);
   }
@@ -356,24 +318,14 @@ export class MatchRoom {
   }
 
   private allSeatedOnline(state: MatchState, connected = this.connectedPlayerIds()) {
-    if (state.awaitingNewGame) return false;
-    return state.players.length === state.seatCount &&
-      state.players.every(({ id }) => connected.has(id) || isMatchBot(id));
+    return resolveDefaultGame(state.settings).lifecycle.isReady(state, connected);
   }
 
   private async save(state: MatchState, ready = this.allSeatedOnline(state)) {
-    restockGodHands(state);
     const expiresAt = state.expiresAt ??= Date.now() + matchLifetimeMs;
     const now = Date.now();
-    const bot = ready ? playtestBotAction(state, now, this.localDevelopment) : undefined;
-    const pending = state.pendingBotAction;
-    if (!bot) delete state.pendingBotAction;
-    else if (this.localDevelopment) {
-      state.pendingBotAction = { playerId: bot.playerId, type: bot.action.type, at: now };
-    } else if (pending?.playerId !== bot.playerId || pending.type !== bot.action.type) {
-      state.pendingBotAction = { playerId: bot.playerId, type: bot.action.type, at: now + botActionDelay(bot.action.type) };
-    }
-    const deadline = Math.min(nextDeadline(state) ?? Infinity, expiresAt, state.pendingBotAction?.at ?? Infinity);
+    const gameDeadline = resolveDefaultGame(state.settings).lifecycle.prepareSave(state, now, ready, this.localDevelopment);
+    const deadline = Math.min(gameDeadline, expiresAt);
     await this.ctx.storage.transaction(async (storage) => {
       await storage.put(stateKey, state);
       await storage.setAlarm(deadline);
@@ -427,7 +379,8 @@ export class MatchRoom {
     const serverNow = Date.now();
     const ready = this.allSeatedOnline(state, this.connectedPlayerIds(excluded));
     const { sockets, roster } = this.roomRoster(state, excluded);
-    const snapshotFor = matchSnapshotForPlayers(state, ready, serverNow, roster, effects);
+    const game = resolveDefaultGame(state.settings);
+    const snapshotFor = game.snapshotForPlayers(state, ready, serverNow, roster, effects);
     let spectatorSnapshot: ReturnType<typeof snapshotFor> | undefined;
     for (const socket of sockets) {
       const playerId = socketPlayerId(socket);

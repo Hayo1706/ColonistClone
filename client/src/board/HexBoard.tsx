@@ -6,13 +6,15 @@ import { BoardPieces, type PieceOverlay } from "./pieces/BoardPieces";
 import { BoardRobber } from "./pieces/BoardRobber";
 import { BoardFog } from "./BoardFog";
 import { useBoardCamera } from "./useBoardCamera";
+import { hexCenter } from "./rendering/hexGeometry";
 import "./hex-board.css";
 
-export function HexBoard({ board, rolledNumber, pieces, robberLanded }: {
+export function HexBoard({ board, rolledNumber, pieces, robberLanded, openTrade }: {
   board: Board;
   rolledNumber?: number;
   pieces?: PieceOverlay;
   robberLanded?: () => void;
+  openTrade?: () => void;
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [size, setSize] = useState({ width: 0, height: 0, frameHeight: 0, frameTop: 0, pixelRatio: 1 });
@@ -116,6 +118,14 @@ export function HexBoard({ board, rolledNumber, pieces, robberLanded }: {
             ...canvasBounds,
             transform: `scale(${1 / drawingZoom})`,
           }} aria-hidden="true" />
+          {openTrade && boardView && board.boats?.map((boat) => {
+            const { x, y } = hexCenter(boat);
+            return <button key={`${boat.q},${boat.r}`} type="button" className="board-trade-boat"
+              aria-label={boat.resource === "any" ? "Trade at general port" : `Trade at ${terrains[boat.resource].label} port`}
+              style={{ left: boardView.originX + x * boardView.scale,
+                top: frameTop + boardView.originY + y * boardView.scale, width: 0.8 * boardView.scale }}
+              onClick={openTrade} />;
+          })}
           {boardView && board.tiles.map((tile) => (
             <BoardFog key={`${pieces?.snapshot.settings.mapId ?? ""}:${tile.q},${tile.r}`}
               tile={tile} scale={boardView.scale} originX={boardView.originX} originY={frameTop + boardView.originY} />

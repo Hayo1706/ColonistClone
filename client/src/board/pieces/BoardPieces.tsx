@@ -10,7 +10,6 @@ import { BuildingIcon } from "./BuildingIcon";
 import { animatePlacement } from "./animatePlacement";
 import { BuildCost } from "../../players/build/BuildCost";
 import { buildCostAnchor, type BuildCostAnchor } from "../../players/build/buildCostAnchor";
-import { canAffordMatchBuild } from "../../match/buildAffordability";
 import { playerLongestRoadPath } from "../../../../shared/longestRoad";
 
 export type PieceOverlay = {
@@ -114,7 +113,7 @@ export const BoardPieces = memo(function BoardPieces({ board, width, height, top
   }
 
   function canPlacePiece(kind: BuildKind, target: string) {
-    return snapshot.options[kind].includes(target) && canAffordMatchBuild(snapshot, kind);
+    return connected && snapshot.allowedActions.build === true && snapshot.options[kind].includes(target);
   }
 
   const kinds: BuildKind[] = selection ? [selection] : directBuild ? ["road", "settlement", "city"] : [];
@@ -340,7 +339,7 @@ export const BoardPieces = memo(function BoardPieces({ board, width, height, top
         const location = edge ? roadStyle(edge) : undefined;
         const spot = vertex && point(vertex);
         const style = { left: location?.left ?? spot?.x, top: location?.top ?? spot?.y };
-        const affordable = canPlacePiece(kind, target);
+        const placeable = canPlacePiece(kind, target);
         const key = `${kind}:${target}`;
         const isPreviewed = previewed?.target === target && previewed.kind === kind;
         function trackPointer(event: React.PointerEvent<HTMLButtonElement>) {
@@ -363,7 +362,7 @@ export const BoardPieces = memo(function BoardPieces({ board, width, height, top
         return <button key={key} type="button"
           className={`board-target${edge ? " board-target--road" : ""}${selection ? "" : " board-target--direct"}`}
           data-build-target={key} data-preview={isPreviewed || undefined}
-          style={style} aria-label={`Place ${kind} at ${target}`} aria-disabled={!affordable || undefined}
+          style={style} aria-label={`Place ${kind} at ${target}`} aria-disabled={!placeable || undefined}
           onClick={(event) => {
             const input = placementInput.current;
             placementInput.current = undefined;
@@ -376,7 +375,9 @@ export const BoardPieces = memo(function BoardPieces({ board, width, height, top
             if (!picked) return;
             const confirmed = previewed?.touch && previewed.kind === picked.kind && previewed.target === picked.target;
             const canPlace = canPlacePiece(picked.kind, picked.target);
-            if (!canPlace && !canAffordMatchBuild(snapshot, picked.kind)) {
+            const previewOnly = snapshot.buildPreview?.[picked.kind].includes(picked.target) &&
+              !snapshot.options[picked.kind].includes(picked.target);
+            if (!canPlace && previewOnly) {
               setPlacementNotice(undefined);
               setPlacementPreview({ ...picked, revision: snapshot.revision, camera, touch: touch ? true : undefined });
               showCost(picked.kind, button);

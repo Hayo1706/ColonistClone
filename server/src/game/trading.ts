@@ -5,7 +5,7 @@ import {
   tradeResponseMs, type ResourceCounts, type TradeAction, type TradeOffer, type TradeReply, type TradeReplyTargets,
 } from "../../../shared/match";
 import { canAcceptTrade, canOfferTrade, canTradeWithBank, isTradeRecipient, isTradeResponder } from "../../../shared/trading";
-import { portBenefitsFor } from "./ports/portPriority";
+import { portBenefitsFor, type PortRules } from "./ports/portRules";
 import { resourceBank } from "./resources/resourceBank";
 import type { CardEffects } from "./cardEffects";
 import { startOrResumeTurn, turnClockOpen, type MatchState } from "./turn/turns";
@@ -30,7 +30,7 @@ function confirmablePartnerHand(
 }
 
 function applyTrade(
-  state: MatchState, playerId: string, action: TradeAction, now: number, revision: number,
+  ports: PortRules, state: MatchState, playerId: string, action: TradeAction, now: number, revision: number,
 ): false | CardEffects {
   const hand = state.hands[playerId]?.resources;
   if (!hand || state.winnerId) return false;
@@ -39,7 +39,7 @@ function applyTrade(
 
   if (action.type === "bankTrade") {
     const { give, receive } = action;
-    const { rates } = portBenefitsFor(state, playerId);
+    const { rates } = portBenefitsFor(ports, state, playerId);
     if (!open || activePlayerId !== playerId || !canTradeWithBank(hand, give, receive, resourceBank(state), rates)) return false;
 
     for (const resource of resourceTypes) {
@@ -97,8 +97,8 @@ function applyTrade(
   return { trade: { playerId, otherPlayerId: partnerId, give: offer.give, receive: offer.receive } };
 }
 
-export function applyTradeAction(state: MatchState, ownerId: string, action: TradeAction, now: number, revision: number, ready: boolean): false | CardEffects {
-  const effects = applyTrade(state, ownerId, action, now, revision);
+export function applyTradeAction(ports: PortRules, state: MatchState, ownerId: string, action: TradeAction, now: number, revision: number, ready: boolean): false | CardEffects {
+  const effects = applyTrade(ports, state, ownerId, action, now, revision);
   if (!effects) return false;
   if (effects.trade) {
     resetDryStreak(state, effects.trade.playerId);

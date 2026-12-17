@@ -36,12 +36,27 @@ export function MapPicker({ mapIds, selected, select }: {
   selected: string;
   select: (id: string) => void;
 }) {
+  const track = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const strip = track.current;
+    if (!strip) return;
+    const scrollMaps = (event: WheelEvent) => {
+      if (event.ctrlKey || event.shiftKey || event.deltaX || !event.deltaY) return;
+      const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? strip.clientWidth : 1;
+      const previous = strip.scrollLeft;
+      strip.scrollLeft += event.deltaY * unit;
+      if (strip.scrollLeft !== previous) event.preventDefault();
+    };
+    strip.addEventListener("wheel", scrollMaps, { passive: false });
+    return () => strip.removeEventListener("wheel", scrollMaps);
+  }, []);
+
   const choices = maps.filter(({ id }) => mapIds.includes(id));
   const current = choices.find(({ id }) => id === selected);
   return (
     <fieldset className="new-game-settings map-picker">
       <legend>Maps</legend>
-      <div className="map-picker-track">
+      <div ref={track} className="map-picker-track" tabIndex={0} role="group" aria-label="Map choices">
         {choices.map(({ id, name, board }) => (
           <label key={id}>
             <input type="radio" name="map" value={id} checked={id === selected}

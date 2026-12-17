@@ -1,11 +1,11 @@
-const pollIntervalMs = 350;
+import type { MatchConnection } from "../match/matchConnection";
 
-export type LocalMatchConnection = { send: (command: string) => boolean; close: () => void };
+const pollIntervalMs = 350;
 
 export function connectLocalMatchHttp(
   id: string, instance: string, token: string,
   onMessage: (data: string) => void, onClose: (code: number) => void,
-): LocalMatchConnection {
+): MatchConnection {
   const url = `/__local-match/${id}`;
   const commands: string[] = [];
   let active = true;

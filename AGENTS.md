@@ -4,17 +4,24 @@ Build an original turn-based hex-board game as a Discord Activity for friends. C
 
 ## Project layout
 
-- `client/src/ActivityApp.tsx` assembles the Activity screen. Keep Canvas rendering and board input in `client/src/board/`, the Discord SDK and sign-in in `client/src/discord/`, and match controls and feedback in `client/src/match/`. Keep player panels with their feature styles in `client/src/players/`.
-- `server/src/index.ts` routes requests. `server/src/auth/` handles Discord identity and Activity membership. `server/src/board/` owns JSON layouts and board generation. `server/src/game/` owns gameplay rules. `server/src/rooms/` owns admission, WebSocket transport, persistence, and player-specific snapshots.
+- `client/src/ActivityApp.tsx` assembles the Activity screen. Keep Canvas rendering and board input in `client/src/board/`, Discord SDK sign-in in `client/src/discord/`, browser-test connections in `client/src/browserTest/`, and shared match connection, controls, and feedback in `client/src/match/`. Keep player panels with their feature styles in `client/src/players/`.
+- `server/src/index.ts` routes requests. `server/src/auth/` validates match instance keys and verifies join identities. `server/src/board/` owns JSON layouts and board generation. `server/src/game/` owns gameplay rules. `server/src/rooms/` owns seat admission, WebSocket transport, persistence, and snapshot delivery.
 - `shared/` holds protocol types, resource and rule constants used on both sides, and board geometry. Keep server state and hidden rule data out of the client bundle.
 
-## Architecture and expansions
+## Game composition and match lifecycle
 
-- Keep rules in plain TypeScript and give each feature ownership of its command validation, move handlers, and legal choices. Keep turn order, setup, and deadlines under `server/src/game/turn/`.
-- The Worker checks sessions, seats, revisions, turns, and action legality. It resolves random outcomes and saves accepted moves before broadcasting. The client sends requests and renders the Worker’s allowed actions and targets. Each snapshot exposes only what its recipient may see.
-- Keep the seat count on each match and use player collections throughout the rules and UI. Two seats are the default, with up to eight supported. An expansion should define its own optional rules or configuration and reuse the match lifecycle. Test map capacity, turn order, and reconnects at the highest supported seat count.
-- Use one SQLite-backed Durable Object per match, with WebSocket hibernation between events. Preserve stored matches through compatible state changes. Restore seats on reconnect and prevent command retries from applying a move twice. Keep the two-hour expiry alarm scheduled while a match is idle.
-- Keep Discord rooms tied to verified Activity instances. Local guest joining, God mode, and the HTTP fallback belong to browser test mode. Keep the deployed OAuth secret and bot token in Worker secrets and keep local credentials in ignored Wrangler configuration.
+- Keep rules in plain TypeScript. Keep feature validation, move handlers, and legal choices with their feature, and turn order, setup progression, and deadlines under `server/src/game/turn/`.
+- Use `server/src/game/modes/defaultGame.ts` to normalize new-game and setup-draft settings. Resolve stored settings as-is. `resolveDefaultGame` selects Standard or Port Priority through `ports/portRules.ts` and passes the same typed policy to the lifecycle and snapshot projector. Legacy settings without an expansion ID resolve to Standard. Pass the selected policy through to building, bank trading, and bot evaluation without resolving it again in those features.
+- The default lifecycle owns readiness, gameplay revision and retry checks, action application, deadline transitions, and bot scheduling. The Worker validates moves and resolves random outcomes. Keep expansions optional and reuse the match lifecycle where their rules fit. Keep seat count on the match and use player collections throughout the rules and UI. Two seats are the default, with up to eight supported.
+- `MatchRoom` binds commands to the admitted socket's seat and checks that the seat is still in the match. Serialize match mutations through the room. Save accepted moves before delivery, and save and deliver an expired-deadline transition before handling the arriving command. The game supplies its next wake-up, and the room persists state and schedules the alarm for the earlier of that wake-up and room expiry. Keep the two-hour expiry alarm scheduled while idle.
+- Use one SQLite-backed Durable Object per match, with WebSocket hibernation between events. Preserve the stored `match` record, socket attachment shapes (including `verifiedActivity` for admitted local and Discord sockets), and public command and snapshot fields. Restore seats on reconnect and preserve action-specific revision and deduplication rules so retries cannot apply a move twice.
+- `defaultGameSnapshot.ts` projects what each recipient may see. Preserve fog masking and visibility for hands, offers, and transient effects. The room selects recipients and sends the projections. Use the server's `allowedActions` for roll, build, and development purchase availability. Keep the local roll countdown, use `options` for build targets, and use `buildPreview` for display.
+
+## Host connections and admission
+
+- The Worker and room use the same validated instance key. `matchAdmission.ts` verifies joins before the room applies shared seat and spectator rules. Keep Discord rooms tied to verified Activity instances. Check the OAuth token's application and the user's membership in the requested instance.
+- Discord sign-in supplies a WebSocket connection through the Activity API proxy. Browser-test mode supplies a local guest connection and can use the Vite HTTP bridge. Both use `useMatch` for match messages and reconnects. Browser-test connections are development-only, the HTTP bridge is registered in Vite browser mode, and local guest, God mode, and local room-prefix bot options require `LOCAL_MATCHES=true` on the Worker. `LOCAL_DEV` alone does not grant local admission.
+- Keep the deployed OAuth secret and bot token in Worker secrets and keep local credentials in ignored Wrangler configuration.
 
 ## Readability and cleanup
 
@@ -25,8 +32,8 @@ Build an original turn-based hex-board game as a Discord Activity for friends. C
 ## Verification and hosting
 
 - Open the repository root in WebStorm. Use each package’s lockfile and existing scripts. Run `npm ci` where a lockfile is available.
-- Use `npm.cmd run dev:browser` from the root for local tests, or `npm.cmd run dev:lan` for a phone on the same network. Run the existing checks for affected packages and check the board and controls at desktop and narrow widths.
-- For multiplayer changes, verify a valid move, out-of-turn rejection, reconnect, and setup and turn order at the affected seat counts. Report Discord checks that could not run locally.
+- Use `npm.cmd run dev:browser` from the root for local tests, or `npm.cmd run dev:lan` for a phone on the same network. Check the board and controls at desktop and narrow widths. From the root, run `npm.cmd --prefix server test` for the server suite and `npm.cmd --prefix client run lint` and `npm.cmd --prefix client run build` for affected client code. Use `client/node_modules/.bin/tsc.cmd --noEmit -p server/tsconfig.json` for server type checking after installing the client dependencies.
+- For multiplayer changes, verify a valid move, out-of-turn rejection, reconnect, and setup and turn order at the affected seat counts. Verify map capacity, turn order, and reconnects at eight seats when changing seat or setup behavior. Report Discord checks that could not run locally.
 - Discord’s `/` mapping points to the Pages frontend and `/api` points to the Worker. Verify the Activity launch and API calls in Discord when changing routes or authentication. `VITE_CLIENT_ID` is public configuration.
 - Target Cloudflare’s free plan for private playtests. Keep idle rooms quiet and check current quotas before widening access or adding always-on services.
 

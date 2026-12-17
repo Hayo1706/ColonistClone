@@ -1,9 +1,9 @@
 import { recordActivity } from "../game/turn/activityLog";
-import { defaultExpansionId, expansions, mapForExpansion, validExpansionId } from "../../../shared/expansions";
+import { normalizeDefaultGameSettings } from "../game/modes/defaultGame";
 import { createBoard } from "../board/createBoard";
 import { findBoardLayout, getDefaultBoardLayout } from "../board/findBoardLayout";
 import { createMatch, emptyHand, type MatchState } from "../game/turn/turns";
-import { botForDraftSlot, defaultMatchSettings, draftBotCount, dryStreakThreshold, isMatchBot, matchConfig, portCityOneToOneEnabled, validMatchSettings, validSeatCount, type GameSetupChange, type MatchAction, type MatchPlayer, type MatchSettings } from "../../../shared/match";
+import { botForDraftSlot, defaultMatchSettings, draftBotCount, isMatchBot, matchConfig, validSeatCount, type GameSetupChange, type MatchAction, type MatchPlayer, type MatchSettings } from "../../../shared/match";
 
 export const matchLifetimeMs = 2 * 60 * 60 * 1000;
 
@@ -12,25 +12,10 @@ function validLineup(value: unknown): value is (string | null)[] {
     value.every((id) => id === null || typeof id === "string");
 }
 
-function normalizeSettings(settings: unknown): MatchSettings | undefined {
-  if (!validMatchSettings(settings)) return;
-  const expansionId = settings.expansionId === undefined ? defaultExpansionId : settings.expansionId;
-  if (!validExpansionId(expansionId)) return;
-  if (settings.mapId !== undefined && !expansions[expansionId].mapIds.includes(settings.mapId)) return;
-  const mapId = mapForExpansion(expansionId, settings.mapId);
-  const { maxCards, winningPoints, turnSeconds, balancedDice, friendlyRobber } = settings;
-  return {
-    expansionId, ...(expansionId === "port-priority" && { portCityOneToOne: portCityOneToOneEnabled(settings) }),
-    maxCards, winningPoints, turnSeconds, mapId, dryStreakRolls: dryStreakThreshold(settings),
-    ...(balancedDice !== undefined && { balancedDice }),
-    ...(friendlyRobber !== undefined && { friendlyRobber }),
-  };
-}
-
 export function parseNewGameAction(command: { type: unknown }): MatchAction | undefined {
   if (command.type === "newGame" && "settings" in command) {
     if (!command.settings || typeof command.settings !== "object") return;
-    const settings = normalizeSettings({ turnSeconds: defaultMatchSettings.turnSeconds, ...command.settings });
+    const settings = normalizeDefaultGameSettings({ turnSeconds: defaultMatchSettings.turnSeconds, ...command.settings });
     if (!settings) return;
     const seatCount = "seatCount" in command ? command.seatCount : undefined;
     if (seatCount !== undefined && !validSeatCount(seatCount)) return;
@@ -64,7 +49,7 @@ export function updateGameSetup(state: MatchState, change: GameSetupChange, rost
   const draft = { ...previous, revision: (previous.revision ?? 0) + 1 };
   if (change.settings) {
     const merged = { ...(previous.settings ?? state.settings), ...change.settings };
-    const settings = normalizeSettings(merged);
+    const settings = normalizeDefaultGameSettings(merged);
     if (!settings) return false;
     draft.settings = { ...settings, portCityOneToOne: merged.portCityOneToOne };
   }

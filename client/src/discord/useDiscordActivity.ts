@@ -6,6 +6,7 @@ import {
   type Types,
 } from "@discord/embedded-app-sdk";
 import type { PlayerIdentity } from "../players/playerPreview";
+import { webSocketMatchConnection, type MatchConnectionOptions } from "../match/matchConnection";
 
 type Participants = Types.GetActivityInstanceConnectedParticipantsResponse;
 type DiscordUser = Pick<Participants["participants"][number], "id" | "username" | "global_name" | "nickname" | "avatar">;
@@ -20,13 +21,14 @@ export function useDiscordActivity(enabled: boolean) {
   const [authError, setAuthError] = useState<string>();
   const [user, setUser] = useState<PlayerIdentity>();
   const [participants, setParticipants] = useState<PlayerIdentity[]>([]);
-  const [matchSession, setMatchSession] = useState<{ instance: string; token: string }>();
+  const [matchConnection, setMatchConnection] = useState<MatchConnectionOptions>();
 
   useEffect(() => {
     if (!enabled) return;
 
     const controller = new AbortController();
     const { signal } = controller;
+    const apiRoot = apiRootFor(true);
     let failureMessage = "Could not connect to Discord.";
     let unsubscribe: (() => void) | undefined;
 
@@ -53,7 +55,7 @@ export function useDiscordActivity(enabled: boolean) {
       if (!code) throw new Error("Missing authorization code");
 
       failureMessage = "Token exchange failed. Check the /api URL mapping and Worker credentials.";
-      const response = await fetch(`${apiRootFor(enabled)}/token`, {
+      const response = await fetch(`${apiRoot}/token`, {
         signal: AbortSignal.any([signal, AbortSignal.timeout(15_000)]),
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -71,7 +73,7 @@ export function useDiscordActivity(enabled: boolean) {
       const auth = await sdk.commands.authenticate({ access_token });
       if (signal.aborted) return;
       setUser(toPlayerIdentity(auth.user));
-      setMatchSession({ instance: sdk.instanceId, token: access_token });
+      setMatchConnection({ open: webSocketMatchConnection(apiRoot, sdk.instanceId, access_token) });
 
       let receivedUpdate = false;
       const readParticipants = (update: Participants) =>
@@ -111,5 +113,5 @@ export function useDiscordActivity(enabled: boolean) {
     };
   }, [enabled]);
 
-  return { authError, user, participants, matchSession };
+  return { authError, user, participants, matchConnection };
 }
