@@ -16,10 +16,14 @@ function touches(edge: BoardEdge, vertex: string) {
 }
 
 export function buildSupply(state: MatchState, ownerId: string) {
+  const { maxSettlements, maxCities, maxRoads } = state.settings;
+  const settlements = state.buildings.filter((b) => b.ownerId === ownerId && b.kind === "settlement").length;
+  const cities = state.buildings.filter((b) => b.ownerId === ownerId && b.kind === "city").length;
+  const roads = state.roads.filter((r) => r.ownerId === ownerId).length;
   return {
-    settlement: matchConfig.supply.settlement - state.buildings.filter((b) => b.ownerId === ownerId && b.kind === "settlement").length,
-    city: matchConfig.supply.city - state.buildings.filter((b) => b.ownerId === ownerId && b.kind === "city").length,
-    road: matchConfig.supply.road - state.roads.filter((r) => r.ownerId === ownerId).length,
+    settlement: Math.max(0, (maxSettlements ?? matchConfig.supply.settlement) - settlements),
+    city: Math.max(0, (maxCities ?? matchConfig.supply.city) - cities),
+    road: Math.max(0, (maxRoads ?? matchConfig.supply.road) - roads),
   };
 }
 

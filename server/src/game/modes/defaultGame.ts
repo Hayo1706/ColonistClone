@@ -25,11 +25,16 @@ export function normalizeDefaultGameSettings(settings: unknown): MatchSettings |
   if (!validExpansionId(expansionId)) return;
   if (settings.mapId !== undefined && !expansions[expansionId].mapIds.includes(settings.mapId)) return;
   const mapId = mapForExpansion(expansionId, settings.mapId);
-  const { maxCards, winningPoints, turnSeconds, balancedDice, friendlyRobber } = settings;
+  const { maxCards, winningPoints, turnSeconds, balancedDice, friendlyRobber, maxSettlements, maxCities, maxRoads, longestRoadPoints, largestArmyPoints } = settings;
   return {
     expansionId, ...(expansionId === "port-priority" && { portCityOneToOne: portCityOneToOneEnabled(settings) }),
     maxCards, winningPoints, turnSeconds, mapId, dryStreakRolls: dryStreakThreshold(settings),
     ...(balancedDice !== undefined && { balancedDice }),
     ...(friendlyRobber !== undefined && { friendlyRobber }),
+    ...(maxSettlements !== undefined && { maxSettlements }),
+    ...(maxCities !== undefined && { maxCities }),
+    ...(maxRoads !== undefined && { maxRoads }),
+    ...(longestRoadPoints !== undefined && { longestRoadPoints }),
+    ...(largestArmyPoints !== undefined && { largestArmyPoints }),
   };
 }

@@ -221,6 +221,12 @@
   background: var(--setup-inset-bg);
 }
 
+.new-game-extra-settings > summary {
+  padding: 0.6rem;
+  cursor: pointer;
+  font-weight: 700;
+}
+
 .new-game-dialog input, .new-game-dialog select {
   padding: 0.4rem;
   border: 1px solid var(--setup-border);

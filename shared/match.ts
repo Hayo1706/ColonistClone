@@ -26,7 +26,7 @@ export function validMatchInstance(instance: string) {
 export const minTurnSeconds = 10;
 export const minSetupTurnSeconds = 30;
 export const defaultMapId = "classic";
-export type MatchSettings = { expansionId?: ExpansionId; portCityOneToOne?: boolean; maxCards: number; winningPoints: number; turnSeconds: number; balancedDice?: boolean; friendlyRobber?: boolean; mapId?: string; dryStreakBonus?: boolean; dryStreakRolls?: number };
+export type MatchSettings = { expansionId?: ExpansionId; portCityOneToOne?: boolean; maxCards: number; winningPoints: number; turnSeconds: number; balancedDice?: boolean; friendlyRobber?: boolean; mapId?: string; dryStreakBonus?: boolean; dryStreakRolls?: number; maxSettlements?: number; maxCities?: number; maxRoads?: number; longestRoadPoints?: number; largestArmyPoints?: number };
 export type GameSetupDraft = {
   revision?: number;
   settings?: MatchSettings;
@@ -59,6 +59,11 @@ export const matchSettingsBounds = {
   winningPoints: { min: 1, max: maxWinningPoints },
   turnSeconds: { min: minTurnSeconds, max: 120 },
   dryStreakRolls: { min: 0, max: 20 },
+  maxSettlements: { min: 2, max: 4 * matchConfig.supply.settlement },
+  maxCities: { min: 0, max: 4 * matchConfig.supply.city },
+  maxRoads: { min: 2, max: 4 * matchConfig.supply.road },
+  longestRoadPoints: { min: 0, max: 10 },
+  largestArmyPoints: { min: 0, max: 10 },
 } as const;
 
 export const minEnabledDryStreakRolls = matchSettingsBounds.dryStreakRolls.min + 1;
@@ -84,6 +89,16 @@ export function validMatchSettings(value: unknown): value is MatchSettings {
     && (!("dryStreakRolls" in value) || value.dryStreakRolls === undefined ||
       validSettingNumber(value.dryStreakRolls, matchSettingsBounds.dryStreakRolls))
     && (!("portCityOneToOne" in value) || value.portCityOneToOne === undefined || typeof value.portCityOneToOne === "boolean")
+    && (!("maxSettlements" in value) || value.maxSettlements === undefined ||
+      validSettingNumber(value.maxSettlements, matchSettingsBounds.maxSettlements))
+    && (!("maxCities" in value) || value.maxCities === undefined ||
+      validSettingNumber(value.maxCities, matchSettingsBounds.maxCities))
+    && (!("maxRoads" in value) || value.maxRoads === undefined ||
+      validSettingNumber(value.maxRoads, matchSettingsBounds.maxRoads))
+    && (!("longestRoadPoints" in value) || value.longestRoadPoints === undefined ||
+      validSettingNumber(value.longestRoadPoints, matchSettingsBounds.longestRoadPoints))
+    && (!("largestArmyPoints" in value) || value.largestArmyPoints === undefined ||
+      validSettingNumber(value.largestArmyPoints, matchSettingsBounds.largestArmyPoints))
     && (!("friendlyRobber" in value) || typeof value.friendlyRobber === "boolean");
 }
 

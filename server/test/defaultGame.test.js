@@ -65,6 +65,66 @@ test("new game settings and legacy draft have separate normalization and revisio
   assert.deepEqual(room.state.settings, legacy.settings);
 });
 
+test("piece limits are validated, saved in the draft, and projected per player", async (t) => {
+  const limits = { maxSettlements: 7, maxCities: 6, maxRoads: 20 };
+  const room = roomFor(legacy, t);
+  const parse = (overrides) => parseMatchAction({
+    type: "newGame", settings: { ...legacy.settings, ...limits, ...overrides },
+  })?.settings;
+  for (const [key, count] of Object.entries(limits)) assert.equal(parse({})[key], count);
+  assert.equal(parse({ maxSettlements: -1 }), undefined);
+  assert.equal(parse({ maxSettlements: 1 }), undefined);
+  assert.equal(parse({ maxRoads: 1 }), undefined);
+  assert.equal(parse({ maxSettlements: 2 }).maxSettlements, 2);
+  assert.equal(parse({ maxRoads: 2 }).maxRoads, 2);
+  assert.equal(parse({ maxCities: 0 }).maxCities, 0);
+  assert.equal(parse({ maxSettlements: 20 }).maxSettlements, 20);
+  assert.equal(parse({ maxCities: 16 }).maxCities, 16);
+  assert.equal(parse({ maxRoads: 60 }).maxRoads, 60);
+  assert.equal(parse({ maxCities: 6.5 }), undefined);
+  assert.equal(parse({ maxRoads: 61 }), undefined);
+
+  await room.send("a", { type: "updateGameSetup", change: { settings: limits } });
+  const state = room.state;
+  const settings = state.gameSetupDraft.settings;
+  for (const [key, count] of Object.entries(limits)) assert.equal(settings[key], count);
+
+  const project = (match) => resolveDefaultGame(match.settings).snapshotForPlayers(match, true, 1000, match.players);
+  const defaults = project(state)("a").supply;
+  const custom = project({ ...state, settings });
+  assert.deepEqual(custom("a").supply, {
+    settlement: defaults.settlement + 2, city: defaults.city + 2, road: defaults.road + 5,
+  });
+  assert.deepEqual(custom().supply, { settlement: 0, city: 0, road: 0 });
+
+  const opening = {
+    ...state,
+    settings: { ...state.settings, maxSettlements: 2, maxCities: 0, maxRoads: 2 },
+    buildings: [{ ownerId: "a", vertex: "0,-2", kind: "settlement" }, { ownerId: "a", vertex: "3,1", kind: "settlement" }],
+    roads: [{ ownerId: "a", edge: "0,-2|1,-1" }, { ownerId: "a", edge: "3,1|4,2" }],
+  };
+  assert.deepEqual(project(opening)("a").supply, { settlement: 0, city: 0, road: 0 });
+});
+
+test("award point settings preserve defaults and apply custom values to scoring", async (t) => {
+  const state = structuredClone(legacy);
+  state.awardHolders = { longestRoad: "a", largestArmy: "a" };
+  const room = roomFor(state, t);
+  const project = (match) => resolveDefaultGame(match.settings)
+    .snapshotForPlayers(match, true, 1000, match.players)("a").players.find(({ id }) => id === "a");
+  assert.equal(project(state).scoreBreakdown.longestRoad, 2);
+  assert.equal(project(state).scoreBreakdown.largestArmy, 2);
+
+  const limits = { longestRoadPoints: 5, largestArmyPoints: 0 };
+  await room.send("a", { type: "updateGameSetup", change: { settings: limits } });
+  const settings = room.state.gameSetupDraft.settings;
+  const player = project({ ...state, settings });
+  assert.equal(player.scoreBreakdown.longestRoad, 5);
+  assert.equal(player.scoreBreakdown.largestArmy, 0);
+  assert.equal(player.points, project(state).points + 1);
+  assert.equal(parseMatchAction({ type: "newGame", settings: { ...settings, largestArmyPoints: 11 } }), undefined);
+});
+
 for (const [label, settings, general, ore] of [
   ["legacy Standard", {}, [3, 1], [2, 1]],
   ["explicit Standard", { expansionId: "standard", portCityOneToOne: true }, [3, 1], [2, 1]],

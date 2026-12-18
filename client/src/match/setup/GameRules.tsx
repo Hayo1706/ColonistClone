@@ -50,71 +50,74 @@ export function GameRules({ portPriority, changePortPriority, portCityOneToOne, 
 
   return (
     <fieldset className="game-rules">
-      <legend>Game rules</legend>
-      <p className="game-rules-note">Choose optional rules and adjust their settings.</p>
-      <GameRule title="Dry-Streak Bonus" description="Get a resource during a dry streak."
-        checked={dryStreakRolls > 0} change={(enabled) => {
-          if (!enabled) setLastDryStreak(dryStreakRolls);
-          changeDryStreak(enabled ? lastDryStreak : 0);
-        }}
-        settings={
-          <SettingsSlider name="dryStreakRolls" label="Rolls without resources" min={minEnabledDryStreakRolls} max={matchSettingsBounds.dryStreakRolls.max}
-            value={dryStreakRolls} unit="rolls" change={changeDryStreak} />
-        }>
-        <p>Choose one resource after the configured number of consecutive rolls without receiving resources.</p>
-      </GameRule>
-      <GameRule title="Port Priority" description="Improve the benefits of building at ports."
-        checked={portPriority} change={changePortPriority}
-        settings={
-          <label className="game-rule-toggle">
-            <input type="checkbox" checked={portCityOneToOne}
-              onChange={(event) => changePortCityOneToOne(event.currentTarget.checked)} />
-            Allow 2:2 city trades at specialized ports
-          </label>
-        }>
-        <p>Build a settlement at a port to take one resource of your choice. A city improves that port’s trade rate.</p>
-        <ul>
-          <li>General port · Trade 3 matching resources for 2 resources.</li>
-          <li>Specialized port · Trade 1 of the port’s resource for 1 resource.</li>
-        </ul>
-      </GameRule>
-      <GameRule title="Cheat Mode" description="Start with a unique ability." preview
-        checked={cheats} change={(enabled) => changePreview({ previewCheats: enabled })}
-        settings={
-          <>
-            <label>
-              Starting ability
-              <select value={assignment} onChange={(event) =>
-                changePreview({ previewAssignment: event.currentTarget.value === "choose" ? "choose" : "random" })}>
-                <option value="random">Random assignment</option>
-                <option value="choose">Choose 1 of 3</option>
-              </select>
+      <legend>Additions</legend>
+      <div className="game-rule-grid">
+        <GameRule title="Dry-Streak Bonus" description="Get a resource during a dry streak."
+          checked={dryStreakRolls > 0} change={(enabled) => {
+            if (!enabled) setLastDryStreak(dryStreakRolls);
+            changeDryStreak(enabled ? lastDryStreak : 0);
+          }}
+          settings={
+            <SettingsSlider name="dryStreakRolls" label="Rolls without resources" min={minEnabledDryStreakRolls} max={matchSettingsBounds.dryStreakRolls.max}
+              value={dryStreakRolls} unit="rolls" change={changeDryStreak} />
+          }>
+          <p>Choose one resource after the configured number of consecutive rolls without receiving resources.</p>
+        </GameRule>
+        <GameRule title="Port Priority" description="Improve the benefits of building at ports."
+          checked={portPriority} change={changePortPriority}
+          settings={
+            <label className="game-rule-toggle">
+              <input type="checkbox" checked={portCityOneToOne}
+                onChange={(event) => changePortCityOneToOne(event.currentTarget.checked)} />
+              Allow 2:2 city trades at specialized ports
             </label>
-            <RuleDetails title="Preview ability pool">
-              <ul className="game-rule-abilities">
-                {abilities.map((ability) => {
-                  const reason = abilityUnavailable(ability, knights, players);
-                  return (
-                    <li key={ability.name}>
-                      <strong>{ability.name}</strong>
-                      <p>{ability.detail}</p>
-                      {reason && <p className="game-rule-unavailable">Unavailable · {reason}</p>}
-                    </li>
-                  );
-                })}
-              </ul>
-            </RuleDetails>
-          </>
-        }>
-        <p>Each ability changes a specific game rule. The available abilities depend on the enabled rules and player count.</p>
-      </GameRule>
-      <GameRule title="Knights Mode" description="Play with knights on the board." preview
-        checked={knights} change={(enabled) => changePreview({ previewKnights: enabled })}>
-        <p>Spend <InlineResourceCard resource="grain" />, <InlineResourceCard resource="ore" />, and <InlineResourceCard resource="wool" /> to place a knight on a tile you border. Placing a knight on the robber’s tile drives the robber away.</p>
-        <p>Sacrifice a knight to remove a rival knight on an adjacent tile.</p>
-      </GameRule>
-      <div role="status" className="game-rule-unavailable">
-        {knights && cheats && `${replacedAbilities} Cheat Mode abilities are unavailable because Knights Mode replaces development cards.`}
+          }>
+          <p>Build a settlement at a port to take one resource of your choice. A city improves that port’s trade rate.</p>
+          <ul>
+            <li>General port · Trade 3 matching resources for 2 resources.</li>
+            <li>Specialized port · Trade 1 of the port’s resource for 1 resource.</li>
+          </ul>
+        </GameRule>
+        <div hidden>
+          <GameRule title="Cheat Mode" description="Start with a unique ability." preview
+            checked={cheats} change={(enabled) => changePreview({ previewCheats: enabled })}
+            settings={
+              <>
+                <label>
+                  Starting ability
+                  <select value={assignment} onChange={(event) =>
+                    changePreview({ previewAssignment: event.currentTarget.value === "choose" ? "choose" : "random" })}>
+                    <option value="random">Random assignment</option>
+                    <option value="choose">Choose 1 of 3</option>
+                  </select>
+                </label>
+                <RuleDetails title="Preview ability pool">
+                  <ul className="game-rule-abilities">
+                    {abilities.map((ability) => {
+                      const reason = abilityUnavailable(ability, knights, players);
+                      return (
+                        <li key={ability.name}>
+                          <strong>{ability.name}</strong>
+                          <p>{ability.detail}</p>
+                          {reason && <p className="game-rule-unavailable">Unavailable · {reason}</p>}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </RuleDetails>
+              </>
+            }>
+            <p>Each ability changes a specific game rule. The available abilities depend on the enabled rules and player count.</p>
+          </GameRule>
+          <GameRule title="Knights Mode" description="Play with knights on the board." preview
+            checked={knights} change={(enabled) => changePreview({ previewKnights: enabled })}>
+            <p>Spend <InlineResourceCard resource="grain" />, <InlineResourceCard resource="ore" />, and <InlineResourceCard resource="wool" /> to place a knight on a tile you border. Placing a knight on the robber’s tile drives the robber away.</p>
+            <p>Sacrifice a knight to remove a rival knight on an adjacent tile.</p>
+          </GameRule>
+          <div role="status" className="game-rule-unavailable">
+            {knights && cheats && `${replacedAbilities} Cheat Mode abilities are unavailable because Knights Mode replaces development cards.`}
+          </div>
+        </div>
       </div>
     </fieldset>
   );
@@ -129,19 +132,28 @@ function GameRule({ title, description, checked, change, children, settings, pre
   settings?: ReactNode;
   preview?: boolean;
 }) {
+  const [expanded, setExpanded] = useState(false);
+  const id = useId();
   return (
-    <div className="game-rule">
-      <label className="game-rule-toggle">
-        <input type="checkbox" checked={checked} onChange={(event) => change(event.currentTarget.checked)} />
-        <span><strong>{title}</strong>{preview && <small className="game-rule-preview">Preview</small>}<span className="game-rules-note">{description}</span></span>
-      </label>
-      {settings && <RuleReveal expanded={checked}>
-        <div className="game-rule-options">{settings}</div>
-      </RuleReveal>}
-      <RuleDetails title={`${title} details`}>
-        <div className="game-rule-details">{children}</div>
-      </RuleDetails>
-    </div>
+    <>
+      <div className="game-rule">
+        <label className="game-rule-toggle">
+          <input type="checkbox" checked={checked} onChange={(event) => change(event.currentTarget.checked)} />
+          <span><strong>{title}</strong>{preview && <small className="game-rule-preview">Preview</small>}<span className="game-rules-note">{description}</span></span>
+        </label>
+        <details onToggle={(event) => setExpanded(event.currentTarget.open)}>
+          <summary aria-controls={id}>{title} details</summary>
+        </details>
+      </div>
+      <div className="game-rule-panels">
+        {settings && <RuleReveal expanded={checked}>
+          <div className="game-rule-options">{settings}</div>
+        </RuleReveal>}
+        <RuleReveal id={id} expanded={expanded}>
+          <div className="game-rule-details">{children}</div>
+        </RuleReveal>
+      </div>
+    </>
   );
 }
 

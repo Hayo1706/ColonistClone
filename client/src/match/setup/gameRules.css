@@ -9,6 +9,17 @@
   background: var(--setup-inset-bg);
 }
 
+.game-rule-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-auto-flow: row dense;
+  column-gap: 0.45rem;
+}
+
+.game-rule-panels {
+  grid-column: 1 / -1;
+}
+
 .game-rule {
   padding: 0.45rem;
   border: 1px solid var(--setup-inset-border);

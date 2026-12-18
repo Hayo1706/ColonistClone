@@ -81,8 +81,8 @@ const chapters: { title: string; content: ReactNode }[][] = [
         <dt>Settlement</dt><dd>1 point</dd>
         <dt>City</dt><dd>2 points total, including the settlement it replaces</dd>
         <dt>Free Point card</dt><dd>1 point, counted automatically</dd>
-        <dt>Longest Road</dt><dd>{awardPoints} points with at least {awardMinimums.longestRoad} roads in one continuous route</dd>
-        <dt>Largest Army</dt><dd>{awardPoints} points after playing at least {awardMinimums.largestArmy} Move Robber cards</dd>
+        <dt>Longest Road</dt><dd>{awardPoints} points by default, with at least {awardMinimums.longestRoad} roads in one continuous route</dd>
+        <dt>Largest Army</dt><dd>{awardPoints} points by default, after playing at least {awardMinimums.largestArmy} Move Robber cards</dd>
       </dl>
       <p>To take an award from its holder, beat their count. In a 10-point match, two cities, two settlements, and both awards add up to 10.</p>
     </> },

@@ -2,7 +2,7 @@ import { PolicyLinks } from "../../PolicyLinks";
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type RefObject } from "react";
 import { defaultExpansionId, expansions, mapForExpansion, validExpansionId } from "../../../../shared/expansions";
 import {
-  botForDraftSlot, defaultMatchSettings, draftBotCount, dryStreakThreshold, isMatchBot, matchConfig, matchSettingsBounds, portCityOneToOneEnabled, validMatchSettings, validSeatCount,
+  awardPoints, botForDraftSlot, defaultMatchSettings, draftBotCount, dryStreakThreshold, isMatchBot, matchConfig, matchSettingsBounds, portCityOneToOneEnabled, validMatchSettings, validSeatCount,
   type GameSetupChange, type GameSetupDraft, type MatchPlayer, type MatchSettings,
 } from "../../../../shared/match";
 import { SeatPicker } from "./SeatPicker";
@@ -23,6 +23,14 @@ const sliders = [
   { name: "maxCards", label: "Robber discard limit", min: matchSettingsBounds.maxCards.min, max: 50, unit: "cards" },
   { name: "winningPoints", label: "Points to win", ...matchSettingsBounds.winningPoints, unit: "points" },
   { name: "turnSeconds", label: "Turn duration", ...matchSettingsBounds.turnSeconds, unit: "seconds" },
+] as const;
+
+const extraSliders = [
+  { name: "maxSettlements", label: "Settlements per player", ...matchSettingsBounds.maxSettlements, defaultValue: matchConfig.supply.settlement, unit: "settlements" },
+  { name: "maxCities", label: "Cities per player", ...matchSettingsBounds.maxCities, defaultValue: matchConfig.supply.city, unit: "cities" },
+  { name: "maxRoads", label: "Roads per player", ...matchSettingsBounds.maxRoads, defaultValue: matchConfig.supply.road, unit: "roads" },
+  { name: "longestRoadPoints", label: "Longest Road", ...matchSettingsBounds.longestRoadPoints, defaultValue: awardPoints, unit: "points" },
+  { name: "largestArmyPoints", label: "Largest Army", ...matchSettingsBounds.largestArmyPoints, defaultValue: awardPoints, unit: "points" },
 ] as const;
 
 const options = [
@@ -177,8 +185,6 @@ export function NewGame({ settings, players, seatedPlayers, viewerId, apiRoot, c
               <p className="seat-picker-help">All players should be connected.{editable && " Drag to reorder."}</p>
               {!hasPlayer && <p>Include a connected player in the selected seats.</p>}
             </fieldset>
-            <MapPicker mapIds={expansion.mapIds} selected={mapId}
-              select={(id) => changeSettings({ mapId: id })} />
             <fieldset className="new-game-settings">
               <legend>Presets</legend>
               <div className="new-game-actions new-game-presets">
@@ -186,6 +192,7 @@ export function NewGame({ settings, players, seatedPlayers, viewerId, apiRoot, c
                   expansions[presetExpansion].presets.map(({ label, settings: preset }) => (
                     <button key={label} type="button" onClick={() => changeSettings({
                       ...defaultMatchSettings,
+                      ...Object.fromEntries(extraSliders.map(({ name, defaultValue }) => [name, defaultValue])),
                       ...preset,
                       expansionId: presetExpansion,
                       mapId: mapForExpansion(presetExpansion, preset.mapId),
@@ -195,6 +202,8 @@ export function NewGame({ settings, players, seatedPlayers, viewerId, apiRoot, c
                   )))}
               </div>
             </fieldset>
+            <MapPicker mapIds={expansion.mapIds} selected={mapId}
+              select={(id) => changeSettings({ mapId: id })} />
             <GameRules key={openCount} players={seats} portPriority={expansionId === "port-priority"}
               cheats={draft?.previewCheats ?? false} knights={draft?.previewKnights ?? false}
               assignment={draft?.previewAssignment ?? "random"} changePreview={change}
@@ -223,6 +232,15 @@ export function NewGame({ settings, players, seatedPlayers, viewerId, apiRoot, c
                 ))}
               </div>
             </fieldset>
+            <details className="new-game-extra-settings">
+              <summary>Extra settings</summary>
+              <fieldset className="new-game-settings" aria-label="Extra settings">
+                {extraSliders.map((slider) => (
+                  <SettingsSlider key={slider.name} {...slider} value={current[slider.name] ?? slider.defaultValue}
+                    change={(value) => changeSettings({ [slider.name]: value })} />
+                ))}
+              </fieldset>
+            </details>
           </fieldset>
           <div className="new-game-actions new-game-footer">{gameActions}</div>
           <PolicyLinks />

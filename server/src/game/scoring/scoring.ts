@@ -17,8 +17,8 @@ export function scoreBreakdown(state: MatchState, playerId: string, includePriva
     if (building.kind === "city") points.cities += 2;
     else points.settlements += 1;
   }
-  if (state.awardHolders.longestRoad === playerId) points.longestRoad = awardPoints;
-  if (state.awardHolders.largestArmy === playerId) points.largestArmy = awardPoints;
+  if (state.awardHolders.longestRoad === playerId) points.longestRoad = state.settings.longestRoadPoints ?? awardPoints;
+  if (state.awardHolders.largestArmy === playerId) points.largestArmy = state.settings.largestArmyPoints ?? awardPoints;
   if (includePrivate) points.freePoints = state.hands[playerId].development.bonusPoint ?? 0;
   return points;
 }
