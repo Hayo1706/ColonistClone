@@ -1,10 +1,10 @@
 @media (width < 960px), (pointer: coarse) and (height <= 600px) {
   .activity[data-player-rail] {
     --window-inset: 0.45rem;
-    --window-block-inset: max(var(--window-inset), env(safe-area-inset-top, 0px));
-    --window-bottom-inset: max(var(--window-inset), env(safe-area-inset-bottom, 0px));
-    --window-left-inset: max(var(--window-inset), env(safe-area-inset-left, 0px));
-    --window-right-inset: max(var(--window-inset), env(safe-area-inset-right, 0px));
+    --window-block-inset: max(var(--window-inset), var(--safe-area-top));
+    --window-bottom-inset: max(var(--window-inset), var(--safe-area-bottom));
+    --window-left-inset: max(var(--window-inset), var(--safe-area-left));
+    --window-right-inset: max(var(--window-inset), var(--safe-area-right));
     --player-rail-space: calc(var(--player-rail-width) + var(--window-left-inset) + var(--window-inset));
     --player-rail-width: max(6.1rem, 5 * var(--rail-card-width) + 2 * var(--rail-card-group-gap) + 2 * var(--rail-card-gap) + 0.74rem);
     --rail-card-gap: clamp(0.14rem, 0.48vw, 0.28rem);

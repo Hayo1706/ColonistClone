@@ -80,6 +80,7 @@ export function TradeComposer({
         canPick={(resource) => (canOffer || canTradeWithBank) && (receive[resource] ?? 0) < copiesPerResource}
         pick={(resource) => changeReceive(resource, 1)} remove={(resource) => changeReceive(resource, -1)} />
       <div className="trade-actions">
+        <button type="button" className="end-turn-button" onClick={close}>Cancel</button>
         <button type="button" className="end-turn-button" disabled={!playerTrade}
           onClick={() => startTrade(playerTrade)}>Trade with players</button>
         <button type="button" className="end-turn-button" disabled={!bankTrade}

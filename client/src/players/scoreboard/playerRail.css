@@ -33,7 +33,7 @@
 @media (min-width: 960px) and (pointer: fine), (min-width: 960px) and (pointer: none), (min-width: 960px) and (height > 600px) {
   .activity[data-player-rail] {
     --sidebar-offset: max(0px, (100dvw - var(--sidebar-span-max)) / 2 - var(--window-inset));
-    --window-block-inset: max(0.65rem, env(safe-area-inset-top), env(safe-area-inset-bottom));
+    --window-block-inset: max(0.65rem, var(--safe-area-top), var(--safe-area-bottom));
   }
 
   .activity[data-player-rail] .match-bottom-controls > .turn-controls {
