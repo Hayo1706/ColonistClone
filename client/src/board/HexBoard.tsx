@@ -20,7 +20,7 @@ export function HexBoard({ board, rolledNumber, pieces, robberLanded, openTrade 
   const [size, setSize] = useState({ width: 0, height: 0, frameHeight: 0, frameTop: 0, pixelRatio: 1 });
   const [sprites, setSprites] = useState<TileSprites>({});
   const [fontReady, setFontReady] = useState(false);
-  const { camera, drawingZoom, panning, viewportRef, frameRef, events } = useBoardCamera(board);
+  const { camera, drawingZoom, panning, wheelZooming, viewportRef, frameRef, events } = useBoardCamera(board);
   const { zoom, panX, panY } = camera;
   // Only the canvas changes resolution when zoom settles. Overlays stay in base board coordinates.
   const drawingCamera = useMemo(() => ({ zoom: drawingZoom, panX: 0, panY: 0 }), [drawingZoom]);
@@ -107,7 +107,8 @@ export function HexBoard({ board, rolledNumber, pieces, robberLanded, openTrade 
 
   return (
     <>
-      <div ref={viewportRef} className="board-viewport" data-panning={panning} tabIndex={0} role="group"
+      <div ref={viewportRef} className="board-viewport" data-panning={panning}
+        data-wheel-zooming={wheelZooming || undefined} tabIndex={0} role="group"
         aria-label="Pan and zoom board" {...events}>
         <div className="board-scene" style={{
           "--board-zoom": zoom,

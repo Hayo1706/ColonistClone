@@ -283,6 +283,10 @@
   animation: placement-orbit 1.8s linear infinite;
 }
 
+.board-viewport:is([data-panning="true"], [data-wheel-zooming]) .board-target-ring::before {
+  animation-play-state: paused;
+}
+
 .board-target--road {
   --target-indicator-size: calc(var(--board-hex-radius) * 0.35);
 }

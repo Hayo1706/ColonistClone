@@ -197,6 +197,7 @@ export function useBoardCamera(board: Board) {
   return {
     camera, panning, viewportRef, frameRef,
     drawingZoom,
+    wheelZooming: wheelZoom !== undefined,
     events: {
       onPointerDown: pointerDown, onPointerMove: pointerMove, onPointerUp: pointerUp,
       onPointerCancel: (event: PointerEvent<HTMLDivElement>) => {
