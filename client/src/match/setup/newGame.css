@@ -28,6 +28,11 @@
 }
 
 /* Presets */
+.preset-grid,
+.map-picker-track {
+  position: relative;
+}
+
 .preset-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr));

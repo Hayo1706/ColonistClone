@@ -144,9 +144,9 @@ test("piece limits are validated, saved in the draft, and projected per player",
   const defaults = project(state)("a").supply;
   const custom = project({ ...state, settings });
   assert.deepEqual(custom("a").supply, {
-    settlement: defaults.settlement + 2, city: defaults.city + 2, road: defaults.road + 5,
+    settlement: defaults.settlement + 2, city: defaults.city + 2, castle: 0, road: defaults.road + 5, ship: 0,
   });
-  assert.deepEqual(custom().supply, { settlement: 0, city: 0, road: 0 });
+  assert.deepEqual(custom().supply, { settlement: 0, city: 0, castle: 0, road: 0, ship: 0 });
 
   const opening = {
     ...state,
@@ -154,7 +154,7 @@ test("piece limits are validated, saved in the draft, and projected per player",
     buildings: [{ ownerId: "a", vertex: "0,-2", kind: "settlement" }, { ownerId: "a", vertex: "3,1", kind: "settlement" }],
     roads: [{ ownerId: "a", edge: "0,-2|1,-1" }, { ownerId: "a", edge: "3,1|4,2" }],
   };
-  assert.deepEqual(project(opening)("a").supply, { settlement: 0, city: 0, road: 0 });
+  assert.deepEqual(project(opening)("a").supply, { settlement: 0, city: 0, castle: 0, road: 0, ship: 0 });
 });
 
 test("award point settings preserve defaults and apply custom values to scoring", async (t) => {
@@ -937,6 +937,45 @@ for (const [id, kind, round] of [["surpriseSettlement", "settlement", 2], ["surp
     assert.equal((await room.send("a", action, view.revision)).type, "error");
   });
 }
+
+test("Tijssens' Castle upgrades two cities after its drawn round for 3 points and 3 resources", async t => {
+  const state = cheatFixture("tijssensCastle", { round: 9 });
+  state.buildings = [{ ownerId: "a", vertex: "0,-2", kind: "city" }, { ownerId: "a", vertex: "3,1", kind: "city" },
+    { ownerId: "a", vertex: "0,2", kind: "city" }, { ownerId: "b", vertex: "2,-2", kind: "city" }];
+  state.hands.a.resources = { brick: 6, grain: 3, ore: 9 };
+  const project = (state, id = "a") => resolveDefaultGame(state.settings).snapshotForPlayers(state, true, 1000, state.players)(id);
+  const atRound = round => {
+    state.turn = round * state.seatCount;
+    state.roll.turn = state.turn - 1;
+    return project(state);
+  };
+  assert.deepEqual(atRound(9).options.castle, []);
+  assert.equal(project(state).completedRollRounds, 8);
+  assert.equal(atRound(20).options.castle.length, 3);
+  const open = atRound(10);
+  assert.deepEqual(open.options.castle.sort(), ["0,-2", "0,2", "3,1"]);
+  assert.equal(open.cheatReady, true);
+  assert.equal(open.supply.castle, 2);
+  assert.equal(project(state, "b").supply.castle, 0);
+  assert.deepEqual(project(state, "b").options.castle, []);
+
+  const room = roomFor(state, t);
+  assert.equal((await room.send("a", { type: "build", kind: "castle", target: "2,-2" })).type, "error");
+  await room.send("a", { type: "build", kind: "castle", target: "0,-2" });
+  const built = await room.send("a", { type: "build", kind: "castle", target: "3,1" });
+  assert.deepEqual(built.hand.resources, { brick: 2, grain: 1, ore: 3 });
+  assert.deepEqual(room.state.buildings.map(({ kind }) => kind), ["castle", "castle", "city", "city"]);
+  assert.equal(built.supply.castle, 0);
+  assert.equal(built.supply.city, 1);
+  assert.deepEqual(built.options.castle, []);
+
+  const after = room.state;
+  const breakdown = project(after).players.find(({ id }) => id === "a").scoreBreakdown;
+  assert.equal(breakdown.castles, 6);
+  assert.equal(breakdown.cities, 2);
+  const castle = after.buildings[0];
+  assert.equal(rulesForPlayer(after, "a").production({ building: castle, tile: after.board.tiles[0] }), 3);
+});
 
 for (const automatic of [false, true]) {
   test("the last " + (automatic ? "automatic" : "manual") + " roll completes the round before the turn ends", async t => {

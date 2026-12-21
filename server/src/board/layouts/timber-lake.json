@@ -28,7 +28,8 @@
       {"type": "land", "resource": "lumber"},
       {"type": "land", "resource": "lumber"},
       {"type": "land", "resource": "lumber"},
-      {"type": "land", "fog": true}
+      {"type": "land", "fog": true},
+      {"q": 7, "r": 2, "type": "pirate"}
     ],
     [
       {"type": "land", "fog": true},

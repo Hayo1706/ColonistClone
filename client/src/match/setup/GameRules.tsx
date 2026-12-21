@@ -8,11 +8,13 @@ import { SettingRow } from "./SettingRow";
 import "./gameRules.css";
 import "../cheats/cheats.css";
 
-export function GameRules({ id, portPriority, changePortPriority, portCityOneToOne, changePortCityOneToOne,
+export function GameRules({ id, portPriority, changePortPriority, seafarers, changeSeafarers, portCityOneToOne, changePortCityOneToOne,
   dryStreakRolls, changeDryStreak, cheats, enabledCheats, separateCheatOffers, changeCheats, knights, changePreview }: {
   id?: string;
   portPriority: boolean;
   changePortPriority: (enabled: boolean) => void;
+  seafarers: boolean;
+  changeSeafarers: (enabled: boolean) => void;
   portCityOneToOne: boolean;
   changePortCityOneToOne: (enabled: boolean) => void;
   dryStreakRolls: number;
@@ -54,6 +56,17 @@ export function GameRules({ id, portPriority, changePortPriority, portCityOneToO
           <ul>
             <li>General port · Trade 3 matching resources for 2 resources.</li>
             <li>Specialized port · Trade 1 of the port’s resource for 1 resource.</li>
+          </ul>
+        </GameRule>
+        <GameRule title="Seafarers" description="Sail ships between islands and claim gold fields."
+          checked={seafarers} change={changeSeafarers}>
+          <p>Build a ship for <InlineResourceCard resource="lumber" /> and <InlineResourceCard resource="wool" /> on a side of a sea hex next to your building or ship. A setup road may be a ship instead.</p>
+          <ul>
+            <li>Once a turn, sail a ship at the open end of a route to another free side. Ships built this turn wait.</li>
+            <li>Roads and ships join into one trade route at your own buildings.</li>
+            <li>Gold fields pay one resource of your choice.</li>
+            <li>Your first settlement on an island away from your setup settlements earns the points the map lists for that island.</li>
+            <li>Moving the robber onto a sea hex moves the pirate instead. It robs a player with a ship beside it and blocks ships there.</li>
           </ul>
         </GameRule>
         <GameRule title="Cheat Mode" description="Each player picks a cheat before setup."

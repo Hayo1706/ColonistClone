@@ -1,3 +1,4 @@
+import { resourceText } from "../../players/cards/resourceText";
 import { useState, type CSSProperties } from "react";
 import { Countdown } from "../turn/TurnControls";
 import { cheatException, cheats, type CheatOffer } from "../../../../shared/cheats";
@@ -48,7 +49,7 @@ function CheatDraft({ draft, selected, serverNow, connected, act }: {
                   <CheatIcon id={offer.id} />
                   <strong>{cheats[offer.id].name}</strong>
                   {value && <b>{value}</b>}
-                  <span>{cheats[offer.id].detail}</span>
+                  <span>{resourceText(cheats[offer.id].detail)}</span>
                   {exception && <span className="cheat-rule-exception">{exception}</span>}
                 </button>
               );

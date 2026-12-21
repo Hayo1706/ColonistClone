@@ -1,4 +1,4 @@
-import { resourceTypes, resources } from "../../../../shared/board";
+import { resourceTypes, resources, samePosition } from "../../../../shared/board";
 import { developmentCards, resourceCount, type ActivityLogMention, type MatchAction, type ResourceCounts, type ResourcePayout } from "../../../../shared/match";
 import { selectedResource } from "../../../../shared/resourceSelection";
 import type { CardEffects } from "../cardEffects";
@@ -109,7 +109,8 @@ export function recordAcceptedAction(state: MatchState, playerId: string, action
       break;
     }
     case "moveRobber":
-      activity(state)`${player} moved the robber.`;
+      if (samePosition(action.target, state.pirate ?? null)) activity(state)`${player} moved the pirate.`;
+      else activity(state)`${player} moved the robber.`;
       break;
   }
   recordCardEffects(state, effects);

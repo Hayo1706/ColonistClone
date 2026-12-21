@@ -4,6 +4,7 @@ import { drawBoard, getBoardView, initialCamera, type BoardCamera } from "./rend
 import { loadTileSprites, type TileSprites } from "./rendering/tileArtwork";
 import { BoardPieces, type PieceOverlay } from "./pieces/BoardPieces";
 import { BoardRobber } from "./pieces/BoardRobber";
+import { ShipIcon } from "./pieces/ShipIcon";
 import { BoardFog } from "./BoardFog";
 import { useBoardCamera } from "./useBoardCamera";
 import { hexCenter } from "./rendering/hexGeometry";
@@ -73,6 +74,16 @@ export function HexBoard({ board, rolledNumber, pieces, robberLanded, openTrade 
   const robber = pieces?.snapshot.robber;
   const describedRobber = useMemo(() => robber === undefined ? startingRobberTile(board) : robber, [board, robber]);
   const robberTile = board.tiles.find((tile) => samePosition(tile, describedRobber));
+  const pirate = pieces?.snapshot.pirate ?? undefined;
+  // The pirate ship turns to face the sea hex it sails to.
+  const [pirateCourse, setPirateCourse] = useState({ at: pirate, heading: 0 });
+  if (pirate && pirateCourse.at && !samePosition(pirate, pirateCourse.at)) {
+    const from = hexCenter(pirateCourse.at);
+    const to = hexCenter(pirate);
+    setPirateCourse({ at: pirate, heading: Math.atan2(to.y - from.y, to.x - from.x) * 180 / Math.PI });
+  } else if (pirate !== pirateCourse.at && (!pirate || !pirateCourse.at)) {
+    setPirateCourse({ at: pirate, heading: pirateCourse.heading });
+  }
 
   useLayoutEffect(() => {
     const viewport = viewportRef.current;
@@ -159,12 +170,17 @@ export function HexBoard({ board, rolledNumber, pieces, robberLanded, openTrade 
         top={frameTop} camera={initialCamera} animate={!!pieces && pieces.connected && !pieces.snapshot.setup}
         onMoveEnd={robberLanded} />
     )}
+    {pirate && canvasBounds && (
+      <BoardRobber board={board} tile={pirate} width={width} height={frameHeight} top={frameTop}
+        camera={initialCamera} animate={!!pieces?.connected} onMoveEnd={robberLanded}
+        className="board-robber board-pirate" size={0.62}><ShipIcon pirate heading={pirateCourse.heading} /></BoardRobber>
+    )}
     {pieces && canvasBounds && (
       <BoardPieces {...pieces} board={board} width={width} height={frameHeight}
         top={frameTop} camera={piecesCamera} />
     )}
   </>, [board, boardView, canvasBounds, drawingZoom, frameHeight, frameTop, openTrade, pieces,
-    piecesCamera, robberLanded, robberTile, width]);
+    piecesCamera, pirate, pirateCourse.heading, robberLanded, robberTile, width]);
   const description = useMemo(() => (
     <ul className="board-description" aria-label="Board tiles and traders">
       {board.tiles.map(({ q, r, terrain, productionNumber, fogged }) => fogged

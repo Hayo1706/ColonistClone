@@ -102,3 +102,55 @@
   justify-self: end;
   padding: 0.35rem 0.75rem;
 }
+
+.match-settings-buttons {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.credits-dialog {
+  inline-size: min(30rem, calc(100% - 2 * var(--window-inset)));
+  max-block-size: calc(100% - 2 * var(--window-inset));
+}
+
+.credits-dialog form {
+  gap: 1rem;
+}
+
+.credits-dialog section {
+  display: grid;
+  gap: 0.4rem;
+}
+
+.credits-dialog h3,
+.credits-dialog p {
+  margin: 0;
+}
+
+.credits-dialog h3 {
+  color: var(--accent-gold);
+  font-size: 0.95rem;
+}
+
+.credits-dialog p {
+  font-size: 0.85rem;
+  line-height: 1.35;
+}
+
+.credits-dialog summary {
+  cursor: pointer;
+  font-size: 0.85rem;
+  font-weight: 700;
+}
+
+.credits-dialog pre {
+  max-block-size: 14rem;
+  margin: 0.4rem 0 0;
+  padding: 0.6rem;
+  overflow: auto;
+  border-radius: calc(var(--dialog-radius) / 2);
+  background: #020d1859;
+  font-size: 0.7rem;
+  white-space: pre-wrap;
+}

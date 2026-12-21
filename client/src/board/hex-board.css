@@ -127,6 +127,25 @@
   pointer-events: none;
 }
 
+.board-deep-ocean {
+  position: absolute;
+  pointer-events: none;
+}
+
+.board-sea-lanes {
+  position: absolute;
+  inset: 0 auto auto 0;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.board-sea-lanes path {
+  fill: none;
+  stroke: #e6f6ff;
+  stroke-opacity: 0.2;
+  stroke-linecap: round;
+}
+
 .board-placement-status {
   position: fixed;
   inset: 0;
@@ -265,19 +284,53 @@
   transform: translate(-50%, -50%);
 }
 
+/* A road is a wooden plank seen from above: the top face lies along the side, and the plank's
+   edge shows below it. The edge copy is shifted straight down on screen whatever the angle. */
 .board-road {
   --road-thickness: 0px;
+  --road-angle: 0rad;
+  --road-drop: calc(var(--road-thickness) * 0.42);
+  --road-line: calc(var(--road-thickness) / 12);
+  --road-wood: color-mix(in srgb, currentColor 76%, #7a4a2e);
   block-size: var(--road-thickness);
-  border: calc(var(--road-thickness) / 8) solid #4a2632;
+  border-radius: calc(var(--road-thickness) * 0.2);
+  filter: drop-shadow(0 1px 1.2px #251c2140);
+}
+
+.board-road::before,
+.board-road::after {
+  content: "";
+  position: absolute;
+  inset: calc(var(--road-line) * -0.5);
+  border: var(--road-line) solid color-mix(in srgb, var(--road-wood) 35%, #2a1620);
+  border-radius: inherit;
+}
+
+.board-road::before {
+  background: color-mix(in srgb, var(--road-wood) 84%, #2a160e);
+  transform: rotate(calc(-1 * var(--road-angle))) translateY(var(--road-drop)) rotate(var(--road-angle));
+}
+
+.board-road::after {
   background:
-    linear-gradient(to bottom, #fff5 0, #fff0 30%),
-    linear-gradient(to bottom, currentColor 0 66%,
-      color-mix(in srgb, currentColor 72%, #2d1520) 66%);
-  box-shadow: 0 1px 2px #251c214d;
+    url("./pieces/art/road-grain.svg") center / 100% 100% no-repeat,
+    color-mix(in srgb, var(--road-wood) 84%, #f3e2c0);
 }
 
 .board-road {
   pointer-events: auto;
+}
+
+/* The hovered trade route: gold plank outlines and a soft gold glow. Buildings stay on top of it. */
+.board-road[data-route-highlight="true"] {
+  box-shadow: none;
+  --road-line: calc(var(--road-thickness) / 8);
+  filter: drop-shadow(0 0 1.5px var(--accent-gold)) drop-shadow(0 0 3px var(--accent-gold));
+}
+
+.board-road[data-route-highlight="true"]::before,
+.board-road[data-route-highlight="true"]::after {
+  border-color: color-mix(in srgb, var(--accent-gold) 70%, #fff);
 }
 
 .road-route-tooltip {
@@ -292,36 +345,43 @@
 .board-building::before {
   content: "";
   position: absolute;
-  inset: 78% -6% -10%;
+  inset: 84% -4% -8%;
   border-radius: 50%;
-  background: radial-gradient(closest-side, #1a0f1438, #1a0f1400);
+  background: radial-gradient(closest-side, #1a0f1466, #1a0f1400);
 }
 
-/* Board buildings get a lit front, a shaded side and a glint on the roof.
-   The same icon stays flat in the player panels. */
-.board-building .building-icon--settlement::before {
-  background:
-    linear-gradient(to bottom, #0000 60%, #1a0f1412),
-    linear-gradient(to right,
-      color-mix(in srgb, currentColor 80%, #542732) 0 48.5%,
-      var(--settlement-line) 48.5% 51.5%,
-      color-mix(in srgb, currentColor 92%, #fff4d6) 51.5% 62%, currentColor 80%);
+/* Marks the building that earned a Seafarers island bonus, above its top right corner. */
+.board-island-bonus {
+  position: absolute;
+  left: 66%;
+  bottom: 70%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 1.9em;
+  height: 1.9em;
+  border: 1px solid #6b3f12;
+  border-radius: 0.35em;
+  background: #ffd75e;
+  box-shadow: 0 0.08em 0 #6b3f12;
+  color: #4a2a0a;
+  font-family: "Luckiest Guy", system-ui, sans-serif;
+  font-size: max(6px, calc(var(--board-hex-radius) * 0.105));
+  line-height: 1;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+  pointer-events: none;
 }
 
-.board-building .settlement-gable::before {
-  background:
-    radial-gradient(ellipse at 50% 40%, #fff3 0, #fff0 45%),
-    linear-gradient(to bottom, color-mix(in srgb, currentColor 88%, #f4d781), currentColor 85%);
+/* Trim the text box to the digits' cap height and baseline, so the "+2" centres the same whatever
+   font metrics the browser uses. Older browsers without text-box get a nudge tuned for Luckiest Guy. */
+@supports not (text-box: trim-both cap alphabetic) {
+  .board-island-bonus { padding-top: 0.2em; }
 }
 
-.board-building .building-icon--city::before {
-  background:
-    linear-gradient(var(--castle-line) 0 0) 20% 39% / 6% 16% no-repeat,
-    linear-gradient(var(--castle-line) 0 0) 80% 39% / 6% 16% no-repeat,
-    linear-gradient(to right, #fff2, #fff0 35%, #0000 65%, #1a0f1418),
-    linear-gradient(to bottom, color-mix(in srgb, currentColor 81%, #f4d781) 0 25%,
-      var(--castle-line) 25% 28%, color-mix(in srgb, currentColor 95%, #fff4d6) 28%, currentColor 60%,
-      color-mix(in srgb, currentColor 75%, var(--castle-line)) 74%);
+.board-island-bonus > span {
+  text-box: trim-both cap alphabetic;
 }
 
 .board-target {
@@ -422,6 +482,85 @@
 
 .board-target--direct:not([data-preview])::after {
   visibility: hidden;
+}
+
+/* A side where both a road and a ship fit shows one spot with a small menu above it. */
+.board-target--chooser {
+  z-index: 1;
+}
+
+.board-build-choice {
+  --choice-size: max(calc(34px / var(--board-zoom, 1)), calc(var(--board-hex-radius) * 0.55));
+  position: absolute;
+  z-index: 3;
+  translate: -50% calc(-100% - var(--board-hex-radius) * 0.22);
+  display: flex;
+  gap: calc(var(--choice-size) * 0.16);
+  padding: calc(var(--choice-size) * 0.14);
+  border: 1px solid #d5b965;
+  border-radius: var(--panel-radius);
+  background: var(--dark-surface);
+  box-shadow: 0 0.25rem 0.8rem #04172580;
+  pointer-events: auto;
+}
+
+/* A small notch points down at the spot. */
+.board-build-choice::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 100%;
+  translate: -50% -50%;
+  rotate: 45deg;
+  inline-size: calc(var(--choice-size) * 0.22);
+  aspect-ratio: 1;
+  border: solid #d5b965;
+  border-width: 0 1px 1px 0;
+  background: var(--dark-surface);
+}
+
+.board-build-choice-option {
+  position: relative;
+  display: grid;
+  place-items: center;
+  inline-size: var(--choice-size);
+  block-size: var(--choice-size);
+  padding: calc(var(--choice-size) * 0.12);
+  border: 1px solid color-mix(in srgb, #d5b965 40%, transparent);
+  border-radius: calc(var(--panel-radius) * 0.8);
+  background: #ffffff0f;
+  cursor: pointer;
+}
+
+.board-build-choice-option:is([data-preview], :focus-visible) {
+  border-color: var(--accent-gold);
+  background: color-mix(in srgb, var(--accent-gold) 18%, transparent);
+  box-shadow: var(--highlight-glow);
+  outline: none;
+}
+
+.board-build-choice-option[aria-disabled="true"] {
+  cursor: default;
+}
+
+.board-build-choice-option[aria-disabled="true"] > * {
+  opacity: 0.5;
+}
+
+.board-build-choice-option .building-icon {
+  inline-size: 100%;
+}
+
+/* The road choice is the board's own road piece, laid at a slant inside its button. Its size follows
+   the button, so it keeps the same proportions at any screen size or zoom. */
+.board-build-choice-road {
+  --road-thickness: calc(var(--choice-size) * 0.17);
+  --road-angle: -0.52rad;
+  left: 50%;
+  top: 50%;
+  inline-size: 80%;
+  transform: translate(-50%, -50%) rotate(var(--road-angle));
+  pointer-events: none;
 }
 
 .board-target[aria-disabled="true"] {

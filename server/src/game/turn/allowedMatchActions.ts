@@ -4,13 +4,13 @@ import type { buildOptions } from "../building";
 import { canOpenTradeOffer, tradingOpen } from "../trading";
 import { canRoll, turnClockOpen, type MatchState } from "./turns";
 
-type Choices = Pick<MatchSnapshot, "robberStep" | "developmentStep" | "developmentAvailability" | "resourceChoice"> & {
+type Choices = Pick<MatchSnapshot, "robberStep" | "developmentStep" | "developmentAvailability" | "resourceChoice" | "shipMoves"> & {
   build: ReturnType<typeof buildOptions>;
 };
 
 export function allowedMatchActions(
   policy: MatchPolicy, state: MatchState, playerId: string, ready: boolean, now: number,
-  { build, robberStep, developmentStep, developmentAvailability, resourceChoice }: Choices,
+  { build, robberStep, developmentStep, developmentAvailability, resourceChoice, shipMoves }: Choices,
 ): MatchActionAvailability {
   const actions: MatchActionAvailability = { newGame: true, updateGameSetup: true };
   if (state.awaitingNewGame || state.winnerId) return actions;
@@ -40,6 +40,7 @@ export function allowedMatchActions(
   if (state.developmentChoice || (!state.setup && !clockOpen)) return actions;
 
   if (Object.values(build.options).some((targets) => targets.length > 0)) actions.build = true;
+  if (Object.keys(shipMoves ?? {}).length) actions.moveShip = true;
   if (!state.setup) actions.end = true;
   if (build.canBuyDevelopment) actions.buyDevelopment = true;
   if (Object.values(developmentAvailability ?? {}).includes("ready")) actions.playDevelopment = true;

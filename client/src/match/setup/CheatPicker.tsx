@@ -1,3 +1,4 @@
+import { resourceText } from "../../players/cards/resourceText";
 import { cheatException, cheatIds, cheats as cheatCatalog, type CheatId } from "../../../../shared/cheats";
 import { ScoreboardTooltip } from "../../players/scoreboard/ScoreboardTooltip";
 import { CheatIcon } from "../cheats/CheatIcon";
@@ -46,7 +47,7 @@ export function CheatPicker({ enabledCheats, separateCheatOffers, changeCheats }
               <ScoreboardTooltip>
                 <strong>{cheatCatalog[id].name}</strong>
                 <span className="cheat-tooltip-details">
-                  <span>{cheatCatalog[id].detail}</span>
+                  <span>{resourceText(cheatCatalog[id].detail)}</span>
                   {cheatException(id) && <span className="cheat-rule-exception">{cheatException(id)}</span>}
                 </span>
               </ScoreboardTooltip>

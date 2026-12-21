@@ -8,7 +8,7 @@ export const matchConfig = {
   minSeatCount: matchSeatCounts[0],
   maxSeatCount: matchSeatCounts[matchSeatCounts.length - 1],
   robberDiscardMs: 10_000,
-  supply: { settlement: 5, city: 4, road: 15 },
+  supply: { settlement: 5, city: 4, castle: 2, road: 15, ship: 15 },
 };
 
 export function validSeatCount(value: unknown): value is number {
@@ -163,17 +163,21 @@ export type TradeAction =
   | { type: "offerTrade"; give: ResourceCounts; receive: ResourceCounts }
   | { type: "replyTrade"; offerId: number; reply: TradeReply; partnerId?: string };
 
-export const buildKinds = ["settlement", "city", "road"] as const;
+export const buildKinds = ["settlement", "city", "castle", "road", "ship"] as const;
 export type BuildKind = (typeof buildKinds)[number];
 export const costs: Record<BuildKind | "development", ResourceCounts> = {
   settlement: { lumber: 1, brick: 1, wool: 1, grain: 1 },
   city: { grain: 2, ore: 3 },
+  // Only Tijssens' Castle unlocks it. See shared/cheats.ts for why this price.
+  castle: { brick: 2, grain: 1, ore: 3 },
   road: { lumber: 1, brick: 1 },
+  ship: { lumber: 1, wool: 1 },
   development: { wool: 1, grain: 1, ore: 1 },
 };
 
 
-export type Building = { ownerId: string; vertex: string; kind: "settlement" | "city" };
+// A castle is a city upgraded by Tijssens' Castle. It scores 3 points and produces 3 per roll.
+export type Building = { ownerId: string; vertex: string; kind: "settlement" | "city" | "castle" };
 export type Road = { ownerId: string; edge: string };
 export type BuildOptions = Record<BuildKind, string[]>;
 type Setup = { index: number; total: number; piece: BuildKind };
@@ -208,15 +212,17 @@ export type PublicPlayer = MatchPlayer & {
   finalScore?: ScoreBreakdown;
   scoreBreakdown?: ScoreBreakdown;
 };
-export type ScoreBreakdown = { settlements: number; cities: number; longestRoad: number; largestArmy: number; freePoints: number };
+// islands is only present in Seafarers games.
+export type ScoreBreakdown = { settlements: number; cities: number; longestRoad: number; largestArmy: number; freePoints: number; islands?: number; castles?: number };
 export const scoreCategories: [keyof ScoreBreakdown, string][] = [
-  ["settlements", "Settlements"], ["cities", "Cities"], ["longestRoad", "Longest Road"],
-  ["largestArmy", "Largest Army"], ["freePoints", "Free Point cards"],
+  ["settlements", "Settlements"], ["cities", "Cities"], ["castles", "Castles"], ["longestRoad", "Longest Road"],
+  ["largestArmy", "Largest Army"], ["islands", "Island bonuses"], ["freePoints", "Free Point cards"],
 ];
 export type ResourcePayout = { tile: BoardPosition; playerId: string; count: number };
 export type DiceRoll = { dice: [number, number]; total: number; turn: number; payouts?: ResourcePayout[] };
 export type RobberStep =
   | { type: "discard"; rollId: number; required: number; playersRemaining: number; deadline: number }
+  // Targets on sea hexes move the pirate in Seafarers games. The rest move the robber.
   | { type: "move"; targets: BoardPosition[] }
   | { type: "victim"; playerIds: string[] };
 export type ResourceTheft = { fromPlayerId: string; toPlayerId: string; resource: Resource };
@@ -299,6 +305,13 @@ export type MatchSnapshot = {
   setup: Setup | null;
   buildings: Building[];
   roads: Road[];
+  // Seafarers only. The pirate is null until someone first moves it, unless the map places it.
+  ships?: Road[];
+  pirate?: BoardPosition | null;
+  // Your open ships that may sail this turn, each with the sides it may move to.
+  shipMoves?: Record<string, string[]>;
+  // Seafarers. The vertex of each building that earned an island bonus, with its points.
+  islandBonuses?: Record<string, number>;
   hand: PrivateHand;
   buildCosts?: typeof costs;
   supply: Record<BuildKind, number>;
@@ -327,6 +340,7 @@ export type MatchAction = { type: "end" } | { type: "roll" } | { type: "build"; 
   | { type: "chooseResources"; id: number; cards: ResourceCounts }
   | { type: "discard"; rollId: number; cards: ResourceCounts } | { type: "moveRobber"; target: BoardPosition }
   | { type: "chooseRobberVictim"; playerId: string }
+  | { type: "moveShip"; from: string; to: string }
   | TradeAction;
 
 export type MatchCommand =

@@ -1,6 +1,7 @@
 import { PlayerName } from "../../players/PlayerName";
 import { PlayerAvatar } from "../../players/PlayerAvatar";
-import { useEffect, type CSSProperties, type RefObject } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type RefObject } from "react";
+import { createPortal } from "react-dom";
 import { scoreCategories, type MatchStatistics, type PublicPlayer } from "../../../../shared/match";
 import { seatColor } from "../seatColors";
 import { VictoryStatistics } from "./VictoryStatistics";
@@ -63,13 +64,56 @@ export function VictoryDialog({ winnerId, players, statistics, rollCounts = {}, 
   const matchDuration = statistics?.startedAt !== undefined && statistics.finishedAt !== undefined
     ? statistics.finishedAt - statistics.startedAt : undefined;
 
+  const [open, setOpen] = useState(true);
+  const viewBoard = useRef<HTMLButtonElement>(null);
+  // Where View board sat when the screen closed, so the reopen button appears in exactly that spot.
+  const [boardButtonSpot, setBoardButtonSpot] = useState<CSSProperties>();
+
   useEffect(() => {
     const element = dialog.current;
     if (element && !element.open) element.showModal();
+    setOpen(true);
   }, [dialog, winnerId]);
 
-  return (
-    <dialog ref={dialog} className="victory-dialog" aria-labelledby="victory-title">
+  // Keep the victory screen and its View board button above the player's hand.
+  useEffect(() => {
+    const root = document.documentElement;
+    const hand = document.querySelector<HTMLElement>(".match-footer");
+    if (!hand) return;
+    const measure = () => root.style.setProperty("--victory-hand-space",
+      `${Math.max(0, window.innerHeight - hand.getBoundingClientRect().top)}px`);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(hand);
+    window.addEventListener("resize", measure);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", measure);
+      root.style.removeProperty("--victory-hand-space");
+    };
+  }, []);
+
+  // Read while the dialog is still showing; once closed it has no layout.
+  const rememberBoardButtonSpot = () => {
+    const spot = viewBoard.current?.getBoundingClientRect();
+    if (spot?.width) setBoardButtonSpot({
+      insetInlineStart: spot.left + spot.width / 2, insetBlockStart: spot.top, insetBlockEnd: "auto",
+    });
+  };
+
+  const close = () => {
+    rememberBoardButtonSpot();
+    dialog.current?.close();
+  };
+
+  const reopen = () => {
+    dialog.current?.showModal();
+    setOpen(true);
+  };
+
+  return (<>
+    <dialog ref={dialog} className="victory-dialog" aria-labelledby="victory-title" onCancel={rememberBoardButtonSpot}
+      onClose={() => setOpen(false)}>
       <div className="victory-confetti" aria-hidden="true">
         {confetti.map((style, index) => <span key={index} style={style} />)}
       </div>
@@ -112,7 +156,8 @@ export function VictoryDialog({ winnerId, players, statistics, rollCounts = {}, 
                 </tr>
               </thead>
               <tbody>
-                {scoreCategories.map(([category, label]) => (
+                {scoreCategories.filter(([category]) => players.some(({ finalScore }) => finalScore?.[category] !== undefined))
+                  .map(([category, label]) => (
                   <tr key={category}>
                     <th scope="row">{label}</th>
                     {players.map(({ id, finalScore }) => <td key={id}>{finalScore?.[category] ?? "–"}</td>)}
@@ -138,12 +183,19 @@ export function VictoryDialog({ winnerId, players, statistics, rollCounts = {}, 
         </section>
       </div>
       <footer className="victory-actions">
-        <button type="button" className="end-turn-button" onClick={() => dialog.current?.close()}>View board</button>
+        <button ref={viewBoard} type="button" className="end-turn-button victory-view-board"
+          onClick={close}>View board</button>
         <button type="button" className="end-turn-button victory-new-game" onClick={() => {
-          dialog.current?.close();
+          close();
           openNewGame();
         }}>New Game</button>
       </footer>
     </dialog>
-  );
+    {!open && createPortal(
+      <button type="button" className="end-turn-button victory-board-toggle" style={boardButtonSpot} onClick={reopen}>
+        Victory screen
+      </button>,
+      document.body,
+    )}
+  </>);
 }

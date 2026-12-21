@@ -20,16 +20,20 @@ const previews = await Promise.all(files.map(async (file, index) => {
   // Preview data must not expose rules that narrow down the hidden terrain.
   if (cells.some((cell) => cell?.fog) || layout.fog?.length) delete layout.labelModifiers;
   for (const cell of cells) {
-    if (cell?.type === "land" && cell.fog) cell.resource = "random";
+    if (cell?.type === "land" && cell.fog) {
+      cell.resource = "random";
+      delete cell.number;
+    }
   }
   for (const { q, r } of layout.fog ?? []) {
     const row = layout.rows[r];
     const offset = q - row?.startQ;
-    if (!row?.tiles[offset] || ["sea", "ocean", "trader"].includes(row.tiles[offset])) {
+    const slot = row?.tiles[offset];
+    if (!slot || ["sea", "ocean", "trader", "pirate"].includes(slot)) {
       throw new Error(`${file}: fog needs a land tile at (${q},${r})`);
     }
-    // The browser only needs an opaque land tile to render its preview.
-    row.tiles[offset] = "random";
+    // The browser only needs an opaque land tile to render its preview. Island tags stay.
+    row.tiles[offset] = typeof slot === "string" ? "random" : { ...slot, resource: "random", number: undefined };
   }
   return `const map${index} = ${JSON.stringify(layout)};`;
 }));

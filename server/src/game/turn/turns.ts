@@ -22,6 +22,7 @@ import { rulesForPlayer } from "../playerRules";
 import { buildOptions } from "../building";
 import { checkVictory } from "../scoring/scoring";
 import { createMatchRandom, draw, type MatchRandom } from "../random";
+import { seafarersEnabled } from "../seafarers/seafarersMatch";
 
 export type MatchState = {
   board: Board;
@@ -67,6 +68,12 @@ export type MatchState = {
   setup: { index: number; vertex: string | null } | null;
   buildings: Building[];
   roads: Road[];
+  // Seafarers only. shipTurn holds the ships built and the moves made this turn. homeIslands lists the
+  // island ids of each player's setup settlements.
+  ships?: Road[];
+  pirate?: BoardPosition | null;
+  shipTurn?: { built: string[]; moves: number };
+  homeIslands?: Record<string, number[]>;
   hands: Record<string, PrivateHand>;
   deck: DevelopmentCard[];
   settings: MatchSettings;
@@ -93,6 +100,7 @@ export function createMatch(
     tradeOffers: [], lastTradeOfferRevision: {},
     revision: 0, setup: { index: 0, vertex: null }, buildings: [], roads: [], hands: {},
     settings, winnerId: null, statistics: { players: {}, turnTimeMs: {} },
+    ...(seafarersEnabled(settings) && { ships: [], pirate: board.pirate ?? null, homeIslands: {} }),
     deck: (Object.keys(developmentDeckCounts) as DevelopmentCard[])
       .flatMap((card) => Array<DevelopmentCard>(developmentDeckCounts[card]).fill(card)),
   };
@@ -230,6 +238,7 @@ function finishTurn(state: MatchState, now: number, expired = false): CardEffect
   if (expired) activity(state)`${mention(state.players[state.activeSeat]?.id)} ran out of turn time.`;
   state.robberPhase = null;
   state.roadBuildingRemaining = undefined;
+  delete state.shipTurn;
   state.tradeOffers = [];
   for (const { id } of state.players) state.lastTradeOfferRevision[id] = state.revision;
   state.revision += 1;
@@ -353,15 +362,18 @@ function expireSetup(policy: MatchPolicy, state: MatchState, now: number): CardE
   for (let i = 0; i < 3 && state.setup && state.setup.index === setupIndex && !state.resourceChoicePhase; i += 1) {
     const kind = setupStep(policy, state)?.piece;
     if (!kind) break;
-    const targets = buildOptions(policy, state, rulesForPlayer(state, ownerId), true).options[kind];
+    const { options } = buildOptions(policy, state, rulesForPlayer(state, ownerId), true);
+    // A coastal settlement whose land sides are all taken can still launch a ship.
+    const placed = kind === "road" && !options.road.length ? "ship" : kind;
+    const targets = options[placed];
     if (!targets.length) {
       state.deadline = null;
       state.revision += 1;
       break;
     }
     const target = targets[Math.floor(draw(state) * targets.length)];
-    const placed = applyMatchAction(policy, state, ownerId, { type: "build", kind, target }, now);
-    if (placed) Object.assign(effects, placed);
+    const built = applyMatchAction(policy, state, ownerId, { type: "build", kind: placed, target }, now);
+    if (built) Object.assign(effects, built);
   }
   return effects;
 }

@@ -14,6 +14,7 @@ import { score } from "./scoring/scoring";
 import { tradingOpen } from "./trading";
 import { canRoll, turnClockOpen, type MatchState } from "./turn/turns";
 import { botDraw } from "./random";
+import { pirateNeighbors } from "./seafarers/pirate";
 
 type BotAction = Exclude<MatchAction, { type: "newGame" | "updateGameSetup" }>;
 
@@ -48,10 +49,11 @@ function missing(hand: ResourceCounts, cost: ResourceCounts) {
 
 function buildingGoals(policy: MatchPolicy, state: MatchState, rules: PlayerRules) {
   if (state.setup) return { goals: [], hasSettlement: false };
-  const { settlement, city } = placementOptions(policy, state, rules, false, true).options;
+  const { settlement, city, castle } = placementOptions(policy, state, rules, false, true).options;
   const goals = [
     ...new Set(settlement.map(vertex => rules.purchase("settlement", vertex).cost)),
     ...new Set(city.map(vertex => rules.purchase("city", vertex).cost)),
+    ...new Set(castle.map(vertex => rules.purchase("castle", vertex).cost)),
   ];
   return { goals, hasSettlement: settlement.length > 0 };
 }
@@ -127,8 +129,8 @@ function production(tile: BoardTile) {
 function buildAction(policy: MatchPolicy, state: MatchState, rules: PlayerRules, build: ReturnType<typeof buildOptions>): BotAction | undefined {
   const { ports } = policy;
   const playerId = rules.playerId;
-  const { settlement, city, road } = build.options;
-  if (!settlement.length && !city.length && !road.length) return;
+  const { settlement, city, castle, road } = build.options;
+  if (!settlement.length && !city.length && !castle.length && !road.length) return;
   const { edges } = boardGraph(state.board);
   const tilesByVertex = new Map<string, BoardTile[]>();
   for (const tile of state.board.tiles) {
@@ -170,6 +172,9 @@ function buildAction(policy: MatchPolicy, state: MatchState, rules: PlayerRules,
       portBonus(vertex, diversify ? "settlement" : "city") +
       (diversify ? new Set(tiles.map(({ terrain }) => terrain).filter((type) => !ownTypes.has(type))).size * 2 : 0);
   };
+  // A castle adds a point and production on a site the bot already chose, so it comes first.
+  const fortress = bestItem(castle, (vertex) => vertexValue(vertex, false));
+  if (fortress) return { type: "build", kind: "castle", target: fortress };
   const site = bestItem(settlement, (vertex) => vertexValue(vertex, true));
   if (site) return { type: "build", kind: "settlement", target: site };
   const upgrade = bestItem(city, (vertex) => vertexValue(vertex, false));
@@ -268,11 +273,16 @@ function chooseBotAction(policy: MatchPolicy, state: MatchState, now: number, ra
   if (robber?.type === "move") {
     const target = random ? randomItem(robber.targets) : bestItem(robber.targets, (position) => {
       const tile = state.board.tiles.find((tile) => samePosition(tile, position));
+      if (!tile) {
+        // A sea hex moves the pirate, which only robs the owners of the ships around it.
+        const owners = pirateNeighbors(state, position);
+        return owners.has(playerId) ? -1 : [...owners].filter((id) => resourceCount(state.hands[id].resources) > 0).length;
+      }
       const vertices = new Set(tileVertices(position).map(({ id }) => id));
       const neighbors = state.buildings.filter(({ vertex }) => vertices.has(vertex));
       return neighbors.reduce((total, { ownerId, kind }) => {
         const weight = ownerId === playerId ? -2 : 1 + score(state, ownerId, false) / 10;
-        return total + weight * (kind === "city" ? 2 : 1) * (tile ? production(tile) : 0);
+        return total + weight * (kind === "castle" ? 3 : kind === "city" ? 2 : 1) * production(tile);
       }, 0) + Number(neighbors.some(({ ownerId }) => ownerId !== playerId && resourceCount(state.hands[ownerId].resources) > 0));
     });
     return target && { playerId, action: { type: "moveRobber", target } };
@@ -285,7 +295,7 @@ function chooseBotAction(policy: MatchPolicy, state: MatchState, now: number, ra
 
   const build = buildOptions(policy, state, rules, true);
   if (random) {
-    const actions: BotAction[] = (["settlement", "city", "road"] as const).flatMap((kind) =>
+    const actions: BotAction[] = (["settlement", "city", "castle", "road", "ship"] as const).flatMap((kind) =>
       build.options[kind].map((target) => ({ type: "build" as const, kind, target })));
     if (build.canBuyDevelopment) actions.push({ type: "buyDevelopment" });
     if (!state.setup) actions.push({ type: "end" });

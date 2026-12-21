@@ -54,7 +54,8 @@
       {"type": "land", "labels": ["classic"]},
       {"type": "land", "labels": ["classic"]},
       {"type": "land", "labels": ["classic"]},
-      {"type": "ship", "labels": ["classic"]}
+      {"type": "ship", "labels": ["classic"]},
+      {"q": -2, "r": 5, "type": "pirate"}
     ],
     [
       null,

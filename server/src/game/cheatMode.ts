@@ -1,4 +1,4 @@
-import { cheatIds, type CheatId, type CheatOffer } from "../../../shared/cheats";
+import { castleRounds, cheatIds, type CheatId, type CheatOffer } from "../../../shared/cheats";
 import { isMatchBot, type BuildKind, type MatchSettings, type MatchSnapshot } from "../../../shared/match";
 import type { Board, BoardTile, ProductionNumber } from "../../../shared/board";
 import { setupSettlementTargets, setupTargetsWithRestrictions } from "./turn/setupSpace";
@@ -50,6 +50,7 @@ export function startCheatDraft(state: MatchState, now = Date.now()) {
       const offer: CheatOffer = { id };
       if (id === "surpriseSettlement") offer.round = randomInt(2, 4);
       if (id === "surpriseCity") offer.round = randomInt(6, 8);
+      if (id === "tijssensCastle") offer.round = randomInt(castleRounds.first, castleRounds.last);
       if (id === "deepPockets") offer.discardLimit = state.settings.maxCards + randomInt(4, 6);
       offers.push(offer);
     }
@@ -246,6 +247,12 @@ export function surpriseAvailable(state: MatchState, playerId: string, kind: Bui
     completedRollRounds(state) >= cheat.round;
 }
 
+// Tijssens' Castle may upgrade cities once its drawn round is complete, for the rest of the match.
+export function castleUnlocked(state: MatchState, playerId: string) {
+  const cheat = cheatFor(state, playerId);
+  return cheat?.id === "tijssensCastle" && !state.setup && completedRollRounds(state) >= (cheat.round ?? castleRounds.first);
+}
+
 // Rising Numbers moves a number one step toward 7, which is always the more likely roll. 7 is skipped,
 // so 6 and 8 stay as they are.
 export function improvedNumber(value: ProductionNumber): ProductionNumber {
@@ -276,11 +283,12 @@ export function cheatSnapshotFor(state: MatchState, playerId: string, rules: Pla
     !!build.crowdedCornerTargets?.length ||
     (cheat.id === "quietCity" && !!setup && build.options.city.length > 0) ||
     (cheat.id === "roadSurvey" && !!setup && owedSurveyRoads(state) > 0 && build.options.road.length > 0) ||
-    (risingNumbersDue(state, playerId) && build.options.settlement.length > 0)
+    (risingNumbersDue(state, playerId) && build.options.settlement.length > 0) ||
+    (cheat.id === "tijssensCastle" && build.options.castle.length > 0)
   );
   return {
     yourCheat: cheat,
-    completedRollRounds: freeKind ? completedRollRounds(state) : undefined,
+    completedRollRounds: freeKind || cheat?.id === "tijssensCastle" ? completedRollRounds(state) : undefined,
     cheatReady: cheatReady || undefined,
     cheatDraft: waitingForCheats(state) ? {
       offers: cheatOffersFor(state, playerId),

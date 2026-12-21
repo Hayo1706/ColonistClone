@@ -9,27 +9,40 @@ import {
   type Terrain,
   type ProductionNumber,
   type TradeBoat,
+  type Island,
 } from "../../../shared/board";
 import { hexLatticeCenter, tileVertices } from "../../../shared/boardGraph";
 
+// island groups land tiles for Seafarers: the main island is 0, which is also the default.
+// bonusPoints on any tile of an island sets what a player earns for settling there.
+type IslandTags = { island?: number; bonusPoints?: number };
+// A land cell can fix its production number instead of drawing one.
+type FixedNumber = { number?: number };
 type Cell = { labels?: string[] } & (
-  | { type: "land"; resource?: string; fog?: boolean }
+  | ({ type: "land"; resource?: string; fog?: boolean } & IslandTags & FixedNumber)
   | { type: "ship"; resource?: string }
-  | { type: "ocean" | "trader" }
+  // pirate is the sea hex where the pirate starts, as the desert is for the robber.
+  | { type: "ocean" | "trader" | "pirate" }
 );
 type LayoutCell = BoardPosition & Cell;
 type LandCell = Extract<LayoutCell, { type: "land" }>;
 
 type ShipSlot = BoardPosition & { resource?: string };
 
+// A rows-format land slot is a resource name, or an object when it carries island tags.
+type RowSlot = string | ({ resource: string } & IslandTags & FixedNumber) | null;
+
 export type BoardLayout = {
   name?: string;
   description?: string;
   randomDeserts?: number;
+  // Seafarers: the islands players may start on, and how many fogged land slots hide open sea.
+  startIslands?: number[];
+  fogSea?: number;
   labelModifiers?: Record<string, { minimum?: Partial<Record<string, number>> }>;
 } & (
   | { tiles: LayoutCell[] | (Cell | LayoutCell | null)[][] }
-  | { rows: { startQ: number; tiles: (string | null)[] }[]; fog?: BoardPosition[]; boats?: ShipSlot[] }
+  | { rows: { startQ: number; tiles: RowSlot[] }[]; fog?: BoardPosition[]; boats?: ShipSlot[] }
 );
 
 function layoutCells(layout: BoardLayout): LayoutCell[] {
@@ -54,8 +67,9 @@ function layoutCells(layout: BoardLayout): LayoutCell[] {
       if (slot === null) return [];
       const position = { q: startQ + offset, r };
       if (slot === "sea" || slot === "ocean") return [{ ...position, type: "ocean" }];
-      if (slot === "trader") return [{ ...position, type: "trader" }];
-      return [{ ...position, type: "land", resource: slot, fog: fog.delete(`${position.q},${r}`) }];
+      if (slot === "trader" || slot === "pirate") return [{ ...position, type: slot }];
+      const land = typeof slot === "string" ? { resource: slot } : slot;
+      return [{ ...land, ...position, type: "land", fog: fog.delete(`${position.q},${r}`) }];
     });
   });
   if (fog.size) throw new Error(`Fog needs a land tile at (${[...fog][0]})`);
@@ -75,18 +89,28 @@ function shuffle<T>(values: T[]) {
   return values;
 }
 
-function assignProductionNumbers(tiles: BoardTile[]) {
-  const land = shuffle(tiles.filter(({ terrain }) => terrain !== "desert"));
+function assignProductionNumbers(tiles: BoardTile[], fixed: ReadonlyMap<BoardTile, ProductionNumber>) {
+  const everyLand = shuffle(tiles.filter(({ terrain }) => terrain !== "desert"));
+  const land = everyLand.filter((tile) => !fixed.has(tile));
   // Classic has one 2, one 12, and two of each other production number per 18 tiles.
-  const rareCount = Math.round(land.length / 18);
+  const rareCount = Math.round(everyLand.length / 18);
   const commonNumbers = productionNumbers.filter((number) => number !== 2 && number !== 12);
-  const commonCount = land.length - 2 * rareCount;
+  const commonCount = everyLand.length - 2 * rareCount;
   const tokens: ProductionNumber[] = [
     ...Array<ProductionNumber>(rareCount).fill(2),
     ...Array<ProductionNumber>(rareCount).fill(12),
     ...Array.from({ length: Math.floor(commonCount / commonNumbers.length) }, () => commonNumbers).flat(),
     ...shuffle(commonNumbers).slice(0, commonCount % commonNumbers.length),
   ];
+  // Fixed numbers take their own token from the mix, or another one when the mix has none left.
+  for (const [tile, number] of fixed) {
+    tile.productionNumber = number;
+    const index = tokens.lastIndexOf(number);
+    tokens.splice(index >= 0 ? index : tokens.length - 1, 1);
+  }
+  const isRedNumber = (number?: ProductionNumber) => number === 6 || number === 8;
+  const nextToFixedRed = new Set([...fixed].filter(([, number]) => isRedNumber(number))
+    .flatMap(([{ q, r }]) => sideNeighbors.map(([dq, dr]) => `${q + dq},${r + dr}`)));
   const goldCount = land.filter(({ terrain }) => terrain === "gold").length;
   const isDecent = (number: ProductionNumber) => diceCombinations(number) >= 3;
   if (goldCount && !tokens.some(isDecent)) {
@@ -96,7 +120,8 @@ function assignProductionNumbers(tiles: BoardTile[]) {
   const red = shuffle(tokens.filter((number) => number === 6 || number === 8));
   const ordinary: ProductionNumber[] = shuffle(tokens.filter((number) => number !== 6 && number !== 8));
   // Each color class is an independent set in the hex grid.
-  const groups = shuffle([0, 1, 2]).map((color) => land.filter(({ q, r }) => ((q - r) % 3 + 3) % 3 === color));
+  const groups = shuffle([0, 1, 2]).map((color) => land.filter(({ q, r }) =>
+    ((q - r) % 3 + 3) % 3 === color && !nextToFixedRed.has(`${q},${r}`)));
   if (goldCount > ordinary.filter(isDecent).length) {
     for (const group of groups) group.sort((a, b) => Number(b.terrain === "gold") - Number(a.terrain === "gold"));
     groups.sort((a, b) => b.filter((tile) => tile.terrain === "gold").length - a.filter((tile) => tile.terrain === "gold").length);
@@ -113,10 +138,11 @@ function assignProductionNumbers(tiles: BoardTile[]) {
   for (const tile of land) {
     tile.productionNumber ??= redSites.has(tile) ? red.pop() : ordinary.pop();
   }
-  balanceProductionNumbers(land);
+  balanceProductionNumbers(land, everyLand);
 }
 
-function balanceProductionNumbers(land: BoardTile[]) {
+// Swaps only the drawn numbers in land. everyLand also holds fixed numbers, which red tokens avoid.
+function balanceProductionNumbers(land: BoardTile[], everyLand: BoardTile[]) {
   const resources = land.filter(({ terrain }) => terrain !== "gold");
   if (!resources.length) return;
 
@@ -144,7 +170,7 @@ function balanceProductionNumbers(land: BoardTile[]) {
     return (pipGap ** 2 + 2 * strongGap ** 2 + 2 * weakGap ** 2) / group.count;
   }
 
-  const byPosition = new Map(land.map((tile) => [`${tile.q},${tile.r}`, tile]));
+  const byPosition = new Map(everyLand.map((tile) => [`${tile.q},${tile.r}`, tile]));
   const isRed = (number?: ProductionNumber) => number === 6 || number === 8;
   function canMoveRed(tile: BoardTile, from: BoardTile) {
     return sideNeighbors.every(([dq, dr]) => {
@@ -333,9 +359,13 @@ function buildBoard(layout: BoardLayout): Board {
   const traders: BoardPosition[] = [];
   const water: BoardPosition[] = [];
   const ships: ShipSlot[] = [];
+  let pirate: BoardPosition | undefined;
   const cells = layoutCells(layout);
   const occupied = new Set<string>();
-  const terrainByCell = assignTerrain(layout, cells.filter((cell): cell is LandCell => cell.type === "land"));
+  const landCells = cells.filter((cell): cell is LandCell => cell.type === "land");
+  const hiddenSea = pickHiddenSea(layout, landCells);
+  const fixedNumbers = new Map<BoardTile, ProductionNumber>();
+  const terrainByCell = assignTerrain(layout, landCells.filter((cell) => !hiddenSea.has(cell)));
 
   for (const cell of cells) {
     const { q, r, type } = cell;
@@ -347,11 +377,23 @@ function buildBoard(layout: BoardLayout): Board {
     }
     occupied.add(key);
     if (type === "ocean") water.push(position);
+    else if (type === "pirate") {
+      if (pirate) throw new Error(`The map can place only one pirate (${key})`);
+      // Listed as water too, so the pirate's hex is drawn and counted as sea.
+      pirate = position;
+      water.push(position);
+    }
     else if (type === "trader") traders.push(position);
     else if (type === "ship") ships.push({ ...position, resource: cell.resource });
-    else if (cell.type === "land") {
+    else if (cell.type === "land" && hiddenSea.has(cell)) {
+      // Drawn and played as fog until revealed. It produces nothing and belongs to no island.
+      tiles.push({ ...position, terrain: "desert", fogged: true, sea: true });
+    } else if (cell.type === "land") {
       const terrain = terrainByCell.get(cell)!;
-      tiles.push({ ...position, terrain, ...(cell.fog ? { fogged: true } : {}) });
+      const number = fixedNumber(cell, terrain);
+      const tile: BoardTile = { ...position, terrain, ...(cell.fog ? { fogged: true } : {}) };
+      if (number !== undefined) fixedNumbers.set(tile, number);
+      tiles.push(tile);
     } else {
       throw new Error(`Unknown cell type at (${key}): ${type}`);
     }
@@ -360,6 +402,100 @@ function buildBoard(layout: BoardLayout): Board {
   if (tiles.length === 0 && traders.length === 0) {
     throw new Error("The board layout needs at least one land tile or trader");
   }
-  assignProductionNumbers(tiles);
-  return { tiles, traders, water, boats: createBoats(ships, tiles, traders) };
+  assignProductionNumbers(tiles, fixedNumbers);
+  const board: Board = { tiles, traders, water, boats: createBoats(ships, tiles.filter(({ sea }) => !sea), traders) };
+  const { islands, borders } = mapIslands(landCells.filter((cell) => !hiddenSea.has(cell)));
+  board.islands = islands;
+  if (borders.length) board.islandBorders = borders;
+  if (layout.startIslands !== undefined) board.startIslands = startIslands(layout.startIslands, islands);
+  if (pirate) board.pirate = pirate;
+  return board;
+}
+
+// A cell's "number" fixes its production token. A slot that draws a random desert drops it.
+function fixedNumber(cell: LandCell, terrain: Terrain) {
+  if (cell.number === undefined) return undefined;
+  if (!productionNumbers.includes(cell.number as ProductionNumber)) {
+    throw new Error(`Land number must be a production number from 2 to 12, not 7 (${cell.q},${cell.r})`);
+  }
+  if (cell.resource === "desert") throw new Error(`A desert cannot have a number (${cell.q},${cell.r})`);
+  return terrain === "desert" ? undefined : cell.number as ProductionNumber;
+}
+
+// Fog Islands style: some fogged land slots turn out to be open sea. Only random slots qualify, so
+// fixed terrain stays where the map puts it.
+function pickHiddenSea(layout: BoardLayout, land: LandCell[]) {
+  const count = layout.fogSea ?? 0;
+  const slots = land.filter((cell) => cell.fog && (cell.resource === undefined || cell.resource === "random") && !cell.labels?.length);
+  if (!Number.isSafeInteger(count) || count < 0 || count > slots.length) {
+    throw new Error("fogSea must be a whole number between zero and the number of random fogged slots");
+  }
+  // Maps without hidden sea draw no random numbers here, so their seeded boards stay the same.
+  return new Set(count ? shuffle(slots).slice(0, count) : []);
+}
+
+function startIslands(ids: unknown, islands: Island[]) {
+  if (!Array.isArray(ids) || !ids.length) throw new Error("startIslands must list at least one island");
+  for (const id of ids) {
+    if (!islands.some((island) => island.id === id)) throw new Error(`startIslands names a missing island: ${id}`);
+  }
+  return [...new Set(ids as number[])].sort((a, b) => a - b);
+}
+
+function islandTag(cell: LandCell, tag: keyof IslandTags, maximum: number) {
+  const value = cell[tag];
+  if (value === undefined) return undefined;
+  if (!Number.isSafeInteger(value) || value < 0 || value > maximum) {
+    throw new Error(`Land ${tag} must be a whole number from 0 to ${maximum} (${cell.q},${cell.r})`);
+  }
+  return value;
+}
+
+// Groups land tiles by their island id. Neighbouring tiles must share an island unless one of them
+// is a fixed desert, which then borders the other island (Through the Desert style). A corner
+// belongs to one island at most, with a border's corners going to the island across it.
+function mapIslands(cells: LandCell[]): { islands: Island[]; borders: BoardPosition[] } {
+  const islands = new Map<number, Island & { pointsFrom?: LandCell }>();
+  const islandOf = new Map<string, number>();
+  for (const cell of cells) {
+    const id = islandTag(cell, "island", 1000) ?? 0;
+    const bonusPoints = islandTag(cell, "bonusPoints", 10);
+    const island = islands.get(id) ?? { id, bonusPoints: 0, tiles: [] };
+    islands.set(id, island);
+    island.tiles.push({ q: cell.q, r: cell.r });
+    islandOf.set(`${cell.q},${cell.r}`, id);
+    if (bonusPoints === undefined) continue;
+    const earlier = island.pointsFrom;
+    if (earlier && island.bonusPoints !== bonusPoints) {
+      throw new Error(`Island ${id} has two bonusPoints values (${earlier.q},${earlier.r}) and (${cell.q},${cell.r})`);
+    }
+    island.bonusPoints = bonusPoints;
+    island.pointsFrom = cell;
+  }
+  const deserts = new Set(cells.filter(({ resource }) => resource === "desert").map(({ q, r }) => `${q},${r}`));
+  const borders = new Set<string>();
+  for (const [key, id] of islandOf) {
+    const [q, r] = key.split(",").map(Number);
+    for (const [dq, dr] of sideNeighbors) {
+      const otherKey = `${q + dq},${r + dr}`;
+      const other = islandOf.get(otherKey);
+      if (other === undefined || other === id) continue;
+      if (deserts.has(key) && deserts.has(otherKey)) {
+        throw new Error(`Desert borders of different islands cannot touch (${key}) and (${otherKey})`);
+      }
+      if (deserts.has(key)) borders.add(key);
+      else if (!deserts.has(otherKey)) {
+        throw new Error(`Neighbouring land tiles need the same island (${key}) and (${otherKey})`);
+      }
+    }
+  }
+  return {
+    islands: [...islands.values()]
+      .sort((a, b) => a.id - b.id)
+      .map(({ id, bonusPoints, tiles }) => ({ id, bonusPoints, tiles })),
+    borders: [...borders].map((key) => {
+      const [q, r] = key.split(",").map(Number);
+      return { q, r };
+    }),
+  };
 }

@@ -44,6 +44,8 @@ export type BoardTile = BoardPosition & {
   terrain: Terrain;
   productionNumber?: ProductionNumber;
   fogged?: boolean;
+  // A fogged hex that hides open sea. Revealing it turns it into water.
+  sea?: boolean;
 };
 
 export type TradeBoat = BoardPosition & {
@@ -52,11 +54,26 @@ export type TradeBoat = BoardPosition & {
   side: number;
 };
 
+// The land tiles a map tags with one island id. The main island is 0. Seafarers awards bonusPoints
+// for a player's first settlement on an island away from their setup settlements.
+export type Island = {
+  id: number;
+  bonusPoints: number;
+  tiles: BoardPosition[];
+};
+
 export type Board = {
   tiles: BoardTile[];
   traders: BoardPosition[];
   water?: BoardPosition[];
   boats?: TradeBoat[];
+  // Used by Seafarers. pirate is the sea hex where the pirate starts.
+  islands?: Island[];
+  pirate?: BoardPosition;
+  // The islands that may hold setup settlements. Only the main island, 0, when not set.
+  startIslands?: number[];
+  // Fixed desert tiles that border another island. Their corners belong to the island across them.
+  islandBorders?: BoardPosition[];
 };
 
 export function startingRobberTile(board: Board): BoardPosition | null {

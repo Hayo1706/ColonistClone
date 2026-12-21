@@ -49,7 +49,8 @@
       {"type": "ship"},
       {"type": "land", "fog": true},
       null,
-      {"type": "ship"}
+      {"type": "ship"},
+      {"q": 0, "r": 6, "type": "pirate"}
     ]
   ]
 }

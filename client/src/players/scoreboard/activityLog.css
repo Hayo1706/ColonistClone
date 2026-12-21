@@ -76,10 +76,6 @@
   overflow-wrap: anywhere;
 }
 
-.activity-resource {
-  white-space: nowrap;
-}
-
 .activity-log li[data-turn-end] {
   border-block-end: 1px solid #a68a4566;
   margin-block-end: 0.2rem;

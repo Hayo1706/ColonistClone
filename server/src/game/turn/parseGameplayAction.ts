@@ -7,6 +7,7 @@ import { parseBuildAction } from "../building";
 import { parseTradeAction } from "../trading";
 import { parseResourceChoiceAction } from "../resources/resourceChoice";
 import { parseRobberAction } from "../robber";
+import { parseShipAction } from "../seafarers/ships";
 
 export type GameplayAction = Exclude<MatchAction, { type: "newGame" | "updateGameSetup" }>;
 
@@ -22,6 +23,7 @@ export function parseGameplayAction(command: { type: unknown }): MatchAction | u
     case "end":
     case "roll": return parseTurnAction(command);
     case "build": return parseBuildAction(command);
+    case "moveShip": return parseShipAction(command);
     case "buyDevelopment":
     case "playDevelopment":
     case "chooseDevelopment": return parseDevelopmentAction(command);

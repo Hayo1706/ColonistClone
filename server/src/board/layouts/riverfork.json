@@ -4,7 +4,7 @@
   "randomDeserts": 2,
   "rows": [
     { "startQ": 0, "tiles": ["random", "random", "random", "random", "random"] },
-    { "startQ": -1, "tiles": ["random", "sea", "random", "random", "random", "random"] },
+    { "startQ": -1, "tiles": ["random", "sea", "random", "random", "random", "random", "pirate"] },
     { "startQ": -2, "tiles": ["random", "random", "sea", "random", "random", "random", "random"] },
     { "startQ": -3, "tiles": ["random", "random", "random", "sea", "random", "random", "random", "random"] },
     { "startQ": -4, "tiles": ["random", "random", "random", "random", "sea", "sea", "sea", "sea", "sea"] },

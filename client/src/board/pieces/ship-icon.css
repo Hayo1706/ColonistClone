@@ -1,0 +1,73 @@
+/* Board ships sit on a sea side with a soft wake below them. */
+.board-ship {
+  position: absolute;
+  aspect-ratio: 1;
+  /* The hull's middle sits on the side's anchor point. */
+  transform: translate(-50%, -52%);
+  pointer-events: auto;
+  filter: drop-shadow(0 1px 1.5px #251c214d);
+}
+
+.board-ship::before {
+  content: "";
+  position: absolute;
+  /* A soft wake centred under the hull, whichever way the boat faces. */
+  inset: 22% -24% 4%;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, #ffffff6b, #ffffff26 60%, #fff0);
+}
+
+button.board-ship {
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+
+.board-ship[data-route-highlight="true"] {
+  z-index: 1;
+}
+
+.board-ship[data-route-highlight="true"] .building-icon {
+  filter: drop-shadow(0 0 2px var(--accent-gold)) drop-shadow(0 0 3px var(--accent-gold))
+    drop-shadow(0 0 7px var(--accent-gold));
+}
+
+.board-ship[data-sailing="true"] .building-icon,
+button.board-ship:focus-visible .building-icon {
+  filter: drop-shadow(0 0 3px white) drop-shadow(0 0 3px var(--accent-gold));
+}
+
+@media (hover: hover) {
+  button.board-ship:hover .building-icon {
+    filter: drop-shadow(0 0 2px white);
+  }
+}
+
+.board-pirate {
+  position: absolute;
+  inset: 0 auto auto 0;
+  pointer-events: none;
+  filter: drop-shadow(0 2px 2px #1a0f1466);
+}
+
+.board-pirate-shade {
+  position: absolute;
+  inset: 0 auto auto 0;
+  aspect-ratio: 1;
+  transform: translate(-50%, -50%);
+  clip-path: polygon(50% 0%, 93.3% 25%, 93.3% 75%, 50% 100%, 6.7% 75%, 6.7% 25%);
+  background: rgb(20 24 40 / 22%);
+}
+
+/* The boat art leaves room for every heading, so the card shows it larger and nudges it down to centre
+   the hull and sail. */
+.build-symbol--ship {
+  display: block;
+  inline-size: 90%;
+  translate: 0 6%;
+}
+
+.build-item .build-symbol--ship .building-icon {
+  inline-size: 100%;
+}

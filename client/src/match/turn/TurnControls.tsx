@@ -36,14 +36,13 @@ export function Countdown({ deadline, serverNow, label, onTick, warn = true, pau
   </span>;
 }
 
-export function TurnControls({ snapshot, connected, message, canEndTurn, chooseVictim, countdownTick, showVictory }: {
+export function TurnControls({ snapshot, connected, message, canEndTurn, chooseVictim, countdownTick }: {
   snapshot?: MatchSnapshot;
   connected: boolean;
   message?: string;
   canEndTurn: boolean;
   chooseVictim: (playerId: string) => void;
   countdownTick: () => void;
-  showVictory?: () => void;
 }) {
   const discard = snapshot?.robberStep?.type === "discard" ? snapshot.robberStep : undefined;
   const resourceChoice = snapshot?.resourceChoice;
@@ -82,7 +81,8 @@ export function TurnControls({ snapshot, connected, message, canEndTurn, chooseV
       ? "Discard resource cards" : `Waiting for ${discard.playersRemaining === 1
         ? "1 player" : `${discard.playersRemaining} players`} to discard`
     : movingRobber ? active?.id === snapshot.yourId
-      ? "Move the robber" : <>{activeName} is moving the robber</>
+      ? snapshot.ships ? "Move the robber or the pirate" : "Move the robber"
+      : <>{activeName} is moving the {snapshot.ships ? "robber or the pirate" : "robber"}</>
     : victims ? victims.length ? "Choose a player to rob" : <>{activeName} is choosing whom to rob</>
     : snapshot.developmentStep?.type === "roads" ? `Place free roads (${snapshot.developmentStep.remaining} left)`
     : snapshot.developmentStep?.type === "choose" ? "Choose resources"
@@ -106,7 +106,6 @@ export function TurnControls({ snapshot, connected, message, canEndTurn, chooseV
           </span>
         )}
       </div>
-        {showVictory && <button type="button" className="end-turn-button" onClick={showVictory}>Show victory screen</button>}
       {connected && snapshot?.ready && !!victims?.length && (
         <div className="turn-victims">
           {snapshot.players.map(({ id, name }, seat) => victims.includes(id) && (

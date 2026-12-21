@@ -8,6 +8,7 @@ import { applyDevelopmentChoice, applyDevelopmentPlay, applyDevelopmentPurchase,
 import { applyResourceChoice } from "../resources/resourceChoice";
 import { applyDiscard, applyRobberMove } from "../robber";
 import { applyTradeAction } from "../trading";
+import { applyShipMove } from "../seafarers/ships";
 import { applyEndTurn, applyRoll, turnClockOpen, type MatchState } from "./turns";
 
 type GameplayAction = Exclude<MatchAction, { type: "newGame" | "updateGameSetup" }>;
@@ -56,12 +57,14 @@ function applyAction(
   if (action.type === "chooseDevelopment") return applyDevelopmentChoice(policy, state, ownerId, action, now);
   if (action.type === "moveRobber" || action.type === "chooseRobberVictim") return applyRobberMove(policy, state, ownerId, action, now);
   if (state.robberPhase || state.developmentChoice || (!state.setup && !turnClockOpen(state, now))) return false;
-  if (state.roadBuildingRemaining && action.type !== "end" && (action.type !== "build" || action.kind !== "road")) return false;
+  if (state.roadBuildingRemaining && action.type !== "end" &&
+      (action.type !== "build" || (action.kind !== "road" && action.kind !== "ship"))) return false;
 
   switch (action.type) {
     case "playDevelopment": return applyDevelopmentPlay(policy, state, ownerId, action, now);
     case "buyDevelopment": return applyDevelopmentPurchase(policy, state, ownerId, action, now);
     case "end": return applyEndTurn(state, now);
     case "build": return applyBuild(policy, state, ownerId, action, now);
+    case "moveShip": return applyShipMove(policy, state, ownerId, action, now);
   }
 }

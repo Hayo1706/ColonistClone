@@ -1,5 +1,5 @@
-import { useLayoutEffect, useRef } from "react";
-import type { Board, BoardTile } from "../../../../shared/board";
+import { useLayoutEffect, useRef, type ReactNode } from "react";
+import type { Board, BoardPosition, BoardTile } from "../../../../shared/board";
 import { getBoardView, type BoardCamera } from "../rendering/drawBoard";
 import { hexCenter } from "../rendering/hexGeometry";
 import { RobberPawn } from "./RobberPawn";
@@ -7,11 +7,15 @@ import { RobberPawn } from "./RobberPawn";
 type PawnPosition = { x: number; y: number };
 type PawnMotion = { from: PawnPosition; to: PawnPosition; startedAt: number; duration: number };
 const speed = 0.024;
-const pawnSize = 0.50;
+const pawnSize = 0.5;
 
-export function BoardRobber({ board, tile, width, height, top, camera, animate, onMoveEnd }: {
+// Also carries the Seafarers pirate across the sea, with the pirate ship as its piece.
+export function BoardRobber({ board, tile, width, height, top, camera, animate, onMoveEnd, children, className = "board-robber", size = pawnSize }: {
   board: Board;
-  tile: BoardTile;
+  tile: BoardPosition & Pick<BoardTile, "productionNumber">;
+  children?: ReactNode;
+  className?: string;
+  size?: number;
   width: number;
   height: number;
   top: number;
@@ -70,7 +74,7 @@ export function BoardRobber({ board, tile, width, height, top, camera, animate, 
       element.style.transform = `translate3d(${originX + point.x * scale}px, ${top + originY + point.y * scale}px, 0) translate(-50%, -50%)`;
       if (landed) {
         // A little hop and squash as the pawn lands.
-        element.querySelector(".robber-pawn")?.animate([
+        element.firstElementChild?.animate([
           { translate: "0 0", scale: "1 1" },
           { translate: "0 -14%", scale: "0.96 1.04", offset: 0.4 },
           { translate: "0 0", scale: "1.1 0.9", offset: 0.75 },
@@ -85,7 +89,7 @@ export function BoardRobber({ board, tile, width, height, top, camera, animate, 
     return () => cancelAnimationFrame(frame);
   }, [animate, x, y, scale, originX, originY, top, onMoveEnd]);
 
-  return <div ref={marker} className="board-robber" style={{ width: pawnSize * scale }} aria-hidden="true">
-    <RobberPawn />
+  return <div ref={marker} className={className} style={{ width: size * scale }} aria-hidden="true">
+    {children ?? <RobberPawn />}
   </div>;
 }

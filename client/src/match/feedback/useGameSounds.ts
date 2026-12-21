@@ -77,7 +77,7 @@ export function useGameSounds(snapshot: MatchSnapshot | undefined, connected: bo
 
   const countdownTick = useCallback(() => play(clockTick, 0.35), [play]);
   const pieceLanded = useCallback((kind: BuildKind) => {
-    play(placementSounds[kind]);
+    play(placementSounds[kind === "ship" ? "road" : kind === "castle" ? "city" : kind]);
   }, [play]);
   const robberLanded = useCallback(() => play(moveRobber), [play]);
   const cardLanded = useCallback(() => {

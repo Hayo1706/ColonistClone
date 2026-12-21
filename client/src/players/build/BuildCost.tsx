@@ -7,8 +7,8 @@ import type { BuildCostAnchor } from "./buildCostAnchor";
 
 export function BuildCost({ anchor, snapshot }: { anchor: BuildCostAnchor; snapshot?: MatchSnapshot }) {
   const { kind, x, y } = anchor;
-  if (kind === snapshot?.setup?.piece) return null;
-  const free = kind === "road" && snapshot?.developmentStep?.type === "roads";
+  if (kind === snapshot?.setup?.piece || kind === "ship" && snapshot?.setup?.piece === "road") return null;
+  const free = (kind === "road" || kind === "ship") && snapshot?.developmentStep?.type === "roads";
   const message = kind === "development" && snapshot?.developmentCardsRemaining === 0 ? "Development deck is empty"
     : anchor.freeCheat ? "Free with your cheat" : free ? "Free with Road Building" : undefined;
   if (message) return createPortal(

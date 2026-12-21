@@ -11,7 +11,7 @@ import { TutorialBoardExample } from "./TutorialBoardExample";
 import { ClassicMapPreview } from "../setup/MapPicker";
 import "./tutorial-book.css";
 
-function BuildExample({ kind, setup = false }: { kind: BuildKind; setup?: boolean }) {
+function BuildExample({ kind, setup = false }: { kind: Exclude<BuildKind, "ship" | "castle">; setup?: boolean }) {
   const name = kind === "road" ? "Road" : kind === "city" ? "City" : "Settlement";
   return (
     <figure className="tutorial-example">

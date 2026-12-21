@@ -40,7 +40,7 @@ function baseRate(boat: TradeBoat) {
 }
 
 function portTradeRate(rules: PortRules, boat: TradeBoat, kind: Building["kind"]) {
-  return kind === "city" ? cityUpgrade(rules, boat) ?? baseRate(boat) : baseRate(boat);
+  return kind !== "settlement" ? cityUpgrade(rules, boat) ?? baseRate(boat) : baseRate(boat);
 }
 
 function portBenefitsFor(rules: PortRules, state: { board: Board; buildings: Building[] }, playerId: string, rates: BankTradeRates) {
@@ -50,7 +50,7 @@ function portBenefitsFor(rules: PortRules, state: { board: Board; buildings: Bui
   for (const boat of state.board.boats ?? []) {
     const buildings = boatVertices(boat).map(({ id }) => owned.get(id));
     if (!buildings.some(Boolean)) continue;
-    const upgrade = buildings.includes("city") ? cityUpgrade(rules, boat) : undefined;
+    const upgrade = buildings.includes("city") || buildings.includes("castle") ? cityUpgrade(rules, boat) : undefined;
     if (upgrade) upgrades.push({ q: boat.q, r: boat.r, rate: upgrade });
 
     const rate = upgrade ?? baseRate(boat);

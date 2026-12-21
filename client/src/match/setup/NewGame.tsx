@@ -9,11 +9,12 @@ import {
 import { SeatPicker } from "./SeatPicker";
 import { GameRules } from "./GameRules";
 import { MapPicker } from "./MapPicker";
+import { useReorderMotion } from "./useReorderMotion";
 import { mapName } from "./mapChoices";
 import { SettingRow } from "./SettingRow";
 import { SetupSummary, type SummaryChip } from "./SetupSummary";
 import {
-  awardSliders, changedExtraSettings, gameOptions, gameSliders, matchingPresetId, minEnabledCheats, pieceSliders, setupPresets, sliderValue,
+  awardSliders, changedExtraSettings, gameOptions, gameSliders, matchingPresetId, minEnabledCheats, orderForPlayerCount, pieceSliders, setupPresets, sliderValue,
 } from "./setupSettings";
 import "./newGame.css";
 import { TutorialBook } from "../tutorial/TutorialBook";
@@ -63,6 +64,7 @@ export function NewGame({ settings, players, seatedPlayers, viewerId, apiRoot, c
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const confirmation = useRef<HTMLDialogElement>(null);
+  const presetGrid = useReorderMotion();
   const wasRequired = useRef(false);
   const previousGame = useRef(gameStartRevision);
   const [openCount, setOpenCount] = useState(0);
@@ -109,6 +111,7 @@ export function NewGame({ settings, players, seatedPlayers, viewerId, apiRoot, c
     : missingCheats ? `Turn on ${missingCheats} more cheat${missingCheats === 1 ? "" : "s"}.`
     : awaitingLineup ? "Saving seats…"
     : undefined;
+  const orderedPresets = orderForPlayerCount(setupPresets, occupied.length, ({ id }) => id === "standard/1v1 preset");
   const pressedPreset = activePreset?.id ?? matchingPresetId(current);
   const presetLabel = setupPresets.find(({ id }) => id === pressedPreset)?.label;
   const extraChanged = changedExtraSettings(current);
@@ -121,6 +124,7 @@ export function NewGame({ settings, players, seatedPlayers, viewerId, apiRoot, c
     { label: `${sliderValue(current, gameSliders[1])}s turns`, target: sectionIds.rules },
     ...dryStreakRolls > 0 ? [{ label: `Dry-Streak ${dryStreakRolls}`, target: sectionIds.additions }] : [],
     ...expansionId === "port-priority" ? [{ label: "Port Priority", target: sectionIds.additions }] : [],
+    ...expansionId === "seafarers" ? [{ label: "Seafarers", target: sectionIds.additions }] : [],
     ...current.cheatMode ? [{ label: `Cheat Mode · ${enabledCheats.length}`, target: sectionIds.additions }] : [],
   ];
 
@@ -221,8 +225,8 @@ export function NewGame({ settings, players, seatedPlayers, viewerId, apiRoot, c
             </fieldset>
             <fieldset id={sectionIds.presets} className="new-game-settings">
               <legend>Presets</legend>
-              <div className="preset-grid">
-                {setupPresets.map(({ id, label, description, highlights, settings: preset }) => (
+              <div ref={presetGrid} className="preset-grid">
+                {orderedPresets.map(({ id, label, description, highlights, settings: preset }) => (
                   <button key={id} type="button" className="preset-card" aria-pressed={pressedPreset === id}
                     onClick={() => applyPreset(id, preset)}>
                     <strong>{label}</strong>
@@ -232,9 +236,14 @@ export function NewGame({ settings, players, seatedPlayers, viewerId, apiRoot, c
                 ))}
               </div>
             </fieldset>
-            <MapPicker id={sectionIds.map} mapIds={expansion.mapIds} selected={mapId}
+            <MapPicker id={sectionIds.map} mapIds={expansion.mapIds} playerCount={occupied.length} selected={mapId}
               select={(id) => changeSettings({ mapId: id })} />
             <GameRules id={sectionIds.additions} key={openCount} portPriority={expansionId === "port-priority"}
+              seafarers={expansionId === "seafarers"}
+              changeSeafarers={(enabled) => {
+                const nextId = enabled ? "seafarers" : defaultExpansionId;
+                changeSettings({ expansionId: nextId, mapId: mapForExpansion(nextId, mapId) });
+              }}
               cheats={current.cheatMode ?? false} enabledCheats={enabledCheats} changeCheats={changeSettings}
               separateCheatOffers={current.separateCheatOffers ?? false}
               knights={draft?.previewKnights ?? false} changePreview={editSetup}

@@ -1,6 +1,7 @@
 import { fileURLToPath } from 'node:url'
 import { defineConfig, loadEnv, type Plugin } from 'vite'
 import { localMatchHttp } from './dev/localMatchHttp'
+import { thirdPartyLicenses } from './build-tools/thirdPartyLicenses'
 
 const watchMapPreviews: Plugin = {
   name: 'watch-map-previews',
@@ -31,5 +32,5 @@ export default defineConfig(async ({ command, mode }) => {
   }
 
   const { default: react } = await import('@vitejs/plugin-react-swc')
-  return { server, plugins: [watchMapPreviews, react()] }
+  return { server, plugins: [watchMapPreviews, react(), thirdPartyLicenses] }
 })

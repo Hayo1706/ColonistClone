@@ -24,7 +24,8 @@
       {"type": "land"},
       {"type": "land"},
       {"type": "land"},
-      {"type": "land"}
+      {"type": "land"},
+      {"q": 6, "r": 1, "type": "pirate"}
     ],
     [
       null,

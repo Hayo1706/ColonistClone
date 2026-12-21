@@ -11,6 +11,8 @@ import type { MatchPolicy } from "../matchPolicy";
 import { resourceChoiceFor } from "../resources/resourceChoice";
 import { resourceBank } from "../resources/resourceBank";
 import { robberStepFor } from "../robber";
+import { islandBonusSites } from "../seafarers/islands";
+import { shipMoveOptions } from "../seafarers/ships";
 import { cardCounts, scoreBreakdown } from "../scoring/scoring";
 import { emptyHand, setupStep, waitingForTrade, type MatchState } from "../turn/turns";
 
@@ -31,10 +33,11 @@ export function projectDefaultGameSnapshot(state: MatchState, ready: boolean, se
     const bankTerms = rules.bankTerms(policy.ports);
     const prices = rules.costs;
     const resourceChoice = spectator ? undefined : resourceChoiceFor(state, playerId, bank);
+    const shipMoves = spectator || !state.ships ? undefined : shipMoveOptions(policy, state, rules, ready && !state.awaitingNewGame);
 
     const tradeOffers = spectator ? [] : visibleTradeOffers(state, playerId);
     const allowedActions = spectator ? {} : allowedMatchActions(policy, state, playerId, ready, serverNow, {
-      build, robberStep, developmentStep, developmentAvailability, resourceChoice,
+      build, robberStep, developmentStep, developmentAvailability, resourceChoice, shipMoves,
     });
 
     const tradeReplyTargets = spectator || state.developmentPurchase ? {} : tradeReplyTargetsFor(state, playerId, ready, serverNow, tradeOffers);
@@ -101,11 +104,13 @@ export function projectDefaultGameSnapshot(state: MatchState, ready: boolean, se
       seatCount: state.seatCount,
       buildings: state.buildings,
       roads: state.roads,
+      ...(state.ships && { ships: state.ships, pirate: state.pirate ?? null, islandBonuses: islandBonusSites(state) }),
+      shipMoves: shipMoves && Object.keys(shipMoves).length ? shipMoves : undefined,
       settings: state.settings,
       winnerId: state.winnerId,
       hand: spectator ? emptyHand() : state.hands[playerId],
       ...(!spectator && prices !== costs && { buildCosts: prices }),
-      supply: spectator ? { road: 0, settlement: 0, city: 0 } : buildSupply(state, rules),
+      supply: spectator ? { road: 0, settlement: 0, city: 0, castle: 0, ship: 0 } : buildSupply(state, rules),
       developmentPurchaseOptions: state.developmentPurchase?.playerId === playerId ? state.developmentPurchase.options : undefined,
       developmentCardsRemaining: state.deck.length,
       options: build.options,

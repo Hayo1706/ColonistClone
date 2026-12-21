@@ -2,13 +2,22 @@
   isolation: isolate;
   inline-size: min(60rem, calc(100dvw - 2 * var(--window-inset)));
   box-sizing: border-box;
-  max-block-size: min(60rem, calc(100dvh - 2 * var(--window-inset)));
-  padding: clamp(0.6rem, 3vw, 1.4rem);
+  max-block-size: min(60rem, calc(100dvh - var(--window-inset) - var(--victory-bottom-space)));
+  /* Anchored to the bottom so the View board button lines up with its fixed spot on the board. */
+  margin-block: auto var(--victory-bottom-space);
+  padding: var(--victory-dialog-padding);
   border: 2px solid #c7a15c;
   border-radius: var(--dialog-radius);
   background: var(--dark-surface);
   color: var(--dark-text);
   box-shadow: 0 1rem 4rem #07171eaa;
+}
+
+:root {
+  --victory-dialog-padding: clamp(0.6rem, 3vw, 1.4rem);
+  /* Clears the player's hand, measured by VictoryDialog; spectators have none. */
+  --victory-hand-space: 0px;
+  --victory-bottom-space: max(var(--window-inset), calc(var(--victory-hand-space) + 0.5rem));
 }
 
 .victory-dialog[open] {
@@ -143,10 +152,50 @@
 }
 
 .victory-actions {
-  display: flex;
-  justify-content: space-between;
-  gap: 0.5rem;
-  padding: 0.6rem 1.4rem 0 0.25rem;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  padding: 0.6rem 1.4rem 0;
+}
+
+.victory-view-board {
+  grid-column: 2;
+}
+
+.victory-actions .victory-new-game {
+  grid-column: 3;
+  justify-self: end;
+}
+
+.victory-actions .end-turn-button {
+  min-block-size: 2rem;
+}
+
+/* Phones: New Game moves left of the centred View board so the two never overlap. */
+@media (max-width: 34rem) {
+  .victory-actions {
+    padding-inline: 0;
+  }
+
+  .victory-actions .victory-new-game {
+    grid-area: 1 / 1;
+    justify-self: start;
+  }
+
+  .victory-new-game {
+    --button-pulse-scale: 1.04;
+    --button-ring-scale: 1.15;
+  }
+}
+
+/* Reopens the victory screen from where View board was; the fallback spot is the bottom middle. */
+.victory-board-toggle {
+  position: fixed;
+  inset: auto auto calc(var(--victory-bottom-space) + 2px + var(--victory-dialog-padding)) 50%;
+  z-index: 40;
+  translate: -50% 0;
+  min-block-size: 2rem;
+  white-space: nowrap;
 }
 
 /* Keep the New Game pulse and ring inside the dialog's padding so nothing clips them. */

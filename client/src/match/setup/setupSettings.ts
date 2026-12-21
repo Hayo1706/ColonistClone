@@ -55,7 +55,7 @@ function presetValues(settings: MatchSettings) {
   };
 }
 
-const presetChoices = ([defaultExpansionId, "port-priority"] as const).flatMap((expansionId) =>
+const presetChoices = ([defaultExpansionId, "port-priority", "seafarers"] as const).flatMap((expansionId) =>
   expansions[expansionId].presets.map(({ label, settings }) => {
     const full: MatchSettings = {
       ...defaultMatchSettings,
@@ -74,10 +74,9 @@ const baseline = presetValues(presetChoices[0].settings);
 const presetDescriptions: Record<string, string> = {
   "Standard settings": "The familiar rules for any table.",
   "1v1 preset": "Tuned for two players, with fairer dice.",
-  "Quickplay": "A shorter game with quick turns.",
-  "Road Rush": "Long roads pay off on a winding map.",
   "Pieter mode": "Relaxed turns and steadier dice.",
   "Port Priority defaults": "Ports grant resources and better trades.",
+  "Seafarers defaults": "Sail ships to new islands for bonus points.",
 };
 
 /** The most important differences from the standard rules, in order of impact. */
@@ -104,6 +103,11 @@ function keyChanges(settings: MatchSettings) {
 export const setupPresets = presetChoices.map((preset) => ({
   ...preset, description: presetDescriptions[preset.label], highlights: keyChanges(preset.settings),
 }));
+
+export function orderForPlayerCount<T>(choices: readonly T[], playerCount: number, forTwoPlayers: (choice: T) => boolean) {
+  const direction = playerCount > 2 ? 1 : -1;
+  return [...choices].sort((a, b) => direction * (Number(forTwoPlayers(a)) - Number(forTwoPlayers(b))));
+}
 
 export function matchingPresetId(settings: MatchSettings) {
   const values = JSON.stringify(presetValues(settings));

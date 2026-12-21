@@ -13,3 +13,7 @@
   display: block;
   inline-size: 100%;
 }
+
+.inline-resource-count {
+  white-space: nowrap;
+}

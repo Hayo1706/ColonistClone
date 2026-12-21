@@ -8,6 +8,7 @@ import type { CardEffects, DiscardEffect } from "./cardEffects";
 import { score } from "./scoring/scoring";
 import { draw } from "./random";
 import { startOrResumeTurn, type MatchState } from "./turn/turns";
+import { isPirateTarget, pirateNeighbors, pirateTargets } from "./seafarers/pirate";
 
 export type RobberPhase = { rollId: number; discards: Record<string, number>; discardDeadline: number | null; victims?: string[] };
 
@@ -19,8 +20,10 @@ export function robberTargets(state: MatchState): BoardPosition[] {
   const protectedPlayers = new Set(state.players.filter(({ id }) =>
     rulesForPlayer(state, id).friendlyRobber && score(state, id, false) <= 2).map(({ id }) => id));
   const protectedVertices = new Set(state.buildings.filter(({ ownerId }) => protectedPlayers.has(ownerId)).map(({ vertex }) => vertex));
-  return state.board.tiles.filter((tile) => !tile.fogged && !samePosition(tile, state.robber) &&
+  const land = state.board.tiles.filter((tile) => !tile.fogged && !samePosition(tile, state.robber) &&
     !tileVertices(tile).some(({ id }) => protectedVertices.has(id))).map(({ q, r }) => ({ q, r }));
+  // In Seafarers the same move can send the pirate to a sea hex instead.
+  return [...land, ...pirateTargets(state, protectedPlayers)];
 }
 
 export function beginRobberPhase(state: MatchState, now: number): RobberPhase {
@@ -101,10 +104,14 @@ function moveRobber(state: MatchState, playerId: string, target: BoardPosition):
   if (!state.robberPhase || state.robberPhase.victims?.length || state.robberPhase.discardDeadline !== null ||
       !robberTargets(state).some((tile) => samePosition(tile, target))) return false;
 
+  const pirate = isPirateTarget(state, target);
   const vertices = new Set(tileVertices(target).map(({ id }) => id));
-  const neighbors = new Set(state.buildings.filter(({ vertex }) => vertices.has(vertex)).map(({ ownerId }) => ownerId));
+  // The pirate robs the owners of ships around its hex. The robber robs the owners of buildings.
+  const neighbors = pirate ? pirateNeighbors(state, target)
+    : new Set(state.buildings.filter(({ vertex }) => vertices.has(vertex)).map(({ ownerId }) => ownerId));
   const victims = state.players.filter(({ id }) => id !== playerId && neighbors.has(id) && resourceCount(state.hands[id].resources) > 0);
-  state.robber = { q: target.q, r: target.r };
+  if (pirate) state.pirate = { q: target.q, r: target.r };
+  else state.robber = { q: target.q, r: target.r };
   if (victims.length > 1) {
     state.robberPhase.victims = victims.map(({ id }) => id);
     return {};

@@ -31,11 +31,18 @@ Add a JSON file with a lowercase, hyphenated filename to [layouts](server/src/bo
 
 - `"type": "land"` draws a random resource unless you set `"resource"` to `"lumber"`, `"brick"`, `"wool"`, `"grain"`, `"ore"`, or `"desert"`. The optional map-level `"randomDeserts"` setting reserves some random land slots for deserts.
 - Use `"resource": "gold"` for a tile that lets adjacent settlement and city owners choose resources when its number rolls. Gold itself is terrain and has no resource card.
+- Give a land cell `"number": 6` to fix its production number instead of drawing one. A fixed number takes its token out of the random mix. Deserts can't have one.
 - Give a cell `"labels": ["interior", "hills"]` to include it in named groups. For example, `"labelModifiers": {"interior": {"minimum": {"gold": 1}}}` guarantees at least one gold tile in the interior. Fixed terrain counts toward a group's minimum, and the loader fills remaining requirements from its random land slots.
 - `"fog": true` hides a land cell. The first road to reach its corner, including a starting road, reveals it and gives its builder one matching resource if the bank has it.
 - `"type": "ship"` places a harbor on water. A specific resource gives a 2:1 trade. Use `"resource": "any"` for a 3:1 trade or omit `"resource"` to draw a random harbor.
 - `"type": "ocean"` includes a water hex in the board view. Unlisted coordinates are open water.
 - `"type": "trader"` places a labeled marker on the water.
+- `"type": "pirate"` marks the water hex where the Seafarers pirate starts, like a desert for the robber. Each map has one.
+- `"island": 1` puts a land cell on island 1. The main island is always `0`, which is also the default, and neighbouring land cells must share an island. In Seafarers, `"bonusPoints": 2` on an island's cells awards 2 points for a player's first settlement there, unless it's one of their starting islands. An island without the tag awards nothing.
+- In Seafarers, players place starting settlements on island 0 only. Set the map-level `"startIslands": [0, 1, 2, 3]` to allow starting on other islands. A starting island never pays its bonus to a player who started there.
+- A fixed `"resource": "desert"` tile may touch land of another island. It then works as a border, as in a desert crossing: corners between the desert and the far island belong to the far island, and the desert belongs to the island in its own tag.
+- The map-level `"fogSea": 5` turns that many random fogged land slots into hidden open sea. Revealing one adds it to the water instead of paying a resource.
+- Maps that use `rows` instead of `tiles` write a land slot as a resource name such as `"random"`, or as `{ "resource": "random", "island": 1, "bonusPoints": 2 }` to tag it, and write `"sea"` or `"pirate"` for water.
 
 Copy [moon-lagoon.json](server/src/board/layouts/moon-lagoon.json) to start with a playable map. A few example cells are shown below.
 

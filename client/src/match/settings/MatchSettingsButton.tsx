@@ -1,4 +1,5 @@
 import { useId, useRef } from "react";
+import { CreditsDialog } from "./CreditsDialog";
 import "./match-settings.css";
 
 export function MatchSettingsButton({ volume, changeVolume }: {
@@ -6,6 +7,7 @@ export function MatchSettingsButton({ volume, changeVolume }: {
   changeVolume: (volume: number) => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const credits = useRef<HTMLDialogElement>(null);
   const titleId = useId();
 
   return (
@@ -22,9 +24,13 @@ export function MatchSettingsButton({ volume, changeVolume }: {
             <input type="range" min={0} max={100} value={volume} aria-valuetext={`${volume}%`}
               onChange={(event) => changeVolume(event.currentTarget.valueAsNumber)} />
           </label>
-          <button type="submit">Done</button>
+          <div className="match-settings-buttons">
+            <button type="button" onClick={() => credits.current?.showModal()}>Credits</button>
+            <button type="submit">Done</button>
+          </div>
         </form>
       </dialog>
+      <CreditsDialog ref={credits} />
     </div>
   );
 }

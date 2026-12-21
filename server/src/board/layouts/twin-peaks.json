@@ -14,7 +14,11 @@
       {"type": "ship"},
       {"q": 1, "r": 0, "type": "ship"},
       {"q": 3, "r": 0, "type": "ship"},
-      {"q": 9, "r": 0, "type": "ship"}
+      {"q": 9, "r": 0, "type": "ship"},
+      {"q": 2, "r": 0, "type": "ocean"},
+      {"q": 4, "r": 0, "type": "ocean"},
+      {"q": 8, "r": 0, "type": "ocean"},
+      {"q": 10, "r": 0, "type": "ocean"}
     ],
     [
       null,
@@ -24,10 +28,13 @@
       null,
       null,
       null,
-      {"type": "land"},
-      {"type": "land"},
-      {"type": "land"},
-      {"q": 6, "r": 1, "type": "ship"}
+      {"type": "land", "island": 1, "bonusPoints": 2},
+      {"type": "land", "island": 1, "bonusPoints": 2},
+      {"type": "land", "island": 1, "bonusPoints": 2},
+      {"q": 6, "r": 1, "type": "ship"},
+      {"q": 0, "r": 1, "type": "ocean"},
+      {"q": 4, "r": 1, "type": "ocean"},
+      {"q": 10, "r": 1, "type": "ocean"}
     ],
     [
       {"type": "ship"},
@@ -37,12 +44,13 @@
       {"type": "land"},
       null,
       null,
-      {"type": "land"},
-      {"type": "land"},
-      {"type": "land"},
-      {"type": "land"},
+      {"type": "land", "island": 1, "bonusPoints": 2},
+      {"type": "land", "island": 1, "bonusPoints": 2},
+      {"type": "land", "island": 1, "bonusPoints": 2},
+      {"type": "land", "island": 1, "bonusPoints": 2},
       {"q": 4, "r": 2, "type": "ship"},
-      {"q": 10, "r": 2, "type": "ship"}
+      {"q": 10, "r": 2, "type": "ship"},
+      {"q": 5, "r": 2, "type": "pirate"}
     ],
     [
       {"type": "land"},
@@ -51,13 +59,14 @@
       {"type": "land"},
       {"type": "land"},
       null,
-      {"type": "land"},
-      {"type": "land"},
-      {"type": "land", "resource": "gold"},
-      {"type": "land"},
-      {"type": "land"},
+      {"type": "land", "island": 1, "bonusPoints": 2},
+      {"type": "land", "island": 1, "bonusPoints": 2},
+      {"type": "land", "resource": "gold", "island": 1, "bonusPoints": 2},
+      {"type": "land", "island": 1, "bonusPoints": 2},
+      {"type": "land", "island": 1, "bonusPoints": 2},
       {"q": -2, "r": 3, "type": "ship"},
-      {"q": 10, "r": 3, "type": "ship"}
+      {"q": 10, "r": 3, "type": "ship"},
+      {"q": 4, "r": 3, "type": "ocean"}
     ],
     [
       null,
@@ -67,12 +76,14 @@
       {"type": "land"},
       null,
       null,
-      {"type": "land"},
-      {"type": "land"},
-      {"type": "land"},
-      {"type": "land"},
+      {"type": "land", "island": 1, "bonusPoints": 2},
+      {"type": "land", "island": 1, "bonusPoints": 2},
+      {"type": "land", "island": 1, "bonusPoints": 2},
+      {"type": "land", "island": 1, "bonusPoints": 2},
       {"type": "ship"},
-      {"q": 3, "r": 4, "type": "ship"}
+      {"q": 3, "r": 4, "type": "ship"},
+      {"q": -2, "r": 4, "type": "ocean"},
+      {"q": 4, "r": 4, "type": "ocean"}
     ],
     [
       null,
@@ -82,11 +93,13 @@
       null,
       null,
       null,
-      {"type": "land"},
-      {"type": "land"},
-      {"type": "land"},
+      {"type": "land", "island": 1, "bonusPoints": 2},
+      {"type": "land", "island": 1, "bonusPoints": 2},
+      {"type": "land", "island": 1, "bonusPoints": 2},
       {"q": -2, "r": 5, "type": "ship"},
-      {"q": 8, "r": 5, "type": "ship"}
+      {"q": 8, "r": 5, "type": "ship"},
+      {"q": 2, "r": 5, "type": "ocean"},
+      {"q": 4, "r": 5, "type": "ocean"}
     ],
     [
       null,
@@ -94,7 +107,13 @@
       null,
       null,
       {"type": "ship"},
-      {"q": 5, "r": 6, "type": "ship"}
+      {"q": 5, "r": 6, "type": "ship"},
+      {"q": -2, "r": 6, "type": "ocean"},
+      {"q": -1, "r": 6, "type": "ocean"},
+      {"q": 0, "r": 6, "type": "ocean"},
+      {"q": 4, "r": 6, "type": "ocean"},
+      {"q": 6, "r": 6, "type": "ocean"},
+      {"q": 7, "r": 6, "type": "ocean"}
     ]
   ]
 }

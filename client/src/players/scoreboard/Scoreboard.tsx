@@ -235,7 +235,8 @@ export function Scoreboard({ players, stacked, compact, centerDice, apiRoot, vie
           <strong>{pointsPlayer.points} / {winningPoints} VP</strong>
           {breakdown && (
             <span className="scoreboard-points-breakdown">
-              {scoreCategories.filter(([key]) => key !== "freePoints" || pointsPlayer.id === viewerId || pointsPlayer.finalScore)
+              {scoreCategories.filter(([key]) => breakdown[key] !== undefined &&
+                (key !== "freePoints" || pointsPlayer.id === viewerId || pointsPlayer.finalScore))
                 .map(([key, label]) => <span key={key}><span>{label}</span> <b>{breakdown[key]}</b></span>)}
             </span>
           )}

@@ -36,12 +36,17 @@ export function developmentAvailabilityFor(
       : activated ? "used"
       : state.robberPhase || state.developmentChoice || state.developmentPurchase || state.roadBuildingRemaining || !turnClockOpen(state, now) ? "waiting"
       : card === "guard" && robberTargets(state).length === 0 ? "noTarget"
-      : card === "roadCrew" && !buildOptions(policy, state, rulesForPlayer(state, playerId), true, true).options.road.length ? "noTarget"
+      : card === "roadCrew" && !hasRouteTarget(policy, state, playerId) ? "noTarget"
       : card === "harvest" && harvestSize(bank) < 2 ? "bank"
       : "ready";
     availability[card] = status;
   }
   return availability;
+}
+
+function hasRouteTarget(policy: MatchPolicy, state: MatchState, playerId: string) {
+  const { road, ship } = buildOptions(policy, state, rulesForPlayer(state, playerId), true, true).options;
+  return road.length > 0 || ship.length > 0;
 }
 
 function playDevelopment(policy: MatchPolicy, state: MatchState, playerId: string, card: PlayableDevelopmentCard, now: number) {

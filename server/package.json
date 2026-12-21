@@ -1,7 +1,7 @@
 {
   "name": "server",
   "scripts": {
-    "test": "node generate-map-catalog.mjs && esbuild test/defaultGame.test.js --bundle --platform=node --outfile=node_modules/.cache/defaultGame.test.cjs && node node_modules/.cache/defaultGame.test.cjs",
+    "test": "node generate-map-catalog.mjs && esbuild test/defaultGame.test.js test/seafarers.test.js --bundle --platform=node --outdir=node_modules/.cache --out-extension:.js=.cjs && node node_modules/.cache/defaultGame.test.cjs && node node_modules/.cache/seafarers.test.cjs",
     "predev": "node generate-map-catalog.mjs",
     "predeploy": "node generate-map-catalog.mjs",
     "dev": "wrangler dev src/index.ts --var LOCAL_DEV:true",

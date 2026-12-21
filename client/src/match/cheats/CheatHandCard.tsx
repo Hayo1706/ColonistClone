@@ -1,3 +1,4 @@
+import { resourceText } from "../../players/cards/resourceText";
 import { cheatException, cheats } from "../../../../shared/cheats";
 import type { MatchSnapshot } from "../../../../shared/match";
 import { ScoreboardTooltip } from "../../players/scoreboard/ScoreboardTooltip";
@@ -17,11 +18,12 @@ export function CheatHandCard({ offer, completedRounds, cheatReady }: {
   const round = offer.round === undefined ? undefined : `After round ${offer.round}`;
   const exception = cheatException(offer.id);
   const usesLeft = offer.id === "crowdedCorner" && offer.uses ? "1 use left" : undefined;
+  const unlocked = offer.id === "tijssensCastle" ? "Castles unlocked" : "Free placement unlocked";
   const status = offer.used ? "Used for this match"
-    : ready ? roundsLeft !== undefined ? "Free placement unlocked" : "Cheat ready"
+    : ready ? roundsLeft !== undefined ? unlocked : "Cheat ready"
     : roundsLeft !== undefined ? roundsLeft > 0
       ? `${roundsLeft} ${roundsLeft === 1 ? "round" : "rounds"} left`
-      : "Free placement unlocked"
+      : unlocked
     : offer.discardLimit !== undefined ? `Discard limit ${offer.discardLimit}` : usesLeft;
 
   return (
@@ -34,7 +36,7 @@ export function CheatHandCard({ offer, completedRounds, cheatReady }: {
         <strong>{name}</strong>
         <span className="cheat-tooltip-details">
           {round && <b>{round}</b>}
-          <span>{detail}</span>
+          <span>{resourceText(detail)}</span>
           {exception && <span className="cheat-rule-exception">{exception}</span>}
           {status && <span className="cheat-tooltip-status">{status}</span>}
         </span>

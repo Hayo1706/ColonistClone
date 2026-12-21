@@ -109,10 +109,17 @@ export function ActivityApp() {
     setTradeDraft(undefined);
   }
   const tradeGive = tradeDraft?.give;
+  const pickedKind = snapshot && picked?.revision === snapshot.revision ? picked.kind : undefined;
+  // A setup road or a Road Building road can be a ship instead in Seafarers.
+  const routeStep = snapshot?.setup?.piece === "road" || snapshot?.developmentStep?.type === "roads";
   const selection = match.canAct && snapshot
-    ? snapshot.setup?.piece ?? (snapshot.developmentStep?.type === "roads" ? "road"
-      : picked?.revision === snapshot.revision ? picked.kind : undefined)
+    ? routeStep && pickedKind === "ship" ? "ship"
+      : snapshot.setup?.piece ?? (snapshot.developmentStep?.type === "roads" ? "road" : pickedKind)
     : undefined;
+  // In Seafarers a starting road or Road Building road can be a ship, so the board offers both and
+  // a side where both fit shows the Road / Ship menu, unless a piece was picked in the build menu.
+  const routeChoice = !!selection && routeStep && pickedKind === undefined && snapshot?.ships !== undefined;
+  const boardSelection = routeChoice ? undefined : selection;
   const seatedUser = snapshot?.players.find(({ id }) => id === snapshot.yourId);
   const preview = createPlayerCardView(snapshot ?? matchConfig, seatedUser ?? user, snapshot?.players ?? participants);
   const hand = snapshot ? handBeforeArrivals(snapshot.hand, match.cardMovements) : preview.hand;
@@ -217,7 +224,7 @@ export function ActivityApp() {
   const buildSupply = hasHand && (
     <BuildSupply snapshot={snapshot} selection={selection} canAct={match.canAct}
       select={(kind) => {
-        if (snapshot && !snapshot.setup) {
+        if (snapshot && (!snapshot.setup || routeStep && (kind === "road" || kind === "ship"))) {
           setPicked(selection === kind ? undefined : { kind, revision: snapshot.revision });
         }
       }} buy={() => match.act({ type: "buyDevelopment" })} />
@@ -289,10 +296,12 @@ export function ActivityApp() {
             pulseRoll: !boardPreview && centerDice ? undefined : match.newRoll,
             hideProductionShade: !boardPreview && centerDice,
             connected: match.connected,
-            selection: boardPreview ? undefined : selection,
+            selection: boardPreview ? undefined : boardSelection,
+            routeChoice: !boardPreview && routeChoice,
             directBuild: !boardPreview && match.canEndTurn && !snapshot.setup,
             moveRobber: !boardPreview && match.canMoveRobber ? (target) => match.act({ type: "moveRobber", target }) : undefined,
             selectTarget: (kind, target) => match.act({ type: "build", kind, target }),
+            moveShip: !boardPreview ? (from, to) => match.act({ type: "moveShip", from, to }) : undefined,
           }} />
           <div ref={boardEntranceCover} className="board-entrance-cover" aria-hidden="true" />
         </section>
@@ -305,13 +314,12 @@ export function ActivityApp() {
       } as CSSProperties : undefined}>
         <div className="match-bottom-controls">
           <div className="match-turn-bar">
-            {!spectator && hand && <button type="button" className="end-turn-button match-end-turn" disabled={!match.canEndTurn}
+            {!spectator && hand && !snapshot?.winnerId && <button type="button" className="end-turn-button match-end-turn" disabled={!match.canEndTurn}
               onClick={() => match.act({ type: "end" })}>
               End Turn
             </button>}
           </div>
           <TurnControls {...match} countdownTick={countdownTick}
-            showVictory={snapshot?.winnerId ? () => victoryDialog.current?.showModal() : undefined}
             chooseVictim={(playerId) => match.act({ type: "chooseRobberVictim", playerId })} />
         </div>
         {!spectator && hand && <div className="match-footer">
