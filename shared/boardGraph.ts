@@ -22,7 +22,14 @@ export function boatVertices({ shore, side }: TradeBoat): [Vertex, Vertex] {
   return [vertices[side], vertices[(side + 1) % vertices.length]];
 }
 
-export function boardGraph(board: Board) {
+export type BoardGraph = { vertices: ReadonlyMap<string, Vertex>; edges: ReadonlyMap<string, BoardEdge> };
+
+// The graph depends only on tile positions, which never change once a board exists.
+const graphs = new WeakMap<readonly BoardPosition[], { count: number; graph: BoardGraph }>();
+
+export function boardGraph(board: Board): BoardGraph {
+  const cached = graphs.get(board.tiles);
+  if (cached?.count === board.tiles.length) return cached.graph;
   const vertices = new Map<string, Vertex>();
   const edges = new Map<string, BoardEdge>();
   for (const tile of board.tiles) {
@@ -34,5 +41,7 @@ export function boardGraph(board: Board) {
       if (!edges.has(id)) edges.set(id, { id, from, to });
     });
   }
-  return { vertices, edges };
+  const graph = { vertices, edges };
+  graphs.set(board.tiles, { count: board.tiles.length, graph });
+  return graph;
 }

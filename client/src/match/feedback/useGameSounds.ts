@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useRef } from "react";
 import type { BuildKind, MatchSnapshot } from "../../../../shared/match";
-import largestArmy from "./sounds/achievement-largest-army.mp3";
 import longestRoad from "./sounds/achievement-longest-road.mp3";
 import clockTick from "./sounds/clock-tick.mp3";
 import diceRoll1 from "./sounds/dice-roll-1.mp3";
@@ -23,7 +22,8 @@ import { defaultSoundVolume, useSoundPlayer } from "./useSoundPlayer";
 const diceSounds = [diceRoll1, diceRoll2, diceRoll3, diceRoll4];
 const placementSounds = { road: placeRoad, city: placeCity, settlement: placeSettlement };
 const cardSounds = [pop1, pop2, pop3];
-const awardSounds = [largestArmy, longestRoad];
+// Largest army reuses the longest road sound: its own file is cut off while still loud.
+const awardSounds = [longestRoad];
 
 const gameSounds = [
   ...diceSounds, ...cardSounds, ...Object.values(placementSounds), ...awardSounds, clockTick, discardNotification,
@@ -55,7 +55,7 @@ export function useGameSounds(snapshot: MatchSnapshot | undefined, connected: bo
     const roadHolder = snapshot.players.find((player) => player.awards?.longestRoad.held)?.id;
     const armyHolder = snapshot.players.find((player) => player.awards?.largestArmy.held)?.id;
     if (roadHolder && roadHolder !== previousRoadHolder) play(longestRoad);
-    if (armyHolder && armyHolder !== previousArmyHolder) play(largestArmy, defaultSoundVolume, 0.14);
+    if (armyHolder && armyHolder !== previousArmyHolder) play(longestRoad);
 
     if (snapshot.winnerId) {
       if (!before.winnerId) play(victory);

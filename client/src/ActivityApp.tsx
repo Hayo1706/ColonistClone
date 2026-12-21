@@ -1,3 +1,4 @@
+import { CheatChoices } from "./match/cheats/CheatChoices";
 import { PolicyLinks } from "./PolicyLinks";
 import { apiRootFor } from "./apiUrls";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
@@ -20,7 +21,7 @@ import { MatchSettingsButton } from "./match/settings/MatchSettingsButton";
 import { TutorialBook } from "./match/tutorial/TutorialBook";
 import { DiceDisplay, DryStreakCounter } from "./match/turn/DiceDisplay";
 import { useCenteredDice } from "./match/turn/useCenteredDice";
-import { ResourceFlights } from "./match/feedback/ResourceFlights";
+import { CardFlights } from "./match/feedback/CardFlights";
 import { useGameSounds } from "./match/feedback/useGameSounds";
 import { VictoryDialog } from "./match/feedback/VictoryDialog";
 import { handBeforeArrivals } from "./match/feedback/cardArrivals";
@@ -116,6 +117,10 @@ export function ActivityApp() {
   const preview = createPlayerCardView(snapshot ?? matchConfig, seatedUser ?? user, snapshot?.players ?? participants);
   const hand = snapshot ? handBeforeArrivals(snapshot.hand, match.cardMovements) : preview.hand;
   const players = snapshot?.players ?? preview.players;
+  const developmentCardCount = hand ? Object.values(hand.development).filter(count => count > 0).length : 0;
+  const handDividerCount = Number(!!snapshot?.yourCheat) + Number(developmentCardCount > 0);
+  const cheatReady = match.connected && (!!snapshot?.cheatReady ||
+    snapshot?.yourCheat?.id === "developmentScout" && !!snapshot.allowedActions.buyDevelopment);
   const [compactRail, setCompactRail] = useState(() => matchMedia(compactRailQuery).matches);
   useEffect(() => {
     const query = matchMedia(compactRailQuery);
@@ -229,6 +234,7 @@ export function ActivityApp() {
       data-player-rail
       data-discord={inDiscord || undefined}
       data-board-preview={boardPreview || undefined}
+      data-card-picker-open={(!!snapshot?.cheatDraft && !snapshot.yourCheat || !!snapshot?.developmentPurchaseOptions) || undefined}
       data-reverse-setup={snapshot?.setup && snapshot.setup.index >= snapshot.seatCount ? true : undefined}
       data-lobby={lobby || undefined}
       data-stacked-scoreboard={stackedScoreboard || undefined}>
@@ -272,7 +278,7 @@ export function ActivityApp() {
       </div>}
       {snapshot && (!lobby || boardPreview) ? (
         <section className="board-panel" aria-label="Match board">
-          <HexBoard board={snapshot.board} rolledNumber={snapshot.rollDeadline === undefined ? snapshot.roll?.total : undefined}
+          <HexBoard key={gameStartRevision} board={snapshot.board} rolledNumber={snapshot.rollDeadline === undefined ? snapshot.roll?.total : undefined}
             robberLanded={robberLanded}
             openTrade={!boardPreview && snapshot.allowedActions.bankTrade && match.canStartTrade
               ? () => setTradeDraft((current) => current ?? { turn: snapshot.turn, give: {} }) : undefined}
@@ -294,7 +300,8 @@ export function ActivityApp() {
         <section className="board-panel" aria-label="Waiting for match board" />
       )}
       {!boardPreview && <div className="match-bottom" style={hand ? {
-        "--hand-card-count": resourceTypes.length + Object.values(hand.development).filter((count) => count > 0).length,
+        "--hand-card-count": resourceTypes.length + Number(!!snapshot?.yourCheat) + developmentCardCount,
+        "--hand-divider-count": handDividerCount,
       } as CSSProperties : undefined}>
         <div className="match-bottom-controls">
           <div className="match-turn-bar">
@@ -309,6 +316,7 @@ export function ActivityApp() {
         </div>
         {!spectator && hand && <div className="match-footer">
           <ResourcePicker hand={hand} request={resourcePick} bank={snapshot?.resourceBank}
+            cheat={snapshot?.yourCheat} cheatReady={cheatReady} completedRounds={snapshot?.completedRollRounds}
             enabled={discard ? match.canDiscard : resourceChoice ? match.canChooseResources : match.canChooseDevelopment}
             tradeResource={match.canStartTrade ? (resource) => changeTradeGive(resource, 1) : undefined}
             tradeGive={tradeGive}
@@ -333,10 +341,12 @@ export function ActivityApp() {
           </ResourcePicker>
         </div>}
       </div>}
-      {boardPreview && !spectator && (lobby || yourTurn || match.canDiscard || match.canChooseResources ||
+      {!boardPreview && snapshot && <CheatChoices snapshot={snapshot} connected={match.connected} act={match.act} />}
+      {boardPreview && !spectator && (snapshot?.cheatDraft || snapshot?.developmentPurchaseOptions || lobby || yourTurn || match.canDiscard || match.canChooseResources ||
         match.canChooseDevelopment || Object.keys(snapshot?.tradeReplyTargets ?? {}).length > 0) &&
         <p className="board-preview-prompt" role="status">Expand to continue</p>}
-      <ResourceFlights cardMovements={match.cardMovements} deferRollFeedback={!boardPreview && deferRollFeedback}
+      <CardFlights cheatDraftOpen={!boardPreview && !!snapshot?.cheatDraft && !snapshot.yourCheat}
+        selectedCheat={snapshot?.yourCheat?.id} cardMovements={match.cardMovements} deferRollFeedback={!boardPreview && deferRollFeedback}
         landResourceCard={match.landResourceCard}
         cardLanded={cardLanded}
         consumeCardMovements={match.consumeCardMovements} pendingDiscard={pendingDiscard} />

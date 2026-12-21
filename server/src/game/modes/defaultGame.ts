@@ -4,17 +4,17 @@ import { createDefaultGameLifecycle } from "../turn/defaultGameLifecycle";
 import type { CardEffects } from "../cardEffects";
 import type { MatchState } from "../turn/turns";
 import { projectDefaultGameSnapshot } from "./defaultGameSnapshot";
-import { resolvePortRules } from "../ports/portRules";
+import { resolveMatchPolicy } from "../matchPolicy";
 
 // Resolve stored settings as-is. Normalization is for new games and draft edits.
 export function resolveDefaultGame(settings: MatchSettings) {
-  const ports = resolvePortRules(settings);
+  const policy = resolveMatchPolicy(settings);
   return {
-    ports,
-    lifecycle: createDefaultGameLifecycle(ports),
+    policy,
+    lifecycle: createDefaultGameLifecycle(policy),
     snapshotForPlayers(state: MatchState, ready: boolean, serverNow: number,
       connectedPlayers: MatchPlayer[], effects?: CardEffects) {
-      return projectDefaultGameSnapshot(state, ready, serverNow, connectedPlayers, ports, effects);
+      return projectDefaultGameSnapshot(state, ready, serverNow, connectedPlayers, policy, effects);
     },
   };
 }
@@ -28,7 +28,11 @@ export function normalizeDefaultGameSettings(settings: unknown): MatchSettings |
   const { maxCards, winningPoints, turnSeconds, balancedDice, friendlyRobber, maxSettlements, maxCities, maxRoads, longestRoadPoints, largestArmyPoints } = settings;
   return {
     expansionId, ...(expansionId === "port-priority" && { portCityOneToOne: portCityOneToOneEnabled(settings) }),
-    maxCards, winningPoints, turnSeconds, mapId, dryStreakRolls: dryStreakThreshold(settings),
+    maxCards, winningPoints, turnSeconds, mapId,
+    ...(settings.cheatMode !== undefined && { cheatMode: settings.cheatMode }),
+    ...(settings.enabledCheats !== undefined && { enabledCheats: settings.enabledCheats }),
+    ...(settings.separateCheatOffers !== undefined && { separateCheatOffers: settings.separateCheatOffers }),
+    dryStreakRolls: dryStreakThreshold(settings),
     ...(balancedDice !== undefined && { balancedDice }),
     ...(friendlyRobber !== undefined && { friendlyRobber }),
     ...(maxSettlements !== undefined && { maxSettlements }),

@@ -1,3 +1,8 @@
+import { expansions } from "../../shared/expansions";
+import { startCheatDraft, buildingSiteAllowed } from "../src/game/cheatMode";
+import { tileVertices } from "../../shared/boardGraph";
+import { createBoard } from "../src/board/createBoard";
+import { getDefaultBoardLayout } from "../src/board/findBoardLayout";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { rollWindowMs } from "../../shared/roll";
@@ -6,7 +11,24 @@ import worker from "../src/index";
 import { matchInstanceForRequest, verifyMatchJoin } from "../src/auth/matchAdmission";
 import { MatchRoom } from "../src/rooms/MatchRoom";
 import { parseMatchAction } from "../src/rooms/parseMatchAction";
+import { rulesForPlayer } from "../src/game/playerRules";
+import { consumeEffect } from "../src/game/playerEffects";
+import { productionPayouts } from "../src/game/resources/production";
+import { goldRollClaims } from "../src/game/resources/gold";
+import { createDryStreak } from "../src/game/resources/dryStreak";
 import { resolveDefaultGame } from "../src/game/modes/defaultGame";
+import { randomTesting } from "../src/game/random";
+import { createRoomLobby, restartMatch } from "../src/rooms/newGame";
+import { defaultMatchSettings } from "../../shared/match";
+
+// Script the match's random stream for one test.
+function mockRandom(t, source) {
+  randomTesting.source = source;
+  t.after(() => { delete randomTesting.source; });
+}
+
+// Workers provide WebSocket globally; Node only does from version 22. The room reads its ready-state constants.
+globalThis.WebSocket ??= { CONNECTING: 0, OPEN: 1, CLOSING: 2, CLOSED: 3 };
 
 // A fresh room instance on every command reads the previously persisted record.
 function roomFor(initial, t) {
@@ -63,6 +85,35 @@ test("new game settings and legacy draft have separate normalization and revisio
   assert.deepEqual(room.state.gameSetupDraft, { revision: 1, settings: { ...standard, portCityOneToOne: false } });
   assert.equal(room.state.revision, legacy.revision);
   assert.deepEqual(room.state.settings, legacy.settings);
+});
+
+test("applying any preset replaces the setup settings and drops previously enabled additions", async t => {
+  const state = structuredClone(legacy);
+  const enabledCheats = ["deepPockets", "surpriseSettlement", "quietCity"];
+  state.settings.cheatMode = true;
+  state.settings.enabledCheats = enabledCheats;
+  state.gameSetupDraft = { seatCount: 2, seatLineup: ["a", "b"] };
+  const room = roomFor(state, t);
+  const update = change => room.send("a", { type: "updateGameSetup", change });
+
+  for (const [expansionId, { presets }] of Object.entries(expansions)) {
+    for (const { settings } of presets) {
+      await update({ settings: { cheatMode: true, enabledCheats, dryStreakRolls: 9 } });
+      assert.equal(room.state.gameSetupDraft.settings.cheatMode, true);
+      await update({ settings: { ...settings, expansionId }, replaceSettings: true });
+      const draft = room.state.gameSetupDraft;
+      assert.equal(draft.settings.cheatMode, undefined);
+      assert.equal(draft.settings.enabledCheats, undefined);
+      assert.equal(draft.settings.dryStreakRolls, 0);
+      assert.equal(draft.settings.mapId, settings.mapId);
+      assert.equal(draft.settings.expansionId, expansionId);
+      assert.deepEqual(draft.seatLineup, ["a", "b"]);
+    }
+  }
+
+  assert.equal(parseMatchAction({ type: "updateGameSetup",
+    change: { settings: { cheatMode: true }, replaceSettings: true } }), undefined);
+  assert.deepEqual(room.state.settings, state.settings);
 });
 
 test("piece limits are validated, saved in the draft, and projected per player", async (t) => {
@@ -211,7 +262,7 @@ for (const expansionId of ["standard", "port-priority"]) {
     const targets = project(state, true, 999, state.players)("a").options.settlement;
     const index = targets.indexOf("0,-2");
     assert.ok(index >= 0);
-    t.mock.method(Math, "random", () => (index + 0.5) / targets.length);
+    mockRandom(t, () => (index + 0.5) / targets.length);
 
     const room = roomFor(state, t);
     await room.alarmEvent();
@@ -220,9 +271,95 @@ for (const expansionId of ["standard", "port-priority"]) {
   });
 }
 
+test("Road Building spends a free placement only after accepting the target", async (t) => {
+  const state = structuredClone(legacy);
+  state.hands.a.resources = {};
+  state.hands.a.development.roadCrew = 1;
+  const room = roomFor(state, t);
+  const started = await room.send("a", { type: "playDevelopment", card: "roadCrew" });
+  assert.equal(room.state.roadBuildingRemaining, 2);
+  assert.equal(started.buildCosts, undefined);
+  const first = { type: "build", kind: "road", target: started.options.road[0] };
+  const saved = structuredClone(room.state);
+  assert.equal((await room.send("b", first)).type, "error");
+  assert.equal((await room.send("a", { ...first, target: "invalid" })).type, "error");
+  assert.deepEqual(room.state, saved);
+  const placed = await room.send("a", first);
+  assert.equal(room.state.roadBuildingRemaining, 1);
+  assert.equal((await room.send("a", first, started.revision)).type, "error");
+  assert.equal(room.state.roadBuildingRemaining, 1);
+  const done = await room.send("a", { ...first, target: placed.options.road[0] });
+  assert.equal(done.type, "snapshot");
+  assert.equal(room.state.roadBuildingRemaining, undefined);
+  assert.equal(room.state.playerEffects, undefined);
+  assert.deepEqual(room.state.hands.a.resources, {});
+  assert.equal(room.state.roads.length, 2);
+});
+
+test("city upgrades still require an owned settlement and use the pre-build price", async (t) => {
+  const state = structuredClone(legacy);
+  state.buildings = [{ ownerId: "a", vertex: "0,-2", kind: "settlement" },
+    { ownerId: "b", vertex: "2,-2", kind: "settlement" }];
+  state.roads = [{ ownerId: "a", edge: "3,1|4,2" }];
+  const room = roomFor(state, t);
+  const upgrade = { type: "build", kind: "city" };
+  for (const target of ["2,-2", "3,1"]) {
+    assert.equal((await room.send("a", { ...upgrade, target })).type, "error");
+    assert.deepEqual(room.state, state);
+  }
+  const built = await room.send("a", { ...upgrade, target: "0,-2" });
+  assert.deepEqual(built.hand.resources, { ore: 3, wool: 3, grain: 1 });
+  assert.equal(room.state.buildings[0].kind, "city");
+});
+
+test("production uses the same building yield for gold and ordinary resources", () => {
+  const state = structuredClone(legacy);
+  state.buildings = [{ ownerId: "a", vertex: "0,-2", kind: "city" },
+    { ownerId: "b", vertex: "0,2", kind: "settlement" }];
+  state.robber = null;
+  assert.deepEqual(goldRollClaims(state, 6), { a: 2, b: 1 });
+  state.board.tiles[0].terrain = "brick";
+  const payouts = productionPayouts(state, 6);
+  assert.deepEqual(Object.fromEntries(payouts.map(p => [p.playerId, p.count])), { a: 2, b: 1 });
+});
+
+for (const expired of [false, true]) {
+  test("private effect limits survive reload and advance on " + (expired ? "timeout" : "end turn"), async (t) => {
+    const state = structuredClone(legacy);
+    state.playerEffects = [
+      { playerId: "a", key: "limited", remainingUses: 2, usesPerTurn: 1 },
+      { playerId: "b", key: "temporary", expiresAtTurn: state.turn + 1 },
+    ];
+    const rules = rulesForPlayer(state, "a");
+    const selected = rules.effect("limited");
+    assert.ok(selected);
+    assert.equal(rules.effect("temporary"), undefined);
+    assert.equal(consumeEffect(state, "b", selected), false);
+    assert.equal(consumeEffect(state, "a", selected), true);
+    assert.equal(consumeEffect(state, "a", selected), false);
+    const saved = structuredClone(state);
+    const view = resolveDefaultGame(state.settings).snapshotForPlayers(state, true, 1000, state.players);
+    for (const id of ["a", "b", undefined]) {
+      assert.equal(view(id).playerEffects, undefined);
+      assert.equal(view(id).buildCosts, undefined);
+    }
+    assert.deepEqual(state, saved);
+    if (expired) state.deadline = 900;
+    const room = roomFor(state, t);
+    if (expired) await room.alarmEvent();
+    else await room.send("a", { type: "end" });
+    assert.equal(room.state.turn, state.turn + 1);
+    assert.deepEqual(room.state.playerEffects, [{ playerId: "a", key: "limited", remainingUses: 1, usesPerTurn: 1 }]);
+    const next = rulesForPlayer(room.state, "a");
+    assert.ok(next.effect("limited"));
+    assert.equal(consumeEffect(room.state, "a", next.effect("limited")), true);
+    assert.equal(next.effect("limited"), undefined);
+  });
+}
+
 test("a purchase retry after reloading the saved match cannot draw a second card", async (t) => {
   const room = roomFor(legacy, t);
-  t.mock.method(Math, "random", () => 0);
+  mockRandom(t, () => 0);
   const purchase = { type: "buyDevelopment", purchaseId: "12345678-1234-1234-1234-123456789abc" };
   const result = await room.send("a", purchase);
   assert.deepEqual(result.cardMovement, { type: "purchase", card: "guard" });
@@ -283,7 +420,7 @@ test("independent offers accept an older revision once, with a per-player waterm
 
 test("identified purchases accept distinct retries from the same turn and reject older turns", async (t) => {
   const room = roomFor(legacy, t);
-  t.mock.method(Math, "random", () => 0);
+  mockRandom(t, () => 0);
   const buy = (suffix) => ({ type: "buyDevelopment", purchaseId: "12345678-1234-1234-1234-123456789ab" + suffix });
   assert.equal((await room.send("a", buy("1"), 11)).type, "snapshot");
   assert.equal((await room.send("a", buy("2"), 11)).type, "snapshot");
@@ -310,7 +447,7 @@ for (const kind of ["roll", "discard", "chooseGold"]) {
       command = { type: kind, id: 11, cards: { brick: 1 } };
     }
     const room = roomFor(state, t);
-    t.mock.method(Math, "random", () => 0);
+    mockRandom(t, () => 0);
     assert.equal((await room.send("a", command)).type, "snapshot");
     assert.equal(room.state.revision, state.revision + 1);
     assert.equal(room.deliveries.filter(m => m.type === "error").length, 0);
@@ -370,7 +507,7 @@ for (const dueRoll of [false, true]) {
     state.pendingBotAction = { playerId: botId, type: "roll", at: 800 };
     const room = roomFor(state, t);
     room.peers.a.deserializeAttachment = () => ({ playerId: botId, verifiedActivity: true });
-    t.mock.method(Math, "random", () => 0);
+    mockRandom(t, () => 0);
     await room.alarmEvent();
     assert.equal(room.state.revision, state.revision + 1);
     assert.deepEqual(room.state.roll.dice, [1, 1]);
@@ -410,6 +547,94 @@ test("two discards from the same revision each apply once", async (t) => {
   assert.deepEqual(room.state, saved);
 });
 
+test("every expired deadline settles before an arriving command", (t) => {
+  const state = structuredClone(legacy);
+  // The discard window and the turn both ran out while the room slept.
+  state.robberPhase = { rollId: 11, discards: { b: 1 }, discardDeadline: 2000 };
+  mockRandom(t, () => 0);
+  const game = resolveDefaultGame(state.settings).lifecycle;
+  const prepared = game.prepareAction(state, "a", { type: "end" }, 70_000, true);
+  assert.deepEqual(prepared.expired.discard.players, { b: { brick: 1 } });
+  assert.equal(state.robberPhase, null);
+  assert.equal(state.turn, legacy.turn + 1);
+  assert.equal(state.activeSeat, 1);
+  assert.equal(game.applyAction(state, "a", { type: "end" }, 70_000, state.revision, true), false);
+});
+
+test("one seed drives the board and every draw of a game, and stays out of snapshots", (t) => {
+  t.mock.method(globalThis.crypto, "getRandomValues", (values) => { values[0] = 42; return values; });
+  const players = [{ id: "a", name: "Alice" }, { id: "b", name: "Bob" }];
+  const settings = { ...defaultMatchSettings, balancedDice: false };
+  // Setup timeouts place at random, so two games from one seed must place identically.
+  const play = () => {
+    const state = restartMatch(createRoomLobby(), settings, 2, players);
+    const game = resolveDefaultGame(state.settings);
+    game.lifecycle.resume(state, 1000);
+    for (let step = 0; step < 40 && state.setup; step += 1) {
+      game.lifecycle.alarm(state, state.deadline, true, false);
+    }
+    return { state, game };
+  };
+  const first = play();
+  const second = play();
+  assert.equal(first.state.random.seed, 42);
+  assert.deepEqual(first.state.board, second.state.board);
+  assert.equal(first.state.setup, null);
+  assert.equal(first.state.buildings.length, 4);
+  assert.deepEqual(first.state.buildings, second.state.buildings);
+  assert.deepEqual(first.state.roads, second.state.roads);
+  assert.deepEqual(first.state.random, second.state.random);
+  assert.ok(first.state.random.draws > 0);
+  const snapshot = first.game.snapshotForPlayers(first.state, true, 1000, players)("a");
+  assert.equal(JSON.stringify(snapshot).includes("draws"), false);
+  assert.equal("random" in snapshot, false);
+});
+
+test("dry-streak tracking uses each recipient's threshold and settles a roll once", () => {
+  const state = structuredClone(legacy);
+  const bonus = createDryStreak((_, id) => id === "a" ? 1 : 0);
+  bonus.recordRoll(state, []);
+  assert.deepEqual(bonus.settleRoll(state), { claims: { a: 1 }, source: "dryStreak" });
+  assert.equal(bonus.settleRoll(state), undefined);
+  bonus.receivedResources(state, "b");
+  assert.deepEqual(state.dryStreaks, { a: 1 });
+  assert.equal(bonus.countFor(state, "b"), undefined);
+});
+
+test("Port Priority and dry streaks resolve independently across saved rolls and choices", async (t) => {
+  const state = structuredClone(legacy);
+  state.settings.expansionId = "port-priority";
+  state.settings.dryStreakRolls = 1;
+  state.buildings = [];
+  mockRandom(t, () => 0);
+  const room = roomFor(state, t);
+  await room.send("a", { type: "end" });
+  const rolled = await room.send("b", { type: "roll" });
+  assert.equal(rolled.resourceChoice.source, "dryStreak");
+  assert.deepEqual(room.state.resourceChoicePhase.claims, { a: 1, b: 1 });
+  const choice = { type: "chooseResources", id: rolled.resourceChoice.id, cards: { brick: 1 } };
+  await room.send("b", choice);
+  assert.equal(room.peers.b.last.dryStreak, 0);
+  assert.equal(room.peers.a.last.dryStreak, 1);
+  assert.equal(room.peers.viewer.last.dryStreak, undefined);
+  await room.send("a", choice);
+  assert.equal(room.state.resourceChoicePhase, undefined);
+  assert.deepEqual(room.state.dryStreaks, { a: 0, b: 0 });
+});
+
+test("saved gold choices count before legacy dry streaks settle", async (t) => {
+  const state = structuredClone(legacy);
+  state.dryStreaks = { a: 2, b: 2 };
+  state.dryRollRecipients = [];
+  state.resourceChoicePhase = { id: 11, deadline: 2000, claims: { a: 1 } };
+  const room = roomFor(state, t);
+  await room.send("a", { type: "chooseResources", id: 11, cards: { brick: 1 } });
+  assert.deepEqual(room.state.dryStreaks, { a: 0, b: 3 });
+  assert.equal(room.state.dryRollRecipients, undefined);
+  assert.equal(room.state.resourceChoicePhase.source, "dryStreak");
+  assert.deepEqual(room.state.resourceChoicePhase.claims, { b: 1 });
+});
+
 for (const seatCount of [2, 8]) {
   test("normal turns rotate through " + seatCount + " seats and return to the first", (t) => {
     const state = structuredClone(legacy);
@@ -418,7 +643,7 @@ for (const seatCount of [2, 8]) {
     state.settings.dryStreakRolls = 0;
     state.hands = Object.fromEntries(state.players.map(({ id }) => [id, { resources: {}, development: {} }]));
     state.buildings = [];
-    t.mock.method(Math, "random", () => 0);
+    mockRandom(t, () => 0);
     const game = resolveDefaultGame(state.settings).lifecycle;
     assert.equal(game.isReady(state, new Set(state.players.map(({ id }) => id))), true);
     for (let index = 0; index < seatCount; index++) {
@@ -428,6 +653,8 @@ for (const seatCount of [2, 8]) {
       assert.equal(state.activeSeat, next);
       assert.ok(game.applyAction(state, state.players[next].id, { type: "roll" }, 1000, state.revision, true));
       assert.deepEqual(state.roll.dice, [1, 1]);
+      assert.equal(state.dryStreaks, undefined);
+      assert.equal(state.dryRollRecipients, undefined);
     }
     assert.equal(state.activeSeat, 0);
     assert.equal(state.turn, legacy.turn + seatCount);
@@ -586,3 +813,391 @@ test("Discord admission verifies the OAuth application and the requested Activit
   assert.equal(await verifyMatchJoin(env, instance, "player-token"), undefined);
   assert.equal(fetch.mock.callCount(), previousCalls + 1);
 });
+
+test("Cheat Mode can draw separate offers for each player", async t => {
+  const state = structuredClone(legacy);
+  const enabledCheats = ["roadSurvey", "crowdedCorner", "developmentScout", "risingNumbers"];
+  const settings = { ...state.settings, cheatMode: true, enabledCheats, separateCheatOffers: true };
+  assert.equal(parseMatchAction({ type: "newGame", settings }).settings.separateCheatOffers, true);
+  assert.equal(parseMatchAction({ type: "newGame", settings: { ...settings, separateCheatOffers: "yes" } }), undefined);
+  state.settings = settings;
+  state.setup = { index: 0, vertex: null };
+  state.deadline = null;
+  const values = [0, 0, 0, 0.99, 0.99, 0.99];
+  mockRandom(t, () => values.shift() ?? 0);
+  startCheatDraft(state);
+  const view = resolveDefaultGame(settings).snapshotForPlayers(state, true, 1000, state.players);
+  assert.deepEqual(view("a").cheatDraft.offers.map(({ id }) => id), ["roadSurvey", "crowdedCorner", "developmentScout"]);
+  assert.deepEqual(view("b").cheatDraft.offers.map(({ id }) => id), ["risingNumbers", "developmentScout", "crowdedCorner"]);
+  const room = roomFor(state, t);
+  assert.equal((await room.send("a", { type: "chooseCheat", cheat: "risingNumbers" })).type, "error");
+  await room.send("a", { type: "chooseCheat", cheat: "roadSurvey" });
+  await room.send("b", { type: "chooseCheat", cheat: "risingNumbers" }, room.state.revision);
+  assert.equal(room.state.cheats.picks.a.id, "roadSurvey");
+  assert.equal(room.state.cheats.picks.b.id, "risingNumbers");
+});
+
+function cheatFixture(id, data = {}) {
+  const state = structuredClone(legacy);
+  state.settings.cheatMode = true;
+  state.cheats = { offers: [], picks: { a: { id, ...data }, b: { id: "deepPockets", discardLimit: 10 } } };
+  return state;
+}
+
+test("Cheat Mode draws three shared offers and accepts simultaneous picks before setup", async t => {
+  const state = structuredClone(legacy);
+  const settings = { ...state.settings, cheatMode: true, enabledCheats: ["surpriseSettlement", "surpriseCity", "deepPockets"] };
+  const parse = settings => parseMatchAction({ type: "newGame", settings });
+  assert.equal(parse({ ...settings, enabledCheats: ["deepPockets"] }), undefined);
+  assert.deepEqual(parse(settings).settings.enabledCheats, settings.enabledCheats);
+  state.settings = settings;
+  state.setup = { index: 0, vertex: null };
+  state.deadline = null;
+  mockRandom(t, () => 0);
+  startCheatDraft(state);
+  const view = resolveDefaultGame(settings).snapshotForPlayers(state, true, 1000, state.players);
+  assert.deepEqual(view("a").cheatDraft, view("b").cheatDraft);
+  assert.deepEqual(view("a").cheatDraft.offers, [
+    { id: "surpriseSettlement", round: 2 }, { id: "surpriseCity", round: 6 }, { id: "deepPockets", discardLimit: 11 },
+  ]);
+  assert.equal(view().cheatDraft, undefined);
+  assert.equal(view("a").allowedActions.build, undefined);
+  const room = roomFor(state, t);
+  await room.send("a", { type: "chooseCheat", cheat: "deepPockets" });
+  assert.equal(room.state.deadline, null);
+  assert.equal(room.peers.b.last.cheatDraft.waiting, 1);
+  assert.equal((await room.send("a", { type: "chooseCheat", cheat: "surpriseCity" })).type, "error");
+  await room.send("b", { type: "chooseCheat", cheat: "deepPockets" }, state.revision);
+  assert.equal(room.peers.a.last.cheatDraft, undefined);
+  assert.equal(rulesForPlayer(room.state, "a").discardLimit, 11);
+  assert.ok(room.state.deadline > 1000);
+});
+
+test("Quiet City builds a city in setup and applies a player-specific site restriction", async t => {
+  const state = cheatFixture("quietCity");
+  state.board = createBoard(getDefaultBoardLayout());
+  state.board.tiles[0].productionNumber = 6;
+  state.setup = { index: 0, vertex: null };
+  state.buildings = [];
+  const room = roomFor(state, t);
+  const view = resolveDefaultGame(state.settings).snapshotForPlayers(state, true, 1000, state.players)("a");
+  assert.equal(view.setup.piece, "city");
+  assert.equal(view.cheatReady, true);
+  assert.ok(view.options.city.length);
+  assert.ok(view.options.city.every(vertex => buildingSiteAllowed(state.board, vertex)));
+  const forbidden = tileVertices(state.board.tiles[0])[0].id;
+  assert.equal(rulesForPlayer(state, "a").canBuildAt(forbidden), false);
+  assert.equal(rulesForPlayer(state, "b").canBuildAt(forbidden), true);
+  const built = await room.send("a", { type: "build", kind: "city", target: view.options.city[0] });
+  assert.equal(built.setup.piece, "road");
+  assert.equal(built.cheatReady, undefined);
+  assert.equal(room.state.buildings[0].kind, "city");
+  assert.deepEqual(room.state.hands.a.resources, state.hands.a.resources);
+});
+
+for (const [id, kind, round] of [["surpriseSettlement", "settlement", 2], ["surpriseCity", "city", 8]]) {
+  test(id + " unlocks after its advertised round and can be used once", async t => {
+    const state = cheatFixture(id, { round });
+    state.board.tiles[0].productionNumber = kind === "settlement" ? 6 : 5;
+    state.buildings = [];
+    state.roads = [{ ownerId: "a", edge: "0,-2|1,-1" }];
+    state.hands.a.resources = {};
+    state.turn = round * state.seatCount;
+    state.roll.turn = state.turn - 1;
+    const project = state => resolveDefaultGame(state.settings).snapshotForPlayers(state, true, 1000, state.players)("a");
+    assert.deepEqual(project(state).options[kind], []);
+    assert.equal(project(state).cheatReady, undefined);
+    assert.equal(project(state).completedRollRounds, round - 1);
+    state.roll.turn = state.turn;
+    const view = project(state);
+    assert.equal(view.completedRollRounds, round);
+    assert.equal(view.cheatReady, true);
+    const noSite = project({ ...state, roads: [] });
+    assert.equal(noSite.cheatReady, true);
+    assert.equal(noSite.freeBuildTargets, undefined);
+    assert.equal(project({ ...state, activeSeat: 1 }).cheatReady, true);
+    if (kind === "settlement") {
+      const tiles = state.board.tiles.map((tile, index) => index === 0 ? { ...tile, productionNumber: 8 } : tile);
+      assert.ok(project({ ...state, board: { ...state.board, tiles } }).freeBuildTargets.settlement.includes("0,-2"));
+    } else {
+      const tiles = state.board.tiles.map((tile, index) => index === 0 ? { ...tile, productionNumber: 6 } : tile);
+      const restricted = project({ ...state, board: { ...state.board, tiles } });
+      assert.equal(restricted.cheatReady, true);
+      assert.ok(!restricted.options.city.includes("0,-2"));
+    }
+    assert.ok(view.options[kind].includes("0,-2"));
+    assert.ok(view.freeBuildTargets[kind].includes("0,-2"));
+    const room = roomFor(state, t);
+    const action = { type: "build", kind, target: "0,-2" };
+    const placed = await room.send("a", action);
+    assert.equal(placed.cheatReady, undefined);
+    assert.equal(room.state.buildings[0].kind, kind);
+    assert.equal(room.state.cheats.picks.a.used, true);
+    assert.deepEqual(room.state.hands.a.resources, {});
+    assert.equal((await room.send("a", action, view.revision)).type, "error");
+  });
+}
+
+for (const automatic of [false, true]) {
+  test("the last " + (automatic ? "automatic" : "manual") + " roll completes the round before the turn ends", async t => {
+    const state = cheatFixture("surpriseSettlement", { round: 2 });
+    state.turn = 4;
+    state.roll.turn = 3;
+    state.activeSeat = 1;
+    state.deadline = null;
+    state.rollDeadline = automatic ? 1000 : 2000;
+    state.buildings = [];
+    mockRandom(t, () => 0);
+    const room = roomFor(state, t);
+    const view = resolveDefaultGame(state.settings).snapshotForPlayers(state, true, 1000, state.players)("a");
+    assert.equal(view.completedRollRounds, 1);
+    assert.equal(view.cheatReady, undefined);
+    if (automatic) await room.alarmEvent();
+    else await room.send("b", { type: "roll" });
+    assert.equal(room.state.turn, 4);
+    assert.equal(room.state.activeSeat, 1);
+    assert.equal(room.peers.a.last.completedRollRounds, 2);
+    assert.equal(room.peers.a.last.cheatReady, true);
+    assert.equal(room.peers.a.last.freeBuildTargets, undefined);
+  });
+}
+
+for (const uses of [undefined, 1]) test("Crowded Corner allows two adjacent towns even on a 6, after " + (uses ?? 0) + " uses", async t => {
+  const state = cheatFixture("crowdedCorner", { uses });
+  state.buildings = [{ ownerId: "b", vertex: "0,-2", kind: "settlement" }];
+  state.roads = [{ ownerId: "a", edge: "0,-2|1,-1" }];
+  state.hands.a.resources = { lumber: 2, brick: 2, grain: 2, wool: 2 };
+  const room = roomFor(state, t);
+  const project = state => resolveDefaultGame(state.settings).snapshotForPlayers(state, true, 1000, state.players);
+  assert.equal(project(state)("a").cheatReady, true);
+  assert.equal(project(state)("b").cheatReady, undefined);
+  assert.equal(project(state)().cheatReady, undefined);
+  assert.equal(project({ ...state, deadline: 1000 })("a").cheatReady, undefined);
+  assert.equal(project({ ...state, hands: { ...state.hands, a: { resources: {}, development: {} } } })("a").cheatReady, undefined);
+  assert.equal(project({ ...state, buildings: [] })("a").cheatReady, undefined);
+  const built = await room.send("a", { type: "build", kind: "settlement", target: "1,-1" });
+  assert.equal(built.type, "snapshot");
+  assert.equal(built.cheatReady, undefined);
+  assert.equal(room.state.cheats.picks.a.uses, (uses ?? 0) + 1);
+  assert.equal(room.state.cheats.picks.a.used, uses ? true : undefined);
+  assert.equal(rulesForPlayer(room.state, "a").canBuildNextToNeighbor, !uses);
+  assert.deepEqual(room.state.hands.a.resources, { lumber: 1, brick: 1, grain: 1, wool: 1 });
+});
+
+for (const id of ["roadSurvey", "risingNumbers"]) {
+  test(id + " triggers on the second setup placement", async t => {
+    const state = cheatFixture(id);
+    state.board = createBoard(getDefaultBoardLayout());
+    state.setup = { index: 2, vertex: null };
+    state.buildings = [];
+    state.hands.a.resources = {};
+    state.hands.b.resources = {};
+    const project = state => resolveDefaultGame(state.settings).snapshotForPlayers(state, true, 1000, state.players)("a");
+    const view = project(state);
+    assert.equal(view.cheatReady, id === "risingNumbers" ? true : undefined);
+    const candidate = view.options.settlement[0];
+    assert.ok(candidate);
+    const adjacent = state.board.tiles.filter(tile => tileVertices(tile).some(point => point.id === candidate));
+    // Low numbers rise, high numbers fall, and 6 and 8 stay because 7 is skipped.
+    const before = [2, 5, 6, 8, 9, 12];
+    const after = [3, 6, 6, 8, 8, 11];
+    if (id === "risingNumbers") adjacent.forEach((tile, index) => { tile.productionNumber = before[index]; });
+    const room = roomFor(state, t);
+    const placed = await room.send("a", { type: "build", kind: "settlement", target: candidate });
+    assert.equal(placed.cheatReady, undefined);
+    if (id === "risingNumbers") {
+      assert.deepEqual(room.state.board.tiles.filter(tile => tileVertices(tile).some(point => point.id === candidate))
+        .map(tile => tile.productionNumber), after.slice(0, adjacent.length));
+    } else {
+      // Normal setup roads still start at the settlement.
+      assert.ok(placed.options.road.every(edge => edge.split("|").includes(candidate)));
+      const firstRoad = placed.options.road[0];
+      const first = await room.send("a", { type: "build", kind: "road", target: firstRoad });
+      // The extra road may also continue from the far end of the first road.
+      const farEnd = firstRoad.split("|").find(vertex => vertex !== candidate);
+      const extended = first.options.road.filter(edge => !edge.split("|").includes(candidate));
+      assert.ok(extended.length > 0);
+      assert.ok(extended.every(edge => edge.split("|").includes(farEnd)));
+      assert.equal(first.setup.index, 2);
+      assert.equal(first.setup.piece, "road");
+      assert.equal(first.cheatReady, true);
+      // Road Survey grants two extra roads before setup moves on.
+      const second = await room.send("a", { type: "build", kind: "road", target: first.options.road[0] });
+      assert.equal(second.setup.index, 2);
+      assert.equal(second.setup.piece, "road");
+      assert.equal(second.cheatReady, true);
+      const third = await room.send("a", { type: "build", kind: "road", target: second.options.road[0] });
+      assert.equal(third.setup.index, 3);
+      assert.equal(third.cheatReady, undefined);
+      assert.equal(room.state.roads.length, 3);
+      assert.equal(room.state.cheats.extraSetupRoads, undefined);
+    }
+  });
+}
+
+for (const expired of [false, true]) {
+  test("Development Scout offers two private cards and charges once " + (expired ? "on timeout" : "on selection"), async t => {
+    const state = cheatFixture("developmentScout");
+    state.deck = ["guard", "tradeControl"];
+    let now = 1000;
+    const room = roomFor(state, t);
+    t.mock.method(Date, "now", () => now);
+    mockRandom(t, () => 0);
+    const buy = { type: "buyDevelopment", purchaseId: "12345678-1234-1234-1234-123456789abc" };
+    const offered = await room.send("a", buy);
+    assert.deepEqual(offered.developmentPurchaseOptions, state.deck);
+    // Paying for the cards adds the usual action time, as a normal purchase does.
+    const deadline = state.deadline + 5_000;
+    assert.equal(offered.deadline, deadline);
+    assert.equal(room.alarm, deadline);
+    assert.equal(room.peers.b.last.developmentPurchaseOptions, undefined);
+    assert.equal(room.peers.viewer.last.developmentPurchaseOptions, undefined);
+    assert.equal((await room.send("a", buy, state.revision)).type, "error");
+    assert.equal((await room.send("b", { type: "chooseDevelopmentPurchase", card: "guard" })).type, "error");
+    if (expired) {
+      now = deadline - 1;
+      await room.alarmEvent();
+      assert.ok(room.state.developmentPurchase);
+      now = deadline;
+      await room.alarmEvent();
+      assert.equal(room.state.turn, state.turn + 1);
+      assert.equal(room.state.activeSeat, 1);
+    } else {
+      now += 500;
+      await room.send("a", { type: "chooseDevelopmentPurchase", card: "tradeControl" });
+      assert.equal(room.state.deadline, deadline);
+      assert.equal(room.state.turn, state.turn);
+    }
+    const card = expired ? "guard" : "tradeControl";
+    assert.equal(room.state.hands.a.development[card], 1);
+    assert.equal(room.state.deck.length, 1);
+    assert.deepEqual(room.state.hands.a.resources, { ore: 5, grain: 2, wool: 2 });
+    assert.equal(room.state.developmentPurchase, undefined);
+  });
+}
+
+test("eight seats can finish setup with a mix of Quiet City and Road Survey", t => {
+  let seed = 41;
+  mockRandom(t, () => {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    return seed / 2 ** 32;
+  });
+  const state = structuredClone(legacy);
+  state.board = createBoard(getDefaultBoardLayout());
+  state.seatCount = 8;
+  state.players = Array.from({ length: 8 }, (_, index) => ({ id: "p" + index, name: "Seat " + index }));
+  state.hands = Object.fromEntries(state.players.map(({ id }) => [id, { resources: {}, development: {} }]));
+  state.settings.cheatMode = true;
+  state.cheats = { offers: [], picks: Object.fromEntries(state.players.map(({ id }, index) =>
+    [id, { id: index % 2 ? "quietCity" : "roadSurvey" }])) };
+  state.buildings = [];
+  state.roads = [];
+  state.setup = { index: 0, vertex: null };
+  const game = resolveDefaultGame(state.settings);
+  for (let move = 0; state.setup && move < 48; move += 1) {
+    const { id } = state.players[state.activeSeat];
+    const view = game.snapshotForPlayers(state, true, 1000, state.players)(id);
+    const kind = view.setup.piece;
+    const target = view.options[kind][0];
+    assert.ok(target, `Setup placement ${state.setup.index} has a legal ${kind}`);
+    assert.ok(game.lifecycle.applyAction(state, id, { type: "build", kind, target }, 1000, state.revision, true));
+    if (state.resourceChoicePhase) {
+      const choice = { type: "chooseResources", id: state.resourceChoicePhase.id,
+        cards: { brick: state.resourceChoicePhase.claims[id] } };
+      assert.ok(game.lifecycle.applyAction(state, id, choice, 1000, state.revision, true));
+    }
+  }
+  assert.equal(state.setup, null);
+  assert.equal(state.buildings.filter(piece => piece.kind === "city").length, 4);
+  assert.equal(state.buildings.length, 16);
+  // Every seat places two roads, and each Road Survey seat places two more.
+  assert.equal(state.roads.length, 24);
+});
+
+test("Quiet City may use a 6 or 8 in setup when no other site is left", async t => {
+  const state = cheatFixture("quietCity");
+  state.board = createBoard(getDefaultBoardLayout());
+  for (const tile of state.board.tiles) tile.productionNumber = 6;
+  state.setup = { index: 0, vertex: null };
+  state.buildings = [];
+  const view = resolveDefaultGame(state.settings).snapshotForPlayers(state, true, 1000, state.players)("a");
+  assert.equal(view.setup.piece, "city");
+  assert.ok(view.options.city.length);
+  const target = view.options.city[0];
+  assert.equal(buildingSiteAllowed(state.board, target), false);
+  const room = roomFor(state, t);
+  assert.equal((await room.send("a", { type: "build", kind: "city", target })).setup.piece, "road");
+  assert.deepEqual(room.state.buildings, [{ ownerId: "a", vertex: target, kind: "city" }]);
+  assert.equal(rulesForPlayer(room.state, "a").canBuildAt(target), false);
+});
+
+test("setup continues when a later Quiet City placement cannot avoid a 6 or 8", () => {
+  const state = cheatFixture("quietCity");
+  state.board = createBoard(getDefaultBoardLayout());
+  for (const tile of state.board.tiles) tile.productionNumber = 6;
+  state.buildings = [];
+  state.setup = { index: 2, vertex: null };
+  state.activeSeat = 1;
+  const view = resolveDefaultGame(state.settings).snapshotForPlayers(state, true, 1000, state.players)("b");
+  assert.equal(view.setup.piece, "settlement");
+  assert.ok(view.options.settlement.length);
+});
+
+test("Port Priority rewards a Quiet City setup city on a port", async t => {
+  const state = cheatFixture("quietCity");
+  state.settings.expansionId = "port-priority";
+  for (const tile of state.board.tiles) {
+    if (tileVertices(tile).some(({ id }) => id === "0,-2") && [6, 8].includes(tile.productionNumber)) tile.productionNumber = 5;
+  }
+  state.buildings = [];
+  state.setup = { index: 0, vertex: null };
+  const view = resolveDefaultGame(state.settings).snapshotForPlayers(state, true, 1000, state.players)("a");
+  assert.ok(view.options.city.includes("0,-2"));
+  const room = roomFor(state, t);
+  const placed = await room.send("a", { type: "build", kind: "city", target: "0,-2" });
+  assert.equal(placed.resourceChoice?.required, 1);
+  assert.equal(placed.resourceChoice?.source, "portPriority");
+});
+
+test("new buildings cannot use the endpoints of another player's setup road", () => {
+  const state = cheatFixture("roadSurvey");
+  state.buildings = [];
+  state.setup = { index: 0, vertex: null };
+  state.seatCount = 1;
+  const game = resolveDefaultGame(state.settings);
+  const options = () => game.snapshotForPlayers(state, true, 1000, state.players)("a").options.settlement;
+  assert.ok(options().includes("0,-2"));
+  state.roads = [{ ownerId: "b", edge: "0,-2|1,-1" }];
+  assert.ok(!options().includes("0,-2"));
+  assert.ok(!options().includes("1,-1"));
+});
+
+for (const [seconds, connected] of [[15, true], [65, false]]) {
+  test("cheat deadline uses the configured turn time with a 30-second floor " + seconds, async t => {
+    const state = structuredClone(legacy);
+    state.settings = { ...state.settings, turnSeconds: seconds, cheatMode: true,
+      enabledCheats: ["surpriseSettlement", "surpriseCity", "deepPockets"] };
+    state.setup = { index: 0, vertex: null };
+    state.deadline = null;
+    mockRandom(t, () => 0);
+    startCheatDraft(state, 1000);
+    const deadline = 1000 + Math.max(30, seconds) * 1000;
+    assert.equal(state.cheats.deadline, deadline);
+    let now = 1000;
+    const room = roomFor(state, t);
+    t.mock.method(Date, "now", () => now);
+    const picked = await room.send("a", { type: "chooseCheat", cheat: "deepPockets" });
+    assert.equal(picked.cheatDraft.deadline, deadline);
+    assert.equal(room.alarm, deadline);
+    if (!connected) room.peers.b.readyState = WebSocket.CLOSED;
+    now = deadline;
+    await room.alarmEvent();
+    assert.equal(room.state.cheats.picks.a.id, "deepPockets");
+    assert.equal(room.state.cheats.picks.b.id, "surpriseSettlement");
+    assert.equal(room.peers.a.last.cheatDraft, undefined);
+    assert.equal(room.state.deadline !== null, connected);
+    const saved = structuredClone(room.state);
+    await room.send("b", { type: "chooseCheat", cheat: "surpriseCity" }, state.revision);
+    assert.deepEqual(room.state, saved);
+  });
+}

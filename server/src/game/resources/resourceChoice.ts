@@ -3,13 +3,18 @@ import { resourceTypes } from "../../../../shared/board";
 import { resourceCount, validResourceCounts, type MatchAction, type ResourceCounts, type ResourceChoiceSource } from "../../../../shared/match";
 import { validResourceSelection } from "../../../../shared/resourceSelection";
 import { resourceBank } from "./resourceBank";
+import { draw } from "../random";
 import { pauseTurn, startOrResumeTurn, type MatchState } from "../turn/turns";
-import { resetDryStreak } from "./dryStreak";
+import type { MatchPolicy } from "../matchPolicy";
 import { activity, mention } from "../turn/activityLog";
 
 export type ResourceChoicePhase = { id: number; deadline: number; claims: Record<string, number>; source?: ResourceChoiceSource };
 
-export function beginResourceChoice(state: MatchState, claims: ResourceChoicePhase["claims"], now: number, source?: ResourceChoicePhase["source"]) {
+type ResourceReward = Pick<ResourceChoicePhase, "claims" | "source">;
+
+export function beginResourceChoice(state: MatchState, reward: ResourceReward | undefined, now: number) {
+  if (!reward) return;
+  const { claims, source } = reward;
   if (!Object.keys(claims).length || !resourceCount(resourceBank(state))) return;
   pauseTurn(state, now);
   state.resourceChoicePhase = { id: state.revision, deadline: now + Math.max(10_000, state.settings.turnSeconds * 500), claims, source };
@@ -30,8 +35,8 @@ export function resourceChoiceFor(state: MatchState, playerId: string, bank: Res
   };
 }
 
-function grantResources(state: MatchState, playerId: string, cards: ResourceCounts) {
-  resetDryStreak(state, playerId);
+function grantResources(policy: MatchPolicy, state: MatchState, playerId: string, cards: ResourceCounts) {
+  policy.receivedResources(state, playerId);
   const hand = state.hands[playerId].resources;
   for (const resource of resourceTypes) {
     const count = cards[resource] ?? 0;
@@ -39,12 +44,12 @@ function grantResources(state: MatchState, playerId: string, cards: ResourceCoun
   }
 }
 
-function chooseResources(state: MatchState, playerId: string, id: number, cards: ResourceCounts, now: number) {
+function chooseResources(policy: MatchPolicy, state: MatchState, playerId: string, id: number, cards: ResourceCounts, now: number) {
   const bank = resourceBank(state);
   const choice = resourceChoiceFor(state, playerId, bank);
   if (!choice || choice.id !== id || now >= choice.deadline || !choice.required ||
       !validResourceSelection(cards, choice.required, bank)) return false;
-  grantResources(state, playerId, cards);
+  grantResources(policy, state, playerId, cards);
   const phase = state.resourceChoicePhase!;
   delete phase.claims[playerId];
   if (Object.keys(phase.claims).length === 0 || resourceCount(bank) === choice.required) state.resourceChoicePhase = undefined;
@@ -52,7 +57,7 @@ function chooseResources(state: MatchState, playerId: string, id: number, cards:
   return true;
 }
 
-export function expireResourceChoice(state: MatchState, now: number) {
+export function expireResourceChoice(policy: MatchPolicy, state: MatchState, now: number) {
   const phase = state.resourceChoicePhase;
   if (!phase || now < phase.deadline) return;
   const bank = resourceBank(state);
@@ -62,12 +67,12 @@ export function expireResourceChoice(state: MatchState, now: number) {
     for (let i = 0; i < required; i += 1) {
       const available = resourceTypes.filter((resource) => bank[resource] > 0);
       if (!available.length) break;
-      const resource = available[Math.floor(Math.random() * available.length)];
+      const resource = available[Math.floor(draw(state) * available.length)];
       cards[resource] = (cards[resource] ?? 0) + 1;
       bank[resource] -= 1;
     }
     if (resourceCount(cards)) {
-      grantResources(state, playerId, cards);
+      grantResources(policy, state, playerId, cards);
       payouts[playerId] = cards;
     }
   }
@@ -76,9 +81,9 @@ export function expireResourceChoice(state: MatchState, now: number) {
   return payouts;
 }
 
-export function applyResourceChoice(state: MatchState, ownerId: string, action: Extract<MatchAction, { type: "chooseResources" }>, now: number, ready: boolean): false | CardEffects {
-  if (!chooseResources(state, ownerId, action.id, action.cards, now)) return false;
-  if (ready) startOrResumeTurn(state, now);
+export function applyResourceChoice(policy: MatchPolicy, state: MatchState, ownerId: string, action: Extract<MatchAction, { type: "chooseResources" }>, now: number, ready: boolean): false | CardEffects {
+  if (!chooseResources(policy, state, ownerId, action.id, action.cards, now)) return false;
+  if (ready) startOrResumeTurn(policy, state, now);
   return { resourceChoicePayouts: { [ownerId]: action.cards } };
 }
 

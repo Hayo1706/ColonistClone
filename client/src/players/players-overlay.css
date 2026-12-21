@@ -381,7 +381,9 @@
   --build-columns: 4;
   --build-extra-width: calc((var(--build-columns) - 1) * var(--footer-card-gap)
     + 2 * var(--footer-panel-padding) + 0.5rem + 2px);
-  --hand-extra-width: calc(var(--hand-card-count) * var(--hand-stack-depth) + (var(--hand-card-count) - 1) * var(--hand-card-gap)
+  --hand-divider-width: clamp(0.2rem, 0.55vw, 0.38rem);
+  --hand-extra-width: calc(var(--hand-divider-count, 0) * (var(--hand-divider-width) + var(--hand-card-gap))
+    + var(--hand-card-count) * var(--hand-stack-depth) + (var(--hand-card-count) - 1) * var(--hand-card-gap)
     + 2 * var(--footer-panel-padding) + 2 * var(--hand-row-padding) + 2px);
   --footer-room: calc(100dvw - 2 * var(--window-inset));
   --card-width: clamp(1.25rem, calc(0.65rem + 4.1vw), 3.3rem);
@@ -462,7 +464,30 @@
   padding-inline: var(--hand-row-padding);
 }
 
-.player-hand .card-stack[data-card-target^="hand-"] .card-face img {
+/* Desktop: show a thin scroll bar when the hand overflows. */
+@media (hover: hover) and (pointer: fine) {
+  .match-footer .player-hand > .card-row {
+    scrollbar-width: thin;
+    scrollbar-color: var(--hud-border) transparent;
+  }
+}
+
+.player-hand .hand-card-divider {
+  flex: 0 0 var(--hand-divider-width, 0.4rem);
+  align-self: flex-start;
+  display: grid;
+  place-items: center;
+  height: calc(var(--card-width) / 0.8);
+}
+
+.hand-card-divider::before {
+  content: "";
+  width: 1px;
+  height: 56%;
+  background: var(--hud-border);
+}
+
+.player-hand .card-stack[data-card-target^="hand-"]:not(.cheat-hand-card) .card-face img {
   inline-size: 84%;
 }
 
@@ -473,13 +498,15 @@
   block-size: 1.05rem;
 }
 
-.match-footer .player-hand > .card-row > .card-stack {
+/* Every hand card gets the same slot, whatever its count, so empty cards keep the same spacing.
+   The face sits at the start of its slot and any stacked cards fan into the rest of it. */
+.match-footer .player-hand > .card-row > .card-stack:not(.cheat-hand-card) {
   flex-basis: calc(var(--card-width) + var(--hand-stack-depth));
-  justify-items: center;
+  justify-items: start;
 }
 
-.match-footer .player-hand > .card-row > .card-stack > .card-pile {
-  inset-inline-start: calc(var(--stack-depth) / 2);
+.match-footer .player-hand > .card-row > .cheat-hand-card {
+  flex-basis: auto;
 }
 
 .discard-menu {
@@ -798,14 +825,8 @@
   font-size: 0.84rem;
 }
 
-.build-cost-free {
-  display: block;
-  padding: 0.4rem 0.55rem;
-  border: 1px solid var(--hud-border);
-  border-radius: 0.4rem;
-  background: var(--hud-bg);
-  color: var(--hud-text);
-  font-size: 0.75rem;
+.build-cost-message {
+  --cost-edge: min(7rem, 50vw);
 }
 
 .build-cost-cards {

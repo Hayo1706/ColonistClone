@@ -117,6 +117,9 @@ function createSoundPlayer(urls: readonly string[], foregroundUrls: readonly str
       return;
     }
 
+    // Some browsers (notably iOS WebViews) let only one media element play at a time, so starting
+    // another clip pauses the award clip. Effects are ducked to 30% under an award anyway: skip them.
+    if (!foreground.has(url) && [...media.values()].some((clip) => foreground.has(clip.url))) return;
     const clip = new Audio(url);
     let frame = 0;
     function refreshVolume() {
@@ -132,6 +135,7 @@ function createSoundPlayer(urls: readonly string[], foregroundUrls: readonly str
       cancelAnimationFrame(frame);
       clip.onended = null;
       clip.onerror = null;
+      clip.onpause = null;
       media.delete(clip);
       updateMix();
     };
@@ -141,6 +145,8 @@ function createSoundPlayer(urls: readonly string[], foregroundUrls: readonly str
     } });
     clip.onended = release;
     clip.onerror = release;
+    // A clip the browser pauses never fires "ended"; release it so it stops ducking other sounds.
+    clip.onpause = release;
     updateMix();
     refreshVolume();
     void clip.play().then(() => {

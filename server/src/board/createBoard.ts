@@ -64,9 +64,12 @@ function layoutCells(layout: BoardLayout): LayoutCell[] {
 
 const sideNeighbors = [[1, -1], [1, 0], [0, 1], [-1, 1], [-1, 0], [0, -1]];
 
+// Set for the duration of createBoard so a match board comes from the match's seeded stream.
+let random: () => number = Math.random;
+
 function shuffle<T>(values: T[]) {
   for (let i = values.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
+    const j = Math.floor(random() * (i + 1));
     [values[i], values[j]] = [values[j], values[i]];
   }
   return values;
@@ -88,7 +91,7 @@ function assignProductionNumbers(tiles: BoardTile[]) {
   const isDecent = (number: ProductionNumber) => diceCombinations(number) >= 3;
   if (goldCount && !tokens.some(isDecent)) {
     // A very small map can draw only weak common numbers.
-    tokens[tokens.length - 1] = Math.random() < 0.5 ? 4 : 10;
+    tokens[tokens.length - 1] = random() < 0.5 ? 4 : 10;
   }
   const red = shuffle(tokens.filter((number) => number === 6 || number === 8));
   const ordinary: ProductionNumber[] = shuffle(tokens.filter((number) => number !== 6 && number !== 8));
@@ -248,7 +251,7 @@ function createBoats(slots: ShipSlot[], tiles: BoardTile[], traders: BoardPositi
     let trade: TradeBoat["resource"];
     if (resource === undefined || resource === "random") {
       if (!bag.length) bag.push(...resourceTypes, "any");
-      [trade] = bag.splice(Math.floor(Math.random() * bag.length), 1);
+      [trade] = bag.splice(Math.floor(random() * bag.length), 1);
     } else {
       const terrain = resolveTerrain(resource);
       if (resource === "any") trade = "any";
@@ -315,7 +318,17 @@ function assignTerrain(layout: BoardLayout, land: LandCell[]) {
   return assigned;
 }
 
-export function createBoard(layout: BoardLayout): Board {
+export function createBoard(layout: BoardLayout, draw: () => number = Math.random): Board {
+  const previous = random;
+  random = draw;
+  try {
+    return buildBoard(layout);
+  } finally {
+    random = previous;
+  }
+}
+
+function buildBoard(layout: BoardLayout): Board {
   const tiles: BoardTile[] = [];
   const traders: BoardPosition[] = [];
   const water: BoardPosition[] = [];

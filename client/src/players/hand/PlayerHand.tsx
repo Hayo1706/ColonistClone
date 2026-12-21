@@ -1,12 +1,13 @@
-import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { resources, resourceTypes, type Resource } from "../../../../shared/board";
+import { CheatHandCard } from "../../match/cheats/CheatHandCard";
 import { ResourceCardStack } from "../cards/ResourceCardStack";
 import { CardStack, developmentCardColor } from "../cards/CardStack";
 import { DevelopmentCardIcon } from "../cards/DevelopmentCardIcon";
 import {
   developmentCards, type DevelopmentAvailability, type DevelopmentCard, type DevelopmentStatus,
-  type PlayableDevelopmentCard, type PrivateHand,
+  type PlayableDevelopmentCard, type PrivateHand, type MatchSnapshot,
 } from "../../../../shared/match";
 import "../players-overlay.css";
 
@@ -25,8 +26,11 @@ const locked: Record<Exclude<DevelopmentStatus, "ready" | "turn" | "noTarget">, 
   bank: "Bank has fewer than 2 resources.",
 };
 
-export function PlayerHand({ hand, pickResource, canPick, resourceActionLabel = "Set aside", hideResourceTooltips, playDevelopment, developmentAvailability, children }: {
+export function PlayerHand({ hand, cheat, cheatReady = false, completedRounds = 0, pickResource, canPick, resourceActionLabel = "Set aside", hideResourceTooltips, playDevelopment, developmentAvailability, children }: {
   hand: PrivateHand;
+  cheat?: MatchSnapshot["yourCheat"];
+  cheatReady?: boolean;
+  completedRounds?: number;
   pickResource?: (resource: Resource) => void;
   canPick?: (resource: Resource) => boolean;
   resourceActionLabel?: string;
@@ -37,6 +41,7 @@ export function PlayerHand({ hand, pickResource, canPick, resourceActionLabel = 
 }) {
   const [inspection, setInspection] = useState<{ card: DevelopmentCard; x: number; y: number }>();
   const ownedDevelopment = developmentTypes.filter((card) => (hand.development[card] ?? 0) > 0);
+  const hasCheat = !!cheat;
   const cardRow = useRef<HTMLUListElement>(null);
 
   useLayoutEffect(() => {
@@ -49,7 +54,23 @@ export function PlayerHand({ hand, pickResource, canPick, resourceActionLabel = 
     const observer = new ResizeObserver(centerCards);
     observer.observe(row);
     return () => observer.disconnect();
-  }, [ownedDevelopment.length]);
+  }, [ownedDevelopment.length, hasCheat]);
+
+  // A vertical mouse wheel over the hand scrolls the cards sideways when they overflow.
+  useEffect(() => {
+    const row = cardRow.current;
+    if (!row) return;
+    const scrollSideways = (event: WheelEvent) => {
+      if (event.ctrlKey || Math.abs(event.deltaY) <= Math.abs(event.deltaX)) return;
+      if (row.scrollWidth <= row.clientWidth) return;
+      const unit = event.deltaMode === WheelEvent.DOM_DELTA_LINE ? 16
+        : event.deltaMode === WheelEvent.DOM_DELTA_PAGE ? row.clientWidth : 1;
+      event.preventDefault();
+      row.scrollLeft += event.deltaY * unit;
+    };
+    row.addEventListener("wheel", scrollSideways, { passive: false });
+    return () => row.removeEventListener("wheel", scrollSideways);
+  }, []);
 
   function lockMessage(card: DevelopmentCard) {
     const status = card === "bonusPoint" ? "ready" : developmentAvailability?.[card] ?? "waiting";
@@ -61,6 +82,10 @@ export function PlayerHand({ hand, pickResource, canPick, resourceActionLabel = 
     <aside className="player-hand card-bar" aria-label="Your hand">
       <span className="hand-turn-highlight" aria-hidden="true" />
       <ul ref={cardRow} className="card-row" aria-label="Your cards" onScroll={() => setInspection(undefined)}>
+        {cheat && <>
+          <CheatHandCard offer={cheat} completedRounds={completedRounds} cheatReady={cheatReady} />
+          <li className="hand-card-divider" aria-hidden="true" />
+        </>}
         {resourceTypes.map((resource) => {
           const { label } = resources[resource];
           const count = hand.resources[resource] ?? 0;
@@ -73,6 +98,7 @@ export function PlayerHand({ hand, pickResource, canPick, resourceActionLabel = 
               animationTarget={`hand-${resource}`} iconAlt={label} />
           );
         })}
+        {ownedDevelopment.length > 0 && <li className="hand-card-divider" aria-hidden="true" />}
         {ownedDevelopment.map((card) => (
           <CardStack
             key={card}

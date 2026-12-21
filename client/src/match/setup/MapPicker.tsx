@@ -1,13 +1,8 @@
 import { useEffect, useRef } from "react";
 import type { Board } from "../../../../shared/board";
-import { createBoard } from "../../../../server/src/board/createBoard";
-import { mapCatalog } from "../../../../server/src/board/mapPreviews.generated.js";
+import { maps } from "./mapChoices";
 import { drawBoard, initialCamera } from "../../board/rendering/drawBoard";
 import { loadTileSprites } from "../../board/rendering/tileArtwork";
-
-const maps = Array.from(mapCatalog, ([id, layout]) => ({
-  id, name: layout.name ?? id, description: layout.description, board: createBoard(layout),
-}));
 
 function MapImage({ board }: { board: Board }) {
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -31,7 +26,8 @@ export function ClassicMapPreview() {
   return map ? <MapImage board={map.board} /> : null;
 }
 
-export function MapPicker({ mapIds, selected, select }: {
+export function MapPicker({ id: sectionId, mapIds, selected, select }: {
+  id?: string;
   mapIds: readonly string[];
   selected: string;
   select: (id: string) => void;
@@ -39,7 +35,7 @@ export function MapPicker({ mapIds, selected, select }: {
   const choices = maps.filter(({ id }) => mapIds.includes(id));
   const current = choices.find(({ id }) => id === selected);
   return (
-    <fieldset className="new-game-settings map-picker">
+    <fieldset id={sectionId} className="new-game-settings map-picker">
       <legend>Maps</legend>
       <div className="map-picker-track" tabIndex={0} role="group" aria-label="Map choices">
         {choices.map(({ id, name, board }) => (
@@ -48,12 +44,11 @@ export function MapPicker({ mapIds, selected, select }: {
               aria-label={name}
               onChange={() => select(id)} />
             <MapImage board={board} />
+            <span className="map-picker-name">{name}</span>
           </label>
         ))}
       </div>
-      {current && <p className="map-picker-description" aria-live="polite">
-        <strong>{current.name}</strong>{current.description && <span>{current.description}</span>}
-      </p>}
+      {current?.description && <p className="map-picker-description" aria-live="polite">{current.description}</p>}
     </fieldset>
   );
 }

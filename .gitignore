@@ -1,1 +1,4 @@
 /node_modules/
+
+# Local screenshots
+/.hud-inspection-score.png

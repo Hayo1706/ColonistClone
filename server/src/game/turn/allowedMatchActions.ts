@@ -1,4 +1,5 @@
 import type { MatchActionAvailability, MatchSnapshot } from "../../../../shared/match";
+import type { MatchPolicy } from "../matchPolicy";
 import type { buildOptions } from "../building";
 import { canOpenTradeOffer, tradingOpen } from "../trading";
 import { canRoll, turnClockOpen, type MatchState } from "./turns";
@@ -8,11 +9,16 @@ type Choices = Pick<MatchSnapshot, "robberStep" | "developmentStep" | "developme
 };
 
 export function allowedMatchActions(
-  state: MatchState, playerId: string, ready: boolean, now: number,
+  policy: MatchPolicy, state: MatchState, playerId: string, ready: boolean, now: number,
   { build, robberStep, developmentStep, developmentAvailability, resourceChoice }: Choices,
 ): MatchActionAvailability {
   const actions: MatchActionAvailability = { newGame: true, updateGameSetup: true };
   if (state.awaitingNewGame || state.winnerId) return actions;
+  if (policy.hooks.holdsPlay(state)) return { ...actions, ...policy.hooks.heldActions(state, playerId) };
+  if (state.developmentPurchase) {
+    if (state.developmentPurchase.playerId === playerId) actions.chooseDevelopmentPurchase = true;
+    return actions;
+  }
   if (resourceChoice?.required) actions.chooseResources = true;
   if (!ready) return actions;
   if (robberStep?.type === "discard" && robberStep.required > 0) actions.discard = true;

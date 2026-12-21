@@ -125,9 +125,10 @@ export const BoardPieces = memo(function BoardPieces({ board, width, height, top
   const placement = previewed?.kind !== "road" ? previewed?.target : undefined;
   const touchPreviewActive = previewed?.touch === true;
 
-  function showCost(kind: BuildKind, element: HTMLElement) {
+  function showCost(kind: BuildKind, target: string, element: HTMLElement) {
     if (snapshot.setup) return;
-    const anchor = buildCostAnchor(kind, element);
+    const anchor = { ...buildCostAnchor(kind, element),
+      freeCheat: snapshot.freeBuildTargets?.[kind]?.includes(target) };
     setHover((current) => current?.revision === snapshot.revision && current.camera === camera &&
       current.anchor.kind === kind && current.anchor.x === anchor.x && current.anchor.y === anchor.y
       ? current : { anchor, revision: snapshot.revision, camera });
@@ -340,6 +341,7 @@ export const BoardPieces = memo(function BoardPieces({ board, width, height, top
         const spot = vertex && point(vertex);
         const style = { left: location?.left ?? spot?.x, top: location?.top ?? spot?.y };
         const placeable = canPlacePiece(kind, target);
+        const freePlacement = placeable && snapshot.freeBuildTargets?.[kind]?.includes(target);
         const key = `${kind}:${target}`;
         const isPreviewed = previewed?.target === target && previewed.kind === kind;
         function trackPointer(event: React.PointerEvent<HTMLButtonElement>) {
@@ -351,7 +353,7 @@ export const BoardPieces = memo(function BoardPieces({ board, width, height, top
             event.clientY - bounds.top - bounds.height / 2);
           if (distance <= radius) {
             if (!isPreviewed || touchPreviewActive) previewPlacement();
-            showCost(kind, element);
+            showCost(kind, target, element);
           } else {
             clearPreview();
           }
@@ -361,8 +363,8 @@ export const BoardPieces = memo(function BoardPieces({ board, width, height, top
         }
         return <button key={key} type="button"
           className={`board-target${edge ? " board-target--road" : ""}${selection ? "" : " board-target--direct"}`}
-          data-build-target={key} data-preview={isPreviewed || undefined}
-          style={style} aria-label={`Place ${kind} at ${target}`} aria-disabled={!placeable || undefined}
+          data-build-target={key} data-preview={isPreviewed || undefined} data-free-placement={freePlacement || undefined}
+          style={style} aria-label={`Place ${kind} at ${target}${freePlacement ? " for free" : ""}`} aria-disabled={!placeable || undefined}
           onClick={(event) => {
             const input = placementInput.current;
             placementInput.current = undefined;
@@ -380,7 +382,7 @@ export const BoardPieces = memo(function BoardPieces({ board, width, height, top
             if (!canPlace && previewOnly) {
               setPlacementNotice(undefined);
               setPlacementPreview({ ...picked, revision: snapshot.revision, camera, touch: touch ? true : undefined });
-              showCost(picked.kind, button);
+              showCost(picked.kind, picked.target, button);
               return;
             }
             if (!canPlace) {
@@ -392,7 +394,7 @@ export const BoardPieces = memo(function BoardPieces({ board, width, height, top
             }
             if (touch && !snapshot.setup && !confirmed && !selection) {
               setPlacementPreview({ ...picked, revision: snapshot.revision, camera, touch: true });
-              showCost(picked.kind, button);
+              showCost(picked.kind, picked.target, button);
               return;
             }
             clearPreview();
@@ -411,7 +413,7 @@ export const BoardPieces = memo(function BoardPieces({ board, width, height, top
           onFocus={(event) => {
             if (placementInput.current === "touch" || !event.currentTarget.matches(":focus-visible")) return;
             previewPlacement();
-            showCost(kind, event.currentTarget);
+            showCost(kind, target, event.currentTarget);
           }}
           onBlur={() => { if (!touchPreviewActive) clearPreview(); }}>
           <span className="board-target-ring" aria-hidden="true" />

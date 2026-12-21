@@ -1,6 +1,6 @@
 import { resourceTypes, type Board, type TradeBoat } from "../../../../shared/board";
 import { boatVertices } from "../../../../shared/boardGraph";
-import { defaultBankTradeRate, portCityOneToOneEnabled, type MatchSettings, type BankTradeRate, type BankTradeRates, type Building, type PortUpgrade } from "../../../../shared/match";
+import { portCityOneToOneEnabled, type MatchSettings, type BankTradeRate, type BankTradeRates, type Building, type PortUpgrade, type ResourceChoiceSource } from "../../../../shared/match";
 
 export type PortRules = {
   settlementReward: number;
@@ -25,7 +25,7 @@ export function resolvePortRules(settings: MatchSettings) {
 const generalPort = { give: 3, receive: 1 };
 const specializedPort = { give: 2, receive: 1 };
 
-export function portSettlementReward(rules: PortRules, board: Board, vertex: string) {
+function portSettlementReward(rules: PortRules, board: Board, vertex: string) {
   if (!rules.settlementReward) return 0;
   const atPort = board.boats?.some((boat) => boatVertices(boat).some(({ id }) => id === vertex));
   return atPort ? rules.settlementReward : 0;
@@ -39,14 +39,13 @@ function baseRate(boat: TradeBoat) {
   return boat.resource === "any" ? generalPort : specializedPort;
 }
 
-export function portTradeRate(rules: PortRules, boat: TradeBoat, kind: Building["kind"]) {
+function portTradeRate(rules: PortRules, boat: TradeBoat, kind: Building["kind"]) {
   return kind === "city" ? cityUpgrade(rules, boat) ?? baseRate(boat) : baseRate(boat);
 }
 
-export function portBenefitsFor(rules: PortRules, state: { board: Board; buildings: Building[] }, playerId: string) {
+function portBenefitsFor(rules: PortRules, state: { board: Board; buildings: Building[] }, playerId: string, rates: BankTradeRates) {
   const owned = new Map(state.buildings.filter(({ ownerId }) => ownerId === playerId).map(({ vertex, kind }) => [vertex, kind]));
   const upgrades: PortUpgrade[] = [];
-  const rates = Object.fromEntries(resourceTypes.map((resource) => [resource, [defaultBankTradeRate]])) as BankTradeRates;
 
   for (const boat of state.board.boats ?? []) {
     const buildings = boatVertices(boat).map(({ id }) => owned.get(id));
@@ -63,4 +62,18 @@ export function portBenefitsFor(rules: PortRules, state: { board: Board; buildin
   }
 
   return { rates, upgrades };
+}
+
+export function portsForPlayer(rules: PortRules, state: { board: Board; buildings: Building[] }, playerId: string) {
+  return {
+    applyRates: (rates: BankTradeRates) => portBenefitsFor(rules, state, playerId, rates),
+    tradeRate: (boat: TradeBoat, kind: Building["kind"]) => portTradeRate(rules, boat, kind),
+    settlementReward: (vertex: string) => portSettlementReward(rules, state.board, vertex),
+    settlementChoice(vertex: string, gold = 0) {
+      const bonus = portSettlementReward(rules, state.board, vertex);
+      if (!bonus && !gold) return;
+      const source: ResourceChoiceSource | undefined = bonus ? (gold ? "portAndGold" : "portPriority") : undefined;
+      return { claims: { [playerId]: gold + bonus }, source };
+    },
+  };
 }

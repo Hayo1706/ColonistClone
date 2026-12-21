@@ -1,16 +1,19 @@
-import { resetDryStreak } from "./resources/dryStreak";
+import { consumeEffect } from "./playerEffects";
+import type { MatchPolicy } from "./matchPolicy";
 import { checkVictory } from "./scoring/scoring";
 import { resourceTypes, type Resource } from "../../../shared/board";
 import {
-  costs, playableDevelopmentCards, resourceCount, validResourceCounts, type MatchAction, type DevelopmentAvailability, type DevelopmentStatus,
+  playableDevelopmentCards, resourceCount, validResourceCounts, type MatchAction, type DevelopmentAvailability, type DevelopmentStatus,
   type DevelopmentStep, type PlayableDevelopmentCard,
-  type ResourceCounts,
+  type ResourceCounts, type DevelopmentCard,
 } from "../../../shared/match";
 import { selectedResource, validResourceSelection } from "../../../shared/resourceSelection";
 import { robberTargets } from "./robber";
 import { addActionTime, pauseTurn, startOrResumeTurn, turnClockOpen, type MatchState } from "./turn/turns";
 import { payResources, resourceBank } from "./resources/resourceBank";
 import type { CardEffects } from "./cardEffects";
+import { rulesForPlayer } from "./playerRules";
+import { draw } from "./random";
 import { buildOptions } from "./building";
 
 function harvestSize(bank: Record<Resource, number>) {
@@ -18,7 +21,7 @@ function harvestSize(bank: Record<Resource, number>) {
 }
 
 export function developmentAvailabilityFor(
-  state: MatchState, playerId: string, now: number, ready: boolean, bank: Record<Resource, number>,
+  policy: MatchPolicy, state: MatchState, playerId: string, now: number, ready: boolean, bank: Record<Resource, number>,
 ): DevelopmentAvailability {
   const hand = state.hands[playerId]?.development;
   const { activated, bought } = state.developmentThisTurn;
@@ -31,9 +34,9 @@ export function developmentAvailabilityFor(
       : !active || state.setup ? "turn"
       : count <= (bought[card] ?? 0) ? "new"
       : activated ? "used"
-      : state.robberPhase || state.developmentChoice || state.roadBuildingRemaining || !turnClockOpen(state, now) ? "waiting"
+      : state.robberPhase || state.developmentChoice || state.developmentPurchase || state.roadBuildingRemaining || !turnClockOpen(state, now) ? "waiting"
       : card === "guard" && robberTargets(state).length === 0 ? "noTarget"
-      : card === "roadCrew" && !buildOptions(state, playerId, true, true).options.road.length ? "noTarget"
+      : card === "roadCrew" && !buildOptions(policy, state, rulesForPlayer(state, playerId), true, true).options.road.length ? "noTarget"
       : card === "harvest" && harvestSize(bank) < 2 ? "bank"
       : "ready";
     availability[card] = status;
@@ -41,8 +44,8 @@ export function developmentAvailabilityFor(
   return availability;
 }
 
-function playDevelopment(state: MatchState, playerId: string, card: PlayableDevelopmentCard, now: number) {
-  if (developmentAvailabilityFor(state, playerId, now, true, resourceBank(state))[card] !== "ready") return false;
+function playDevelopment(policy: MatchPolicy, state: MatchState, playerId: string, card: PlayableDevelopmentCard, now: number) {
+  if (developmentAvailabilityFor(policy, state, playerId, now, true, resourceBank(state))[card] !== "ready") return false;
 
   const hand = state.hands[playerId].development;
   hand[card] = (hand[card] ?? 0) - 1;
@@ -53,7 +56,7 @@ function playDevelopment(state: MatchState, playerId: string, card: PlayableDeve
     state.robberPhase = { rollId: state.revision, discards: {}, discardDeadline: null };
   } else if (card === "roadCrew") {
     state.roadBuildingRemaining = 2;
-    startOrResumeTurn(state, now);
+    startOrResumeTurn(policy, state, now);
   } else {
     pauseTurn(state, now);
     state.developmentChoice = card;
@@ -105,42 +108,79 @@ export function developmentStepFor(state: MatchState, playerId: string, bank: Re
     : { type: "waiting" };
 }
 
-export function applyDevelopmentChoice(state: MatchState, ownerId: string, action: Extract<MatchAction, { type: "chooseDevelopment" }>, now: number): false | CardEffects {
+export function applyDevelopmentChoice(policy: MatchPolicy, state: MatchState, ownerId: string, action: Extract<MatchAction, { type: "chooseDevelopment" }>, now: number): false | CardEffects {
   const effects = resolveDevelopment(state, ownerId, action.cards);
   if (!effects) return false;
-  if (effects.takeTwo || effects.takeAllMovements?.length) resetDryStreak(state, ownerId);
+  if (effects.takeTwo || effects.takeAllMovements?.length) policy.receivedResources(state, ownerId);
   state.revision += 1;
-  startOrResumeTurn(state, now);
+  startOrResumeTurn(policy, state, now);
   return effects;
 }
 
-export function applyDevelopmentPlay(state: MatchState, ownerId: string, action: Extract<MatchAction, { type: "playDevelopment" }>, now: number): false | CardEffects {
-  if (!playDevelopment(state, ownerId, action.card, now)) return false;
+export function applyDevelopmentPlay(policy: MatchPolicy, state: MatchState, ownerId: string, action: Extract<MatchAction, { type: "playDevelopment" }>, now: number): false | CardEffects {
+  if (!playDevelopment(policy, state, ownerId, action.card, now)) return false;
   if (action.card === "guard") {
     checkVictory(state, now);
-    if (!state.winnerId) startOrResumeTurn(state, now);
+    if (!state.winnerId) startOrResumeTurn(policy, state, now);
   }
   state.revision += 1;
   return {};
 }
 
-export function applyDevelopmentPurchase(state: MatchState, ownerId: string, action: Extract<MatchAction, { type: "buyDevelopment" }>, now: number): false | CardEffects {
+export function applyDevelopmentPurchase(policy: MatchPolicy, state: MatchState, ownerId: string, action: Extract<MatchAction, { type: "buyDevelopment" }>, now: number): false | CardEffects {
   const { purchaseId } = action;
-  const { bought, purchaseIds } = state.developmentThisTurn;
-  if (!buildOptions(state, ownerId, true).canBuyDevelopment || (purchaseId && purchaseIds.includes(purchaseId))) return false;
-  const hand = state.hands[ownerId];
-  const [card] = state.deck.splice(Math.floor(Math.random() * state.deck.length), 1);
-  payResources(hand.resources, costs.development);
-  addActionTime(state);
-  hand.development[card] = (hand.development[card] ?? 0) + 1;
-  const effects: CardEffects = { purchase: { playerId: ownerId, card } };
+  const { purchaseIds } = state.developmentThisTurn;
+  const rules = rulesForPlayer(state, ownerId);
+  if (!buildOptions(policy, state, rules, true).canBuyDevelopment || (purchaseId && purchaseIds.includes(purchaseId))) return false;
+  const purchase = rules.purchase("development");
+  if (purchase.effect && !consumeEffect(state, ownerId, purchase.effect)) return false;
+  payResources(state.hands[ownerId].resources, purchase.cost);
   if (purchaseId) purchaseIds.push(purchaseId);
+
+  const index = Math.floor(draw(state) * state.deck.length);
+  const first = state.deck[index];
+  if (rules.chooseDevelopmentPurchase) {
+    const alternatives = state.deck.filter(card => card !== first);
+    if (alternatives.length) {
+      const second = alternatives[Math.floor(draw(state) * alternatives.length)];
+      state.deadline ??= now + state.remainingMs;
+      // Same turn-time bonus as a normal purchase, granted when the cards are paid for.
+      addActionTime(state);
+      state.developmentPurchase = { playerId: ownerId, options: [first, second] };
+      state.revision += 1;
+      return {};
+    }
+  }
+  addActionTime(state);
+  return grantPurchasedCard(state, ownerId, first, now, index);
+}
+
+export type DevelopmentPurchase = {
+  playerId: string;
+  options: DevelopmentCard[];
+  deadline?: number; // Saved purchases from before the choice used the turn clock.
+};
+
+export function chooseDevelopmentPurchase(policy: MatchPolicy, state: MatchState, ownerId: string, card: DevelopmentCard, now: number, ready: boolean) {
+  const purchase = state.developmentPurchase;
+  if (!purchase || purchase.playerId !== ownerId || !purchase.options.includes(card) || !state.deck.includes(card)) return false;
+  delete state.developmentPurchase;
+  const effects = grantPurchasedCard(state, ownerId, card, now);
+  if (ready && !state.winnerId) startOrResumeTurn(policy, state, now);
+  return effects;
+}
+
+function grantPurchasedCard(state: MatchState, ownerId: string, card: DevelopmentCard, now: number, index = state.deck.indexOf(card)): CardEffects {
+  state.deck.splice(index, 1);
+  const hand = state.hands[ownerId].development;
+  hand[card] = (hand[card] ?? 0) + 1;
   if (card !== "bonusPoint") {
+    const { bought } = state.developmentThisTurn;
     bought[card] = (bought[card] ?? 0) + 1;
   }
   checkVictory(state, now);
   state.revision += 1;
-  return effects;
+  return { purchase: { playerId: ownerId, card } };
 }
 
 export function parseDevelopmentAction(command: { type: unknown }): MatchAction | undefined {

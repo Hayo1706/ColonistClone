@@ -180,7 +180,9 @@ export class MatchRoom {
         }
         const next = restartMatch(state, action.settings, seatCount, players);
         if (!next) {
-          this.send(socket, { type: "error", message: "That map is unavailable." });
+          this.send(socket, { type: "error", message: action.settings.cheatMode
+            ? "This board could not offer three enabled cheats. Enable another cheat or try again."
+            : "That map is unavailable." });
           return;
         }
         const connected = new Set(roster.map(({ id }) => id));

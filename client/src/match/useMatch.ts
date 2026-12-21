@@ -6,6 +6,16 @@ import { randomId } from "./randomId";
 import type { CardFlight } from "./feedback/cardArrivals";
 import type { Resource } from "../../../shared/board";
 
+const firstRetryMs = 1_000;
+const maxRetryMs = 30_000;
+
+// Exponential backoff with jitter, so clients dropped together (after a deploy) don't rejoin together.
+// Every rejoin is verified with Discord, which rate-limits bursts.
+function retryDelay(failures: number) {
+  const ceiling = Math.min(maxRetryMs, firstRetryMs * 2 ** failures);
+  return ceiling / 2 + Math.random() * ceiling / 2;
+}
+
 export function useMatch(connection?: MatchConnectionOptions) {
   const connectionRef = useRef<MatchConnection | null>(null);
   const [received, setReceived] = useState<{ snapshot: MatchSnapshot; at: number }>();
@@ -28,6 +38,7 @@ export function useMatch(connection?: MatchConnectionOptions) {
     let active = true;
     let retry: ReturnType<typeof setTimeout>;
     let joinTimeout: ReturnType<typeof setTimeout>;
+    let failures = 0;
 
     function connect(open: OpenMatchConnection, fallback?: OpenMatchConnection) {
       let ended = false;
@@ -72,6 +83,7 @@ export function useMatch(connection?: MatchConnectionOptions) {
           }
           lastRollTurn = update.roll?.turn;
           receivedSnapshot = true;
+          failures = 0;
           setReceived({ snapshot: update, at: performance.now() });
           setConnected(true);
           setMessage(undefined);
@@ -93,7 +105,9 @@ export function useMatch(connection?: MatchConnectionOptions) {
         setMessage((previous) => next ? "Trying the local HTTP connection?" : previous ?? (receivedSnapshot
           ? "Match connection lost. Reconnecting?"
           : "Could not open the match connection. Retrying?"));
-        retry = setTimeout(() => next ? connect(next) : connect(open, fallback), next ? 0 : 1500);
+        const delay = next ? 0 : retryDelay(failures);
+        if (!next) failures += 1;
+        retry = setTimeout(() => next ? connect(next) : connect(open, fallback), delay);
       }
 
       connectionRef.current = open(handleMessage, handleClose);

@@ -132,12 +132,24 @@ body {
   block-size: 100dvh;
 }
 
+/* Keep the HUD in the layout so showing it again does not shift the board. */
+.activity[data-card-picker-open] > :is(.match-bars, .match-bottom) {
+  visibility: hidden;
+  pointer-events: none;
+}
+
 .activity[data-stacked-scoreboard] {
   --stacked-column-gap: 0.3rem;
 }
 
 @media (width >= 651px) {
-  .activity[data-stacked-scoreboard] {
+  /* Keep the HUD in the layout so showing it again does not shift the board. */
+.activity[data-card-picker-open] > :is(.match-bars, .match-bottom) {
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.activity[data-stacked-scoreboard] {
     --stacked-column-gap: clamp(0.35rem, 0.65vw, 0.65rem);
   }
 }

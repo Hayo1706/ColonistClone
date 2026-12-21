@@ -1,11 +1,13 @@
-import { resetDryStreak } from "./resources/dryStreak";
+import { consumeEffect } from "./playerEffects";
+import type { MatchPolicy } from "./matchPolicy";
 import { resourceTypes } from "../../../shared/board";
 import {
   bankTradeRate, tradeReplies, type MatchAction, validResourceCounts, canCoverResources, maxTradeOffers,
   tradeResponseMs, type ResourceCounts, type TradeAction, type TradeOffer, type TradeReply, type TradeReplyTargets,
 } from "../../../shared/match";
 import { canAcceptTrade, canOfferTrade, canTradeWithBank, isTradeRecipient, isTradeResponder } from "../../../shared/trading";
-import { portBenefitsFor, type PortRules } from "./ports/portRules";
+import { rulesForPlayer } from "./playerRules";
+import type { PortRules } from "./ports/portRules";
 import { resourceBank } from "./resources/resourceBank";
 import type { CardEffects } from "./cardEffects";
 import { startOrResumeTurn, turnClockOpen, type MatchState } from "./turn/turns";
@@ -39,8 +41,10 @@ function applyTrade(
 
   if (action.type === "bankTrade") {
     const { give, receive } = action;
-    const { rates } = portBenefitsFor(ports, state, playerId);
+    const { rates, effectForTrade } = rulesForPlayer(state, playerId).bankTerms(ports);
     if (!open || activePlayerId !== playerId || !canTradeWithBank(hand, give, receive, resourceBank(state), rates)) return false;
+    const effect = effectForTrade?.(give, receive);
+    if (effect && !consumeEffect(state, playerId, effect)) return false;
 
     for (const resource of resourceTypes) {
       const difference = (receive[resource] ?? 0) - (give[resource] ?? 0);
@@ -97,15 +101,15 @@ function applyTrade(
   return { trade: { playerId, otherPlayerId: partnerId, give: offer.give, receive: offer.receive } };
 }
 
-export function applyTradeAction(ports: PortRules, state: MatchState, ownerId: string, action: TradeAction, now: number, revision: number, ready: boolean): false | CardEffects {
-  const effects = applyTrade(ports, state, ownerId, action, now, revision);
+export function applyTradeAction(policy: MatchPolicy, state: MatchState, ownerId: string, action: TradeAction, now: number, revision: number, ready: boolean): false | CardEffects {
+  const effects = applyTrade(policy.ports, state, ownerId, action, now, revision);
   if (!effects) return false;
   if (effects.trade) {
-    resetDryStreak(state, effects.trade.playerId);
-    if (effects.trade.otherPlayerId) resetDryStreak(state, effects.trade.otherPlayerId);
+    policy.receivedResources(state, effects.trade.playerId);
+    if (effects.trade.otherPlayerId) policy.receivedResources(state, effects.trade.otherPlayerId);
   }
   state.revision += 1;
-  if (ready) startOrResumeTurn(state, now);
+  if (ready) startOrResumeTurn(policy, state, now);
   return effects;
 }
 

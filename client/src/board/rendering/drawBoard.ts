@@ -419,7 +419,8 @@ export const initialCamera: BoardCamera = { zoom: 1, panX: 0, panY: 0 };
 const boardBounds = new WeakMap<Board, ReturnType<typeof measureBoard>>();
 
 function measureBoard(board: Board) {
-  const points = [...board.tiles, ...board.traders, ...(board.water ?? [])].map(hexCenter);
+  const tiles = board.tiles.map(hexCenter);
+  const points = [...tiles, ...[...board.traders, ...(board.water ?? [])].map(hexCenter)];
   const boats = (board.boats ?? []).map(hexCenter);
   const outerSurf = coastBands[0];
   const coastAllowance = outerSurf.width / 2 + outerSurf.variation + shorelineOffset.max;
@@ -428,7 +429,18 @@ function measureBoard(board: Board) {
   const maxX = Math.max(...points.map(({ x }) => x + hexCorners[1].x + coastAllowance), ...boats.map(({ x }) => x + boatAllowance));
   const minY = Math.min(...points.map(({ y }) => y - 1 - coastAllowance), ...boats.map(({ y }) => y - boatAllowance));
   const maxY = Math.max(...points.map(({ y }) => y + 1 + coastAllowance), ...boats.map(({ y }) => y + boatAllowance));
-  return { width: maxX - minX, height: maxY - minY, centerX: (minX + maxX) / 2, centerY: (minY + maxY) / 2 };
+  const centerX = tiles.length
+    ? (Math.min(...tiles.map(({ x }) => x)) + Math.max(...tiles.map(({ x }) => x))) / 2
+    : (minX + maxX) / 2;
+  const centerY = tiles.length
+    ? (Math.min(...tiles.map(({ y }) => y)) + Math.max(...tiles.map(({ y }) => y))) / 2
+    : (minY + maxY) / 2;
+  // Keep room for the artwork around the map without letting it shift the tile center.
+  return {
+    width: 2 * Math.max(maxX - centerX, centerX - minX),
+    height: 2 * Math.max(maxY - centerY, centerY - minY),
+    centerX, centerY,
+  };
 }
 
 export function getBoardView(board: Board, width: number, height: number, camera = initialCamera) {

@@ -1,3 +1,4 @@
+import { rulesForPlayer } from "../playerRules";
 import { tileMatchesRoll } from "../../../../shared/board";
 import { tileVertices } from "../../../../shared/boardGraph";
 import type { ResourceChoicePhase } from "./resourceChoice";
@@ -10,7 +11,9 @@ export function goldRollClaims(state: MatchState, total: number) {
     if (tile.terrain !== "gold" || !tileMatchesRoll(tile, total, state.robber)) continue;
     for (const { id } of tileVertices(tile)) {
       const building = buildings.get(id);
-      if (building) claims[building.ownerId] = (claims[building.ownerId] ?? 0) + (building.kind === "city" ? 2 : 1);
+      if (!building) continue;
+      const count = rulesForPlayer(state, building.ownerId).production({ building, tile });
+      claims[building.ownerId] = (claims[building.ownerId] ?? 0) + count;
     }
   }
   return claims;

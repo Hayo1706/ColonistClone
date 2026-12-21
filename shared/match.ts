@@ -1,3 +1,4 @@
+import { isCheatId, type CheatId, type CheatOffer } from "./cheats";
 import type { ExpansionId } from "./expansions";
 import { resourceTypes, type Board, type BoardPosition, type Resource } from "./board";
 
@@ -26,7 +27,7 @@ export function validMatchInstance(instance: string) {
 export const minTurnSeconds = 10;
 export const minSetupTurnSeconds = 30;
 export const defaultMapId = "classic";
-export type MatchSettings = { expansionId?: ExpansionId; portCityOneToOne?: boolean; maxCards: number; winningPoints: number; turnSeconds: number; balancedDice?: boolean; friendlyRobber?: boolean; mapId?: string; dryStreakBonus?: boolean; dryStreakRolls?: number; maxSettlements?: number; maxCities?: number; maxRoads?: number; longestRoadPoints?: number; largestArmyPoints?: number };
+export type MatchSettings = { cheatMode?: boolean; enabledCheats?: CheatId[]; separateCheatOffers?: boolean; expansionId?: ExpansionId; portCityOneToOne?: boolean; maxCards: number; winningPoints: number; turnSeconds: number; balancedDice?: boolean; friendlyRobber?: boolean; mapId?: string; dryStreakBonus?: boolean; dryStreakRolls?: number; maxSettlements?: number; maxCities?: number; maxRoads?: number; longestRoadPoints?: number; largestArmyPoints?: number };
 export type GameSetupDraft = {
   revision?: number;
   settings?: MatchSettings;
@@ -36,7 +37,10 @@ export type GameSetupDraft = {
   previewKnights?: boolean;
   previewAssignment?: "random" | "choose";
 };
-export type GameSetupChange = Omit<GameSetupDraft, "revision" | "settings"> & { settings?: Partial<MatchSettings> };
+export type GameSetupChange = Omit<GameSetupDraft, "revision" | "settings"> & (
+  | { settings?: Partial<MatchSettings>; replaceSettings?: false }
+  | { settings: MatchSettings; replaceSettings: true }
+);
 export function dryStreakThreshold(settings: MatchSettings) {
   return settings.dryStreakRolls ?? (settings.dryStreakBonus ? 3 : 0);
 }
@@ -99,6 +103,11 @@ export function validMatchSettings(value: unknown): value is MatchSettings {
       validSettingNumber(value.longestRoadPoints, matchSettingsBounds.longestRoadPoints))
     && (!("largestArmyPoints" in value) || value.largestArmyPoints === undefined ||
       validSettingNumber(value.largestArmyPoints, matchSettingsBounds.largestArmyPoints))
+    && (!("cheatMode" in value) || value.cheatMode === undefined || typeof value.cheatMode === "boolean")
+    && (!("separateCheatOffers" in value) || value.separateCheatOffers === undefined || typeof value.separateCheatOffers === "boolean")
+    && (!("enabledCheats" in value) || value.enabledCheats === undefined ||
+      (Array.isArray(value.enabledCheats) && value.enabledCheats.every(isCheatId) &&
+        new Set(value.enabledCheats).size === value.enabledCheats.length))
     && (!("friendlyRobber" in value) || typeof value.friendlyRobber === "boolean");
 }
 
@@ -163,18 +172,11 @@ export const costs: Record<BuildKind | "development", ResourceCounts> = {
   development: { wool: 1, grain: 1, ore: 1 },
 };
 
-export function canAffordBuild(hand: ResourceCounts, kind: BuildKind, freePiece?: BuildKind) {
-  return kind === freePiece || canCoverResources(hand, costs[kind]);
-}
-
-export function canAffordDevelopment(hand: ResourceCounts, cardsRemaining: number) {
-  return cardsRemaining > 0 && canCoverResources(hand, costs.development);
-}
 
 export type Building = { ownerId: string; vertex: string; kind: "settlement" | "city" };
 export type Road = { ownerId: string; edge: string };
 export type BuildOptions = Record<BuildKind, string[]>;
-type Setup = { index: number; total: number; piece: "settlement" | "road" };
+type Setup = { index: number; total: number; piece: BuildKind };
 
 export type MatchPlayer = { id: string; name: string; avatar?: string };
 
@@ -298,16 +300,25 @@ export type MatchSnapshot = {
   buildings: Building[];
   roads: Road[];
   hand: PrivateHand;
+  buildCosts?: typeof costs;
   supply: Record<BuildKind, number>;
   options: BuildOptions;
   buildPreview?: BuildOptions;
+  freeBuildTargets?: Partial<BuildOptions>;
+  cheatReady?: true;
+  completedRollRounds?: number;
   canBuyDevelopment: boolean;
   developmentCardsRemaining?: number;
+  cheatDraft?: { offers: CheatOffer[]; waiting: number; deadline?: number };
+  yourCheat?: CheatOffer & { used?: true; uses?: number };
+  developmentPurchaseOptions?: DevelopmentCard[];
   settings: MatchSettings;
   winnerId: string | null;
 };
 
 export type MatchAction = { type: "end" } | { type: "roll" } | { type: "build"; kind: BuildKind; target: string }
+  | { type: "chooseCheat"; cheat: CheatId }
+  | { type: "chooseDevelopmentPurchase"; card: DevelopmentCard }
   | { type: "buyDevelopment"; purchaseId?: string }
   | { type: "newGame"; settings: MatchSettings; seatCount?: number; seatPlayerIds?: string[];
     seatLineup?: (string | null)[]; setupRevision?: number; confirmReset?: true }

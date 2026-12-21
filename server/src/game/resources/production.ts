@@ -1,17 +1,18 @@
+import { rulesForPlayer } from "../playerRules";
 import { resources, tileMatchesRoll, type BoardTile, type Resource } from "../../../../shared/board";
 import { tileVertices } from "../../../../shared/boardGraph";
 import type { ResourcePayout } from "../../../../shared/match";
 import type { MatchState } from "../turn/turns";
 import { resourceBank } from "./resourceBank";
-import { resetDryStreak } from "./dryStreak";
+import type { MatchPolicy } from "../matchPolicy";
 
-export function grantStartingResources(state: MatchState, playerId: string, vertex: string): ResourcePayout[] {
-  return grantTileResources(state, playerId, state.board.tiles.filter(
+export function grantStartingResources(policy: MatchPolicy, state: MatchState, playerId: string, vertex: string): ResourcePayout[] {
+  return grantTileResources(policy, state, playerId, state.board.tiles.filter(
     (tile) => !tile.fogged && tileVertices(tile).some(({ id }) => id === vertex),
   ));
 }
 
-export function grantTileResources(state: MatchState, playerId: string, tiles: BoardTile[]): ResourcePayout[] {
+export function grantTileResources(policy: MatchPolicy, state: MatchState, playerId: string, tiles: BoardTile[]): ResourcePayout[] {
   const bank = resourceBank(state);
   const hand = state.hands[playerId].resources;
   const payouts: ResourcePayout[] = [];
@@ -21,7 +22,7 @@ export function grantTileResources(state: MatchState, playerId: string, tiles: B
     hand[terrain] = (hand[terrain] ?? 0) + 1;
     bank[terrain] -= 1;
     payouts.push({ tile: { q, r }, playerId, count: 1 });
-    resetDryStreak(state, playerId);
+    policy.receivedResources(state, playerId);
   }
   return payouts;
 }
@@ -45,7 +46,8 @@ export function productionPayouts(state: MatchState, total: number) {
       const building = buildings.get(id);
       if (!building) continue;
       const batch = claims.get(resource) ?? [];
-      batch.push({ tile: { q: tile.q, r: tile.r }, playerId: building.ownerId, count: building.kind === "city" ? 2 : 1 });
+      batch.push({ tile: { q: tile.q, r: tile.r }, playerId: building.ownerId,
+        count: rulesForPlayer(state, building.ownerId).production({ building, tile }) });
       claims.set(resource, batch);
     }
   }

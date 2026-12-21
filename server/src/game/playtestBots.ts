@@ -1,26 +1,32 @@
 import { copiesPerResource, diceCombinations, resourceTypes, samePosition, type BoardTile } from "../../../shared/board";
 import { boatVertices, boardGraph, tileVertices } from "../../../shared/boardGraph";
-import { costs, isMatchBot, resourceCount, type MatchAction, type ResourceCounts } from "../../../shared/match";
+import { rulesForPlayer, type PlayerRules } from "./playerRules";
+import { isMatchBot, resourceCount, type MatchAction, type ResourceCounts } from "../../../shared/match";
 import { canTradeWithBank, isTradeRecipient } from "../../../shared/trading";
-import { buildOptions, placementOptions } from "./building";
+import { blockedSettlementVertices, buildOptions, placementOptions } from "./building";
 import { developmentAvailabilityFor, developmentStepFor } from "./development";
-import { portBenefitsFor, portSettlementReward, portTradeRate, type PortRules } from "./ports/portRules";
+import type { PortRules } from "./ports/portRules";
+import type { MatchPolicy } from "./matchPolicy";
 import { resourceBank } from "./resources/resourceBank";
 import { resourceChoiceFor } from "./resources/resourceChoice";
 import { robberStepFor } from "./robber";
 import { score } from "./scoring/scoring";
 import { tradingOpen } from "./trading";
 import { canRoll, turnClockOpen, type MatchState } from "./turn/turns";
+import { botDraw } from "./random";
 
 type BotAction = Exclude<MatchAction, { type: "newGame" | "updateGameSetup" }>;
 
+// Set while a bot chooses, so its random picks come from the match seed's bot stream.
+let botRandom: () => number = Math.random;
+
 function randomItem<T>(items: readonly T[]): T | undefined {
-  return items[Math.floor(Math.random() * items.length)];
+  return items[Math.floor(botRandom() * items.length)];
 }
 
-export function botActionDelay(type: BotAction["type"]) {
+export function botActionDelay(state: MatchState, type: BotAction["type"]) {
   const [minimum, maximum] = type === "roll" ? [650, 1550] : [1150, 3400];
-  return minimum + Math.floor(Math.random() * (maximum - minimum + 1));
+  return minimum + Math.floor(botDraw(state) * (maximum - minimum + 1));
 }
 
 function bestItem<T>(items: readonly T[], value: (item: T) => number): T | undefined {
@@ -40,13 +46,17 @@ function missing(hand: ResourceCounts, cost: ResourceCounts) {
   return resourceTypes.reduce((total, type) => total + Math.max(0, (cost[type] ?? 0) - (hand[type] ?? 0)), 0);
 }
 
-function buildingGoals(state: MatchState, playerId: string) {
-  if (state.setup) return [];
-  const { settlement, city } = placementOptions(state, playerId, false, true).options;
-  return [...(settlement.length ? [costs.settlement] : []), ...(city.length ? [costs.city] : [])];
+function buildingGoals(policy: MatchPolicy, state: MatchState, rules: PlayerRules) {
+  if (state.setup) return { goals: [], hasSettlement: false };
+  const { settlement, city } = placementOptions(policy, state, rules, false, true).options;
+  const goals = [
+    ...new Set(settlement.map(vertex => rules.purchase("settlement", vertex).cost)),
+    ...new Set(city.map(vertex => rules.purchase("city", vertex).cost)),
+  ];
+  return { goals, hasSettlement: settlement.length > 0 };
 }
 
-function chooseCards(available: ResourceCounts, count: number, hand: ResourceCounts,
+function chooseCards(costs: PlayerRules["costs"], available: ResourceCounts, count: number, hand: ResourceCounts,
   goals: ResourceCounts[], discard = false, random = false): ResourceCounts {
   const remaining = { ...available };
   const planned = { ...hand };
@@ -75,9 +85,10 @@ function chooseCards(available: ResourceCounts, count: number, hand: ResourceCou
   return cards;
 }
 
-function bankTradeForBuild(ports: PortRules, state: MatchState, playerId: string, bank: ResourceCounts, goals: ResourceCounts[]) {
+function bankTradeForBuild(ports: PortRules, state: MatchState, rules: PlayerRules, bank: ResourceCounts, goals: ResourceCounts[]) {
+  const playerId = rules.playerId;
   const hand = state.hands[playerId].resources;
-  const { rates } = portBenefitsFor(ports, state, playerId);
+  const { rates } = rules.bankTerms(ports);
   const trades = goals.flatMap((cost) => {
     if (missing(hand, cost) !== 1) return [];
     const needed = resourceTypes.find((type) => (hand[type] ?? 0) < (cost[type] ?? 0));
@@ -113,7 +124,9 @@ function production(tile: BoardTile) {
   return !tile.fogged && tile.productionNumber ? diceCombinations(tile.productionNumber) : 0;
 }
 
-function buildAction(ports: PortRules, state: MatchState, playerId: string, build: ReturnType<typeof buildOptions>): BotAction | undefined {
+function buildAction(policy: MatchPolicy, state: MatchState, rules: PlayerRules, build: ReturnType<typeof buildOptions>): BotAction | undefined {
+  const { ports } = policy;
+  const playerId = rules.playerId;
   const { settlement, city, road } = build.options;
   if (!settlement.length && !city.length && !road.length) return;
   const { edges } = boardGraph(state.board);
@@ -128,12 +141,13 @@ function buildAction(ports: PortRules, state: MatchState, playerId: string, buil
   const ownBuildings = state.buildings.filter(({ ownerId }) => ownerId === playerId);
   const ownTiles = new Set(ownBuildings.flatMap(({ vertex }) => tilesByVertex.get(vertex) ?? []).filter(production));
   const ownTypes = new Set([...ownTiles].map(({ terrain }) => terrain));
-  const { rates } = portBenefitsFor(ports, state, playerId);
+  const playerPorts = rules.ports(ports);
+  const { rates } = rules.bankTerms(ports);
   const portBonus = (vertex: string, kind: "settlement" | "city") => {
     let bonus = 0;
     for (const boat of state.board.boats ?? []) {
       if (!boatVertices(boat).some(({ id }) => id === vertex)) continue;
-      const { give, receive } = portTradeRate(ports, boat, kind);
+      const { give, receive } = playerPorts.tradeRate(boat, kind);
       const resources = boat.resource === "any" ? resourceTypes : [boat.resource];
       for (const resource of resources) {
         const current = Math.min(...rates[resource].map((rate) => rate.give / rate.receive));
@@ -143,11 +157,16 @@ function buildAction(ports: PortRules, state: MatchState, playerId: string, buil
         bonus = Math.max(bonus, improvement * (useful ? 2 : 1));
       }
     }
-    return bonus + (kind === "settlement" ? portSettlementReward(ports, state.board, vertex) : 0);
+    return bonus + (kind === "settlement" ? playerPorts.settlementReward(vertex) : 0);
+  };
+  // Values a site by the numbers it will show once built there, which a cheat may change.
+  const settledProduction = (vertex: string, tile: BoardTile) => {
+    const value = policy.hooks.settledNumber(state, playerId, vertex, tile);
+    return value ? diceCombinations(value) : 0;
   };
   const vertexValue = (vertex: string, diversify: boolean) => {
     const tiles = (tilesByVertex.get(vertex) ?? []).filter(production);
-    return tiles.reduce((total, tile) => total + production(tile), 0) +
+    return tiles.reduce((total, tile) => total + settledProduction(vertex, tile), 0) +
       portBonus(vertex, diversify ? "settlement" : "city") +
       (diversify ? new Set(tiles.map(({ terrain }) => terrain).filter((type) => !ownTypes.has(type))).size * 2 : 0);
   };
@@ -157,13 +176,11 @@ function buildAction(ports: PortRules, state: MatchState, playerId: string, buil
   if (upgrade) return { type: "build", kind: "city", target: upgrade };
 
   const builtVertices = new Set(state.buildings.map(({ vertex }) => vertex));
-  const blocked = new Set(builtVertices);
+  const blocked = blockedSettlementVertices(rules, builtVertices, edges.values());
   const connected = new Set<string>();
   const occupied = new Set(state.roads.map(({ edge }) => edge));
   const ownRoads = new Set(state.roads.filter(({ ownerId }) => ownerId === playerId).map(({ edge }) => edge));
   for (const { id, from, to } of edges.values()) {
-    if (builtVertices.has(from.id)) blocked.add(to.id);
-    if (builtVertices.has(to.id)) blocked.add(from.id);
     if (ownRoads.has(id)) {
       connected.add(from.id);
       connected.add(to.id);
@@ -193,22 +210,40 @@ function buildAction(ports: PortRules, state: MatchState, playerId: string, buil
   }
 }
 
-export function playtestBotAction(ports: PortRules, state: MatchState, now: number, random = false): { playerId: string; action: BotAction } | undefined {
-  if (state.awaitingNewGame || state.winnerId) return;
+type BotChoice = { playerId: string; action: BotAction };
+
+export function playtestBotAction(policy: MatchPolicy, state: MatchState, now: number, random = false): BotChoice | undefined {
+  const previous = botRandom;
+  botRandom = () => botDraw(state);
+  try {
+    return chooseBotAction(policy, state, now, random);
+  } finally {
+    botRandom = previous;
+  }
+}
+
+function chooseBotAction(policy: MatchPolicy, state: MatchState, now: number, random: boolean): BotChoice | undefined {
+  if (state.awaitingNewGame || state.winnerId || policy.hooks.holdsPlay(state)) return;
+  const { ports } = policy;
+  if (state.developmentPurchase) {
+    const { playerId, options } = state.developmentPurchase;
+    return isMatchBot(playerId) ? { playerId, action: { type: "chooseDevelopmentPurchase", card: options[0] } } : undefined;
+  }
   const bank = resourceBank(state);
 
   for (const { id } of state.players) {
     if (!isMatchBot(id)) continue;
+    const rules = rulesForPlayer(state, id);
     const discard = robberStepFor(state, id);
     if (discard?.type === "discard" && discard.required && now < discard.deadline) {
       const hand = state.hands[id].resources;
       return { playerId: id, action: { type: "discard", rollId: discard.rollId,
-        cards: chooseCards(hand, discard.required, hand, random ? [] : buildingGoals(state, id), true, random) } };
+        cards: chooseCards(rules.costs, hand, discard.required, hand, random ? [] : buildingGoals(policy, state, rules).goals, true, random) } };
     }
     const choice = resourceChoiceFor(state, id, bank);
     if (choice?.required && now < choice.deadline) {
       return { playerId: id, action: { type: "chooseResources", id: choice.id,
-        cards: chooseCards(bank, choice.required, state.hands[id].resources, random ? [] : buildingGoals(state, id), false, random) } };
+        cards: chooseCards(rules.costs, bank, choice.required, state.hands[id].resources, random ? [] : buildingGoals(policy, state, rules).goals, false, random) } };
     }
     const offer = state.tradeOffers.find((offer) => isTradeRecipient(offer, id) && !offer.responses[id] &&
       (offer.expiresAt === undefined || now < offer.expiresAt));
@@ -218,12 +253,13 @@ export function playtestBotAction(ports: PortRules, state: MatchState, now: numb
   const playerId = state.players[state.activeSeat]?.id;
   if (!playerId || !isMatchBot(playerId)) return;
   if (canRoll(state, playerId, now, true)) return { playerId, action: { type: "roll" } };
+  const rules = rulesForPlayer(state, playerId);
   const development = developmentStepFor(state, playerId, bank);
   if (development?.type === "choose") {
     const hand = state.hands[playerId].resources;
-    const goals = random ? [] : buildingGoals(state, playerId);
+    const goals = random ? [] : buildingGoals(policy, state, rules).goals;
     const cards = development.card === "harvest"
-      ? chooseCards(bank, development.required, hand, goals, false, random)
+      ? chooseCards(rules.costs, bank, development.required, hand, goals, false, random)
       : { [(random ? randomItem(resourceTypes) : takeAllResource(hand, bank, goals)?.type) ?? resourceTypes[0]]: 1 };
     return { playerId, action: { type: "chooseDevelopment", cards } };
   }
@@ -247,7 +283,7 @@ export function playtestBotAction(ports: PortRules, state: MatchState, now: numb
   }
   if (state.robberPhase || state.developmentChoice) return;
 
-  const build = buildOptions(state, playerId, true);
+  const build = buildOptions(policy, state, rules, true);
   if (random) {
     const actions: BotAction[] = (["settlement", "city", "road"] as const).flatMap((kind) =>
       build.options[kind].map((target) => ({ type: "build" as const, kind, target })));
@@ -256,16 +292,16 @@ export function playtestBotAction(ports: PortRules, state: MatchState, now: numb
     const action = randomItem(actions);
     return action && { playerId, action };
   }
-  const action = buildAction(ports, state, playerId, build);
+  const action = buildAction(policy, state, rules, build);
   if (state.setup || action?.type === "build" && action.kind !== "road" || state.roadBuildingRemaining) {
     return action && { playerId, action };
   }
-  const goals = buildingGoals(state, playerId);
+  const { goals, hasSettlement } = buildingGoals(policy, state, rules);
   if (goals.length && tradingOpen(state, now)) {
-    const trade = bankTradeForBuild(ports, state, playerId, bank, goals);
+    const trade = bankTradeForBuild(ports, state, rules, bank, goals);
     if (trade) return { playerId, action: trade };
   }
-  const availability = developmentAvailabilityFor(state, playerId, now, true, bank);
+  const availability = developmentAvailabilityFor(policy, state, playerId, now, true, bank);
   if (availability.tradeControl === "ready") {
     const hand = state.hands[playerId].resources;
     const pick = takeAllResource(hand, bank, goals);
@@ -276,7 +312,7 @@ export function playtestBotAction(ports: PortRules, state: MatchState, now: numb
   const card = (["harvest", "roadCrew", "guard"] as const).find((card) => availability[card] === "ready");
   if (card) return { playerId, action: { type: "playDevelopment", card } };
   // Roads and development cards consume resources needed to settle a site already within reach.
-  if ((action || build.canBuyDevelopment) && goals.includes(costs.settlement)) {
+  if ((action || build.canBuyDevelopment) && hasSettlement) {
     return { playerId, action: { type: "end" } };
   }
   return { playerId, action: action ?? (build.canBuyDevelopment ? { type: "buyDevelopment" } : { type: "end" }) };

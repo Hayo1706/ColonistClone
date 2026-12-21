@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent } from "react";
+import { flushSync } from "react-dom";
 import type { Board } from "../../../shared/board";
 import { getBoardView, initialCamera, type BoardCamera } from "./rendering/drawBoard";
 
 type Point = { x: number; y: number };
+type CameraChange = (current: BoardCamera, bounds: DOMRect) => BoardCamera;
 const minZoom = 0.7;
 const maxZoom = 3.5;
 const dragThreshold = 5;
@@ -43,6 +45,8 @@ export function useBoardCamera(board: Board) {
   const dragged = useRef(false);
   const emptyTapPointer = useRef<number>();
   const lastEmptyTap = useRef<Point & { time: number }>();
+  const pendingChanges = useRef<CameraChange[]>([]);
+  const pendingFrame = useRef<number>();
 
   useLayoutEffect(() => {
     renderedZoom.current = drawingZoom;
@@ -54,10 +58,13 @@ export function useBoardCamera(board: Board) {
     setWheelZoom(undefined);
   }, []);
 
-  const update = useCallback((change: (current: BoardCamera, bounds: DOMRect) => BoardCamera) => {
+  const applyChanges = useCallback(() => {
+    pendingFrame.current = undefined;
+    const changes = pendingChanges.current;
+    pendingChanges.current = [];
     const bounds = frameRef.current?.getBoundingClientRect();
-    if (!bounds || !bounds.width || !bounds.height) return;
-    setCamera((current) => {
+    if (!changes.length || !bounds || !bounds.width || !bounds.height) return;
+    const apply = (current: BoardCamera, change: CameraChange) => {
       const next = change(current, bounds);
       const { boardWidth, boardHeight } = getBoardView(board, bounds.width, bounds.height, next);
       const limitX = (bounds.width + boardWidth) / 2 - Math.min(bounds.width / 3, boardWidth / 2, 120);
@@ -66,8 +73,23 @@ export function useBoardCamera(board: Board) {
       const panY = clamp(next.panY, -limitY, limitY);
       return next.zoom === current.zoom && panX === current.panX && panY === current.panY
         ? current : { zoom: next.zoom, panX, panY };
-    });
+    };
+    // Render before this frame paints rather than in a later task.
+    flushSync(() => setCamera((current) => changes.reduce(apply, current)));
   }, [board]);
+
+  // Pointer and wheel events can arrive several times per frame, mostly in Firefox. Render the
+  // board once per frame with all of them applied.
+  const update = useCallback((change: CameraChange) => {
+    pendingChanges.current.push(change);
+    pendingFrame.current ??= requestAnimationFrame(applyChanges);
+  }, [applyChanges]);
+
+  const cancelUpdates = useCallback(() => {
+    if (pendingFrame.current !== undefined) cancelAnimationFrame(pendingFrame.current);
+    pendingFrame.current = undefined;
+    pendingChanges.current = [];
+  }, []);
 
   useEffect(() => {
     const viewport = viewportRef.current;
@@ -93,7 +115,10 @@ export function useBoardCamera(board: Board) {
     };
   }, [finishWheelZoom, update]);
 
-  useEffect(() => () => clearTimeout(wheelTimer.current), []);
+  useEffect(() => () => {
+    clearTimeout(wheelTimer.current);
+    cancelUpdates();
+  }, [cancelUpdates]);
 
   function pan(dx: number, dy: number) {
     update((current) => ({ ...current, panX: current.panX + dx, panY: current.panY + dy }));
@@ -109,6 +134,7 @@ export function useBoardCamera(board: Board) {
 
   function reset() {
     finishWheelZoom();
+    cancelUpdates();
     lastEmptyTap.current = undefined;
     setCamera(initialCamera);
   }

@@ -62,6 +62,7 @@ export function TurnControls({ snapshot, connected, message, canEndTurn, chooseV
   const unfilledSeats = snapshot ? snapshot.seatCount - snapshot.players.length : 0;
   const status = !connected || !snapshot ? "Connecting to match"
     : snapshot.awaitingNewGame ? (snapshot.spectator ? "Waiting for players to start the game" : "Choose game settings")
+    : snapshot.cheatDraft ? "Waiting for players to choose cheats"
     : winner ? <><PlayerName name={winner.name} seat={winnerSeat} /> wins ({winner.points} points)</>
     : resourceChoice ? (resourceChoice.required ? (resourceChoice.source === "dryStreak" ? "Choose your dry-streak resource"
       : resourceChoice.source === "portPriority" ? "Choose your free port resource"

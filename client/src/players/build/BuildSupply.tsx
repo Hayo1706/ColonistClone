@@ -12,8 +12,7 @@ const labels = { settlement: "Settlement", city: "City", road: "Road", developme
 const colors = { settlement: "#d8bc85", city: "#eed59d", road: "#bd9567", development: developmentCardColor };
 type BuildItem = keyof typeof labels;
 
-function costLabel(kind: BuildItem) {
-  const cost = costs[kind];
+function costLabel(cost: typeof costs[BuildItem]) {
   return resourceTypes.filter((resource) => cost[resource])
     .map((resource) => `${cost[resource]} ${resources[resource].label}`).join(", ");
 }
@@ -31,7 +30,7 @@ function SupplyCard({ kind, snapshot, count, enabled, selected, activate, animat
   const [tooltip, setTooltip] = useState<BuildCostAnchor>();
   const development = kind === "development";
   const free = kind === snapshot?.setup?.piece || (kind === "road" && snapshot?.developmentStep?.type === "roads");
-  const price = free ? (snapshot?.setup ? "" : "Free with Road Building") : costLabel(kind);
+  const price = free ? (snapshot?.setup ? "" : "Free with Road Building") : costLabel((snapshot?.buildCosts ?? costs)[kind]);
   const description = `${labels[kind]}${count === undefined ? "" : `, ${count} remaining`}${price ? `. ${price}` : ""}`;
   const hideCost = () => setTooltip(undefined);
   const tapPreview = useCardTapPreview(showStock || kind === snapshot?.setup?.piece ? undefined :

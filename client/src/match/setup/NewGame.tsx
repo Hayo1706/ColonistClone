@@ -1,14 +1,21 @@
+import { cheatIds } from "../../../../shared/cheats";
 import { PolicyLinks } from "../../PolicyLinks";
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type RefObject } from "react";
 import { defaultExpansionId, expansions, mapForExpansion, validExpansionId } from "../../../../shared/expansions";
 import {
-  awardPoints, botForDraftSlot, defaultMatchSettings, draftBotCount, dryStreakThreshold, isMatchBot, matchConfig, matchSettingsBounds, portCityOneToOneEnabled, validMatchSettings, validSeatCount,
+  botForDraftSlot, draftBotCount, dryStreakThreshold, isMatchBot, matchConfig, portCityOneToOneEnabled, validMatchSettings, validSeatCount,
   type GameSetupChange, type GameSetupDraft, type MatchPlayer, type MatchSettings,
 } from "../../../../shared/match";
 import { SeatPicker } from "./SeatPicker";
 import { GameRules } from "./GameRules";
 import { MapPicker } from "./MapPicker";
-import { SettingsSlider } from "./SettingsSlider";
+import { mapName } from "./mapChoices";
+import { SettingRow } from "./SettingRow";
+import { SetupSummary, type SummaryChip } from "./SetupSummary";
+import {
+  awardSliders, changedExtraSettings, gameOptions, gameSliders, matchingPresetId, minEnabledCheats, pieceSliders, setupPresets, sliderValue,
+} from "./setupSettings";
+import "./newGame.css";
 import { TutorialBook } from "../tutorial/TutorialBook";
 import { readLocalPreference, writeLocalPreference } from "../../localPreferences";
 
@@ -19,24 +26,13 @@ function savedGameSettings() {
   if (validMatchSettings(saved) && (saved.expansionId === undefined || validExpansionId(saved.expansionId))) return saved;
 }
 
-const sliders = [
-  { name: "maxCards", label: "Robber discard limit", min: matchSettingsBounds.maxCards.min, max: 50, unit: "cards" },
-  { name: "winningPoints", label: "Points to win", ...matchSettingsBounds.winningPoints, unit: "points" },
-  { name: "turnSeconds", label: "Turn duration", ...matchSettingsBounds.turnSeconds, unit: "seconds" },
-] as const;
-
-const extraSliders = [
-  { name: "maxSettlements", label: "Settlements per player", ...matchSettingsBounds.maxSettlements, defaultValue: matchConfig.supply.settlement, unit: "settlements" },
-  { name: "maxCities", label: "Cities per player", ...matchSettingsBounds.maxCities, defaultValue: matchConfig.supply.city, unit: "cities" },
-  { name: "maxRoads", label: "Roads per player", ...matchSettingsBounds.maxRoads, defaultValue: matchConfig.supply.road, unit: "roads" },
-  { name: "longestRoadPoints", label: "Longest Road", ...matchSettingsBounds.longestRoadPoints, defaultValue: awardPoints, unit: "points" },
-  { name: "largestArmyPoints", label: "Largest Army", ...matchSettingsBounds.largestArmyPoints, defaultValue: awardPoints, unit: "points" },
-] as const;
-
-const options = [
-  { name: "balancedDice", label: "Balanced dice" },
-  { name: "friendlyRobber", label: "Friendly Robber" },
-] as const;
+const sectionIds = {
+  players: "new-game-players",
+  presets: "new-game-presets",
+  map: "new-game-map",
+  additions: "new-game-additions",
+  rules: "new-game-rules",
+} as const;
 
 function seatLineup(players: readonly MatchPlayer[], seatedPlayers: readonly MatchPlayer[], draft?: (string | null)[]) {
   const available = new Set([...players, ...seatedPlayers.filter(({ id }) => isMatchBot(id))].map(({ id }) => id));
@@ -71,12 +67,20 @@ export function NewGame({ settings, players, seatedPlayers, viewerId, apiRoot, c
   const previousGame = useRef(gameStartRevision);
   const [openCount, setOpenCount] = useState(0);
   const [preferredSettings, setPreferredSettings] = useState(savedGameSettings);
+  const [presetSelection, setPresetSelection] = useState<{
+    id: string;
+    gameStartRevision: number | undefined;
+    expectedDraftRevision: number;
+  }>();
   const [pendingLineup, setPendingLineup] = useState<{
     slots: (string | null)[];
     revision: number | undefined;
     gameRevision: number | undefined;
     message: string | undefined;
   }>();
+  const draftRevision = draft?.revision ?? 0;
+  const activePreset = presetSelection && presetSelection.gameStartRevision === gameStartRevision &&
+    draftRevision <= presetSelection.expectedDraftRevision ? presetSelection : undefined;
   const current = draft?.settings ?? preferredSettings ?? settings;
   const expansionId = current.expansionId ?? defaultExpansionId;
   const expansion = expansions[expansionId];
@@ -95,7 +99,30 @@ export function NewGame({ settings, players, seatedPlayers, viewerId, apiRoot, c
   const hasPlayer = selectedLineup.some((id) => players.some((player) => player.id === id));
   const filled = selectedLineup.every((id) => id !== null);
   const editable = connected && !readOnly;
-  const canStart = editable && !awaitingLineup && hasPlayer && filled;
+  const enabledCheats = current.enabledCheats ?? cheatIds;
+  const missingCheats = current.cheatMode ? Math.max(0, minEnabledCheats - enabledCheats.length) : 0;
+  const canStart = editable && !awaitingLineup && hasPlayer && filled && !missingCheats;
+  const startBlocker = readOnly ? undefined
+    : !connected ? "Reconnecting…"
+    : !hasPlayer ? "Seat at least one connected player."
+    : !filled ? "Fill every seat or lower the seat count."
+    : missingCheats ? `Turn on ${missingCheats} more cheat${missingCheats === 1 ? "" : "s"}.`
+    : awaitingLineup ? "Saving seats…"
+    : undefined;
+  const pressedPreset = activePreset?.id ?? matchingPresetId(current);
+  const presetLabel = setupPresets.find(({ id }) => id === pressedPreset)?.label;
+  const extraChanged = changedExtraSettings(current);
+  const dryStreakRolls = dryStreakThreshold(current);
+  const summary: SummaryChip[] = [
+    { label: `${seats} players`, target: sectionIds.players },
+    { label: presetLabel ?? "Custom", target: sectionIds.presets, muted: !presetLabel },
+    { label: mapName(mapId), target: sectionIds.map },
+    { label: `${sliderValue(current, gameSliders[0])} pts to win`, target: sectionIds.rules },
+    { label: `${sliderValue(current, gameSliders[1])}s turns`, target: sectionIds.rules },
+    ...dryStreakRolls > 0 ? [{ label: `Dry-Streak ${dryStreakRolls}`, target: sectionIds.additions }] : [],
+    ...expansionId === "port-priority" ? [{ label: "Port Priority", target: sectionIds.additions }] : [],
+    ...current.cheatMode ? [{ label: `Cheat Mode · ${enabledCheats.length}`, target: sectionIds.additions }] : [],
+  ];
 
   useEffect(() => {
     if (!pendingLineup) return;
@@ -107,8 +134,14 @@ export function NewGame({ settings, players, seatedPlayers, viewerId, apiRoot, c
     return () => clearTimeout(timer);
   }, [awaitingLineup, pendingLineup]);
 
+  function editSetup(update: GameSetupChange) {
+    if (!editable || !change(update)) return false;
+    setPresetSelection(undefined);
+    return true;
+  }
+
   function changeLineup(slots: (string | null)[]) {
-    if (change({ seatLineup: slots })) {
+    if (editSetup({ seatLineup: slots })) {
       setPendingLineup({ slots, revision: draft?.revision, gameRevision: gameStartRevision, message });
     }
   }
@@ -145,15 +178,17 @@ export function NewGame({ settings, players, seatedPlayers, viewerId, apiRoot, c
 
   function changeSettings(update: Partial<MatchSettings>) {
     const next = { ...current, mapId, ...update };
-    if (editable && validMatchSettings(next) && change({ settings: next })) rememberSettings(next);
+    if (validMatchSettings(next) && editSetup({ settings: next })) rememberSettings(next);
   }
 
-  const gameActions = (
-    <>
-      {(!required || readOnly) && <button type="button" onClick={() => dialog.current?.close()}>Cancel</button>}
-      <button type="submit" className="end-turn-button new-game-start" disabled={!canStart}>Start Game</button>
-    </>
-  );
+  function applyPreset(id: string, next: MatchSettings) {
+    if (!editable || !validMatchSettings(next) || !change({ settings: next, replaceSettings: true })) return;
+    rememberSettings(next);
+    setPresetSelection({
+      id, gameStartRevision,
+      expectedDraftRevision: Math.max(draftRevision, activePreset?.expectedDraftRevision ?? 0) + 1,
+    });
+  }
 
   return (
     <div className="new-game">
@@ -173,57 +208,54 @@ export function NewGame({ settings, players, seatedPlayers, viewerId, apiRoot, c
               {readOnly && <p>Spectating</p>}
             </div>
             <TutorialBook />
-            <div className="new-game-actions new-game-heading-actions">{gameActions}</div>
           </header>
+          <SetupSummary chips={summary} />
           <fieldset className="new-game-fields" disabled={!editable}>
-            <fieldset className="new-game-settings">
+            <fieldset id={sectionIds.players} className="new-game-settings">
               <legend>Players</legend>
               <SeatPicker key={openCount} players={[...players, ...bots]} lineup={lineup} seats={seats} apiRoot={apiRoot}
                 viewerId={viewerId}
-                editable={editable} changeSeats={(seatCount) => change({ seatCount })}
+                editable={editable} changeSeats={(seatCount) => editSetup({ seatCount })}
                 changeLineup={changeLineup} />
               <p className="seat-picker-help">All players should be connected.{editable && " Drag to reorder."}</p>
-              {!hasPlayer && <p>Include a connected player in the selected seats.</p>}
             </fieldset>
-            <fieldset className="new-game-settings">
+            <fieldset id={sectionIds.presets} className="new-game-settings">
               <legend>Presets</legend>
-              <div className="new-game-actions new-game-presets">
-                {([defaultExpansionId, "port-priority"] as const).flatMap((presetExpansion) =>
-                  expansions[presetExpansion].presets.map(({ label, settings: preset }) => (
-                    <button key={label} type="button" onClick={() => changeSettings({
-                      ...defaultMatchSettings,
-                      ...Object.fromEntries(extraSliders.map(({ name, defaultValue }) => [name, defaultValue])),
-                      ...preset,
-                      expansionId: presetExpansion,
-                      mapId: mapForExpansion(presetExpansion, preset.mapId),
-                      dryStreakRolls: dryStreakThreshold(preset),
-                      portCityOneToOne: portCityOneToOneEnabled(preset),
-                    })}>{label}</button>
-                  )))}
+              <div className="preset-grid">
+                {setupPresets.map(({ id, label, description, highlights, settings: preset }) => (
+                  <button key={id} type="button" className="preset-card" aria-pressed={pressedPreset === id}
+                    onClick={() => applyPreset(id, preset)}>
+                    <strong>{label}</strong>
+                    {description && <span>{description}</span>}
+                    <small className="preset-card-highlights">{highlights}</small>
+                  </button>
+                ))}
               </div>
             </fieldset>
-            <MapPicker mapIds={expansion.mapIds} selected={mapId}
+            <MapPicker id={sectionIds.map} mapIds={expansion.mapIds} selected={mapId}
               select={(id) => changeSettings({ mapId: id })} />
-            <GameRules key={openCount} players={seats} portPriority={expansionId === "port-priority"}
-              cheats={draft?.previewCheats ?? false} knights={draft?.previewKnights ?? false}
-              assignment={draft?.previewAssignment ?? "random"} changePreview={change}
+            <GameRules id={sectionIds.additions} key={openCount} portPriority={expansionId === "port-priority"}
+              cheats={current.cheatMode ?? false} enabledCheats={enabledCheats} changeCheats={changeSettings}
+              separateCheatOffers={current.separateCheatOffers ?? false}
+              knights={draft?.previewKnights ?? false} changePreview={editSetup}
               portCityOneToOne={portCityOneToOneEnabled(current)}
               changePortCityOneToOne={(enabled) => changeSettings({ portCityOneToOne: enabled })}
-              dryStreakRolls={dryStreakThreshold(current)}
+              dryStreakRolls={dryStreakRolls}
               changeDryStreak={(value) => changeSettings({ dryStreakRolls: value })}
               changePortPriority={(enabled) => {
                 const nextId = enabled ? "port-priority" : defaultExpansionId;
                 changeSettings({ expansionId: nextId, mapId: mapForExpansion(nextId, mapId) });
               }} />
-            <fieldset className="new-game-settings">
-              <legend>General settings</legend>
-              {sliders.filter(({ name }) => expansion.settings.includes(name)).map((slider) => (
-                <SettingsSlider key={slider.name} {...slider}
-                  value={current[slider.name] ?? defaultMatchSettings[slider.name]}
-                  change={(value) => changeSettings({ [slider.name]: value })} />
-              ))}
+            <fieldset id={sectionIds.rules} className="new-game-settings new-game-rules">
+              <legend>Rules</legend>
+              <div className="setting-group">
+                {gameSliders.filter(({ name }) => expansion.settings.includes(name)).map((slider) => (
+                  <SettingRow key={slider.name} {...slider} value={sliderValue(current, slider)}
+                    change={(value) => changeSettings({ [slider.name]: value })} />
+                ))}
+              </div>
               <div className="new-game-options">
-                {options.filter(({ name }) => expansion.settings.includes(name)).map(({ name, label }) => (
+                {gameOptions.filter(({ name }) => expansion.settings.includes(name)).map(({ name, label }) => (
                   <label key={name} className="new-game-option">
                     <input name={name} type="checkbox" checked={current[name] ?? false}
                       onChange={(event) => changeSettings({ [name]: event.currentTarget.checked })} />
@@ -231,20 +263,33 @@ export function NewGame({ settings, players, seatedPlayers, viewerId, apiRoot, c
                   </label>
                 ))}
               </div>
-            </fieldset>
-            <details className="new-game-extra-settings">
-              <summary>Extra settings</summary>
-              <fieldset className="new-game-settings" aria-label="Extra settings">
-                {extraSliders.map((slider) => (
-                  <SettingsSlider key={slider.name} {...slider} value={current[slider.name] ?? slider.defaultValue}
-                    change={(value) => changeSettings({ [slider.name]: value })} />
+              <details className="new-game-extra-settings">
+                <summary>
+                  Pieces and awards
+                  {extraChanged > 0 && <span className="new-game-changed-count">{extraChanged} changed</span>}
+                </summary>
+                {[{ title: "Pieces", rows: pieceSliders }, { title: "Awards", rows: awardSliders }].map(({ title, rows }) => (
+                  <div key={title} className="setting-group" role="group" aria-label={title}>
+                    <h3 className="setting-group-title">{title}</h3>
+                    {rows.map((slider) => (
+                      <SettingRow key={slider.name} {...slider} value={sliderValue(current, slider)}
+                        change={(value) => changeSettings({ [slider.name]: value })} />
+                    ))}
+                  </div>
                 ))}
-              </fieldset>
-            </details>
+              </details>
+            </fieldset>
           </fieldset>
-          <div className="new-game-actions new-game-footer">{gameActions}</div>
           <PolicyLinks />
-          {message && <p role="alert">{message}</p>}
+          <footer className="new-game-start-bar">
+            <div className="new-game-start-status">
+              {message ? <p role="alert">{message}</p> : <p role="status">{startBlocker}</p>}
+            </div>
+            <div className="new-game-actions">
+              {(!required || readOnly) && <button type="button" onClick={() => dialog.current?.close()}>Cancel</button>}
+              <button type="submit" className="end-turn-button new-game-start" disabled={!canStart}>Start Game</button>
+            </div>
+          </footer>
         </form>
       </dialog>
       <dialog ref={confirmation} className="new-game-dialog new-game-confirmation"

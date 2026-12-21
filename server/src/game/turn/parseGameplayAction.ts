@@ -1,3 +1,5 @@
+import { isCheatId } from "../../../../shared/cheats";
+import { developmentCards, type DevelopmentCard } from "../../../../shared/match";
 import type { MatchAction } from "../../../../shared/match";
 import { parseTurnAction } from "./turns";
 import { parseDevelopmentAction } from "../development";
@@ -10,6 +12,13 @@ export type GameplayAction = Exclude<MatchAction, { type: "newGame" | "updateGam
 
 export function parseGameplayAction(command: { type: unknown }): MatchAction | undefined {
   switch (command.type) {
+    case "chooseCheat":
+      if ("cheat" in command && isCheatId(command.cheat)) return { type: "chooseCheat", cheat: command.cheat };
+      return;
+    case "chooseDevelopmentPurchase":
+      if ("card" in command && typeof command.card === "string" && Object.hasOwn(developmentCards, command.card))
+        return { type: "chooseDevelopmentPurchase", card: command.card as DevelopmentCard };
+      return;
     case "end":
     case "roll": return parseTurnAction(command);
     case "build": return parseBuildAction(command);

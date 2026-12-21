@@ -27,7 +27,7 @@
 
 .board-frame {
   position: absolute;
-  inset: clamp(42px, 12dvh, 100px) 0 clamp(56px, 19dvh, 154px);
+  inset: clamp(56px, 19dvh, 154px) 0;
   pointer-events: none;
 }
 
@@ -66,6 +66,13 @@
   position: absolute;
   inset: 0;
   pointer-events: none;
+}
+
+/* While the wheel zooms, the compositor scales the canvas and the pieces as one picture. Repainting
+   the pieces every frame snaps them to the pixel grid separately from the canvas. Panning leaves
+   this off, because promoting the zoomed scene at the start of every drag costs a full repaint. */
+.board-viewport[data-wheel-zooming] .board-scene {
+  will-change: transform;
 }
 
 .hex-board {
@@ -264,6 +271,21 @@
   left: 50%;
   top: 50%;
   translate: -50% -50%;
+  pointer-events: none;
+}
+
+.board-target[data-free-placement]::before {
+  content: "";
+  position: absolute;
+  inset: 50% auto auto 50%;
+  translate: -50% -50%;
+  box-sizing: border-box;
+  width: max(14px, calc(var(--target-indicator-size) * 1.27));
+  aspect-ratio: 1;
+  border: 2px solid #ffdc65;
+  border-radius: 50%;
+  background: radial-gradient(circle, #fff5c9 20%, #f5b82b44 42%, transparent 58%);
+  box-shadow: 0 0 0 1px #704013, 0 0 0.4rem #ffba37, inset 0 0 0.2rem #ffd75e;
   pointer-events: none;
 }
 

@@ -1,5 +1,6 @@
 import { recordTurnTime } from "../statistics";
-import { awardPoints, resourceCount, type PrivateHand, type ScoreBreakdown } from "../../../../shared/match";
+import { rulesForPlayer } from "../playerRules";
+import { resourceCount, type PrivateHand, type ScoreBreakdown } from "../../../../shared/match";
 import { updateAwardHolders } from "./awards";
 import type { MatchState } from "../turn/turns";
 
@@ -11,14 +12,15 @@ export function cardCounts(hand: PrivateHand) {
 }
 
 export function scoreBreakdown(state: MatchState, playerId: string, includePrivate: boolean): ScoreBreakdown {
+  const rules = rulesForPlayer(state, playerId);
   const points = { settlements: 0, cities: 0, longestRoad: 0, largestArmy: 0, freePoints: 0 };
   for (const building of state.buildings) {
     if (building.ownerId !== playerId) continue;
     if (building.kind === "city") points.cities += 2;
     else points.settlements += 1;
   }
-  if (state.awardHolders.longestRoad === playerId) points.longestRoad = state.settings.longestRoadPoints ?? awardPoints;
-  if (state.awardHolders.largestArmy === playerId) points.largestArmy = state.settings.largestArmyPoints ?? awardPoints;
+  if (state.awardHolders.longestRoad === playerId) points.longestRoad = rules.longestRoadPoints;
+  if (state.awardHolders.largestArmy === playerId) points.largestArmy = rules.largestArmyPoints;
   if (includePrivate) points.freePoints = state.hands[playerId].development.bonusPoint ?? 0;
   return points;
 }

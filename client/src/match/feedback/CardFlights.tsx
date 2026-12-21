@@ -1,18 +1,15 @@
-import { useEffect, useRef, type MutableRefObject } from "react";
+import { useEffect, useLayoutEffect, useRef, type MutableRefObject } from "react";
 import { flushSync } from "react-dom";
 import { resources, resourceTypes, type Resource } from "../../../../shared/board";
 import { resourceCount, type MatchSnapshot, type ResourcePayout, type TradeMovement } from "../../../../shared/match";
 import { terrainIconUrls } from "../../board/rendering/tileArtwork";
 import { developmentCardColor, resourceBackColor } from "../../players/cards/CardStack";
 import type { DiscardSources } from "../../players/hand/ResourcePicker";
+import type { CheatId } from "../../../../shared/cheats";
 import { arrivingResources, type CardFlight } from "./cardArrivals";
 
 type Point = { x: number; y: number };
 type CardAnchor = Point & { width: number; face: Element };
-type FlightFace = Resource | { icon?: Element; color: string } | undefined;
-type PendingDiscard = MutableRefObject<{ rollId: number; sources: DiscardSources } | undefined>;
-type LandResource = (resource: Resource) => void;
-const cardFlightDuration = 1550;
 
 function flightFrames(from: Point, to: Point, startScale = 1, shrinkNearArrival = false): Keyframe[] {
   const distance = Math.hypot(to.x - from.x, to.y - from.y);
@@ -52,6 +49,28 @@ function cardAnchor(activity: Element, target: string, reveal = false): CardAnch
     y: top + height / 2, width, face: card,
   };
 }
+
+function flyCheatToHand(activity: HTMLElement, from: DOMRect) {
+  const target = cardAnchor(activity, "hand-cheat", true);
+  if (!target || !target.width || !from.width || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const flying = target.face.cloneNode(true) as HTMLElement;
+  flying.classList.add("cheat-card-flight");
+  flying.setAttribute("aria-hidden", "true");
+  flying.style.width = `${target.width}px`;
+  activity.append(flying);
+  const hidden = target.face.animate([{ opacity: 0 }, { opacity: 0 }], { duration: 700 });
+  const flight = flying.animate(flightFrames(
+    { x: from.x + from.width / 2, y: from.y + from.height / 2 }, target,
+    Math.min(3, from.width / target.width), true,
+  ), { duration: 700, easing: "ease-in-out" });
+  void flight.finished.then(() => flying.remove(), () => flying.remove());
+  return () => { flight.cancel(); hidden.cancel(); flying.remove(); };
+}
+
+type FlightFace = Resource | { icon?: Element; color: string } | undefined;
+type PendingDiscard = MutableRefObject<{ rollId: number; sources: DiscardSources } | undefined>;
+type LandResource = (resource: Resource) => void;
+const cardFlightDuration = 1550;
 
 function animateCard(
   layer: HTMLElement, width: number, face: FlightFace, frames: Keyframe[],
@@ -247,7 +266,9 @@ function animateTransfer(
   }
 }
 
-export function ResourceFlights({ cardMovements, deferRollFeedback, consumeCardMovements, landResourceCard, cardLanded, pendingDiscard }: {
+export function CardFlights({ cheatDraftOpen, selectedCheat, cardMovements, deferRollFeedback, consumeCardMovements, landResourceCard, cardLanded, pendingDiscard }: {
+  cheatDraftOpen: boolean;
+  selectedCheat?: CheatId;
   cardMovements: CardFlight[];
   deferRollFeedback: boolean;
   consumeCardMovements: (revision: number) => void;
@@ -257,6 +278,20 @@ export function ResourceFlights({ cardMovements, deferRollFeedback, consumeCardM
 }) {
   const layerRef = useRef<HTMLDivElement>(null);
   const flights = useRef(new Map<number, Animation[]>());
+  const wasPickingCheat = useRef(cheatDraftOpen);
+
+  useLayoutEffect(() => {
+    const picked = wasPickingCheat.current && !cheatDraftOpen && selectedCheat;
+    wasPickingCheat.current = cheatDraftOpen;
+    if (!picked) return;
+    const activity = layerRef.current?.closest<HTMLElement>(".activity");
+    const overlay = activity?.querySelector<HTMLElement>(".cheat-draft-overlay");
+    const source = overlay?.hasAttribute("data-show-map")
+      ? overlay.querySelector(".cheat-map-toggle")
+      : overlay?.querySelector(`[data-cheat-offer="${picked}"]`);
+    if (activity && source) return flyCheatToHand(activity, source.getBoundingClientRect());
+  }, [cheatDraftOpen, selectedCheat]);
+
 
   useEffect(() => {
     const layer = layerRef.current;

@@ -1,12 +1,13 @@
 import { tradeReplyTargetsFor, visibleTradeOffers } from "../trading";
 import { allowedMatchActions } from "../turn/allowedMatchActions";
 import { visibleBoard } from "../../../../shared/board";
-import { dryStreakThreshold, emptyPlayerAwards, type MatchPlayer, type MatchSnapshot } from "../../../../shared/match";
+import { costs, emptyPlayerAwards, type MatchPlayer, type MatchSnapshot } from "../../../../shared/match";
 import { awardsForPlayers } from "../scoring/awards";
 import { buildOptions, buildSupply } from "../building";
 import { cardMovementFor, tradeMovementFor, type CardEffects } from "../cardEffects";
 import { developmentAvailabilityFor, developmentStepFor } from "../development";
-import { portBenefitsFor, type PortRules } from "../ports/portRules";
+import { rulesForPlayer } from "../playerRules";
+import type { MatchPolicy } from "../matchPolicy";
 import { resourceChoiceFor } from "../resources/resourceChoice";
 import { resourceBank } from "../resources/resourceBank";
 import { robberStepFor } from "../robber";
@@ -14,7 +15,7 @@ import { cardCounts, scoreBreakdown } from "../scoring/scoring";
 import { emptyHand, setupStep, waitingForTrade, type MatchState } from "../turn/turns";
 
 export function projectDefaultGameSnapshot(state: MatchState, ready: boolean, serverNow: number,
-  connectedPlayers: MatchPlayer[], portRules: PortRules, moveEffects?: CardEffects) {
+  connectedPlayers: MatchPlayer[], policy: MatchPolicy, moveEffects?: CardEffects) {
   const bank = resourceBank(state);
   const awards = awardsForPlayers(state);
   const board = visibleBoard(state.board);
@@ -22,24 +23,27 @@ export function projectDefaultGameSnapshot(state: MatchState, ready: boolean, se
   return (playerId = ""): MatchSnapshot => {
     const spectator = !playerId;
     const effects = spectator ? undefined : moveEffects;
-    const build = buildOptions(state, playerId, ready && !state.awaitingNewGame);
+    const rules = rulesForPlayer(state, playerId);
+    const build = buildOptions(policy, state, rules, ready && !state.awaitingNewGame);
     const robberStep = spectator ? null : robberStepFor(state, playerId);
     const developmentStep = spectator ? null : developmentStepFor(state, playerId, bank);
-    const developmentAvailability = spectator ? {} : developmentAvailabilityFor(state, playerId, serverNow, ready, bank);
-    const ports = portBenefitsFor(portRules, state, playerId);
+    const developmentAvailability = spectator ? {} : developmentAvailabilityFor(policy, state, playerId, serverNow, ready, bank);
+    const bankTerms = rules.bankTerms(policy.ports);
+    const prices = rules.costs;
     const resourceChoice = spectator ? undefined : resourceChoiceFor(state, playerId, bank);
 
     const tradeOffers = spectator ? [] : visibleTradeOffers(state, playerId);
-    const allowedActions = spectator ? {} : allowedMatchActions(state, playerId, ready, serverNow, {
+    const allowedActions = spectator ? {} : allowedMatchActions(policy, state, playerId, ready, serverNow, {
       build, robberStep, developmentStep, developmentAvailability, resourceChoice,
     });
 
-    const tradeReplyTargets = spectator ? {} : tradeReplyTargetsFor(state, playerId, ready, serverNow, tradeOffers);
+    const tradeReplyTargets = spectator || state.developmentPurchase ? {} : tradeReplyTargetsFor(state, playerId, ready, serverNow, tradeOffers);
     if (Object.values(tradeReplyTargets).some((targets) => targets?.replies.length)) allowedActions.replyTrade = true;
 
     return {
       type: "snapshot",
       spectator: spectator || undefined,
+      ...policy.hooks.snapshot(state, playerId, rules, build, !!allowedActions.build),
       playtestBots: state.playtestBots,
       allowedActions,
       tradeReplyTargets,
@@ -80,11 +84,11 @@ export function projectDefaultGameSnapshot(state: MatchState, ready: boolean, se
       ),
       takeTwoCards: effects?.takeTwo?.playerId === playerId ? effects.takeTwo.cards : undefined,
       resourceChoiceCards: effects?.resourceChoicePayouts?.[playerId],
-      dryStreak: !spectator && dryStreakThreshold(state.settings) ? state.dryStreaks?.[playerId] ?? 0 : undefined,
+      dryStreak: policy.dryStreakFor(state, playerId),
       resourceChoice,
       activityLog: state.activityLog ?? [],
-      bankTradeRates: ports.rates,
-      portUpgrades: ports.upgrades.length ? ports.upgrades : undefined,
+      bankTradeRates: bankTerms.rates,
+      portUpgrades: bankTerms.upgrades.length ? bankTerms.upgrades : undefined,
       setupPayouts: moveEffects?.setupPayouts,
       discoveryPayouts: moveEffects?.discoveryPayouts,
       gameStarted: moveEffects?.gameStarted,
@@ -93,18 +97,21 @@ export function projectDefaultGameSnapshot(state: MatchState, ready: boolean, se
       awaitingNewGame: state.awaitingNewGame,
       gameSetupDraft: state.gameSetupDraft,
       gameStartRevision: state.gameStartRevision,
-      setup: state.awaitingNewGame ? null : setupStep(state),
+      setup: state.awaitingNewGame ? null : setupStep(policy, state),
       seatCount: state.seatCount,
       buildings: state.buildings,
       roads: state.roads,
       settings: state.settings,
       winnerId: state.winnerId,
       hand: spectator ? emptyHand() : state.hands[playerId],
-      supply: spectator ? { road: 0, settlement: 0, city: 0 } : buildSupply(state, playerId),
+      ...(!spectator && prices !== costs && { buildCosts: prices }),
+      supply: spectator ? { road: 0, settlement: 0, city: 0 } : buildSupply(state, rules),
+      developmentPurchaseOptions: state.developmentPurchase?.playerId === playerId ? state.developmentPurchase.options : undefined,
       developmentCardsRemaining: state.deck.length,
-      ...build,
+      options: build.options,
+      canBuyDevelopment: build.canBuyDevelopment,
       buildPreview: !state.setup && state.players[state.activeSeat]?.id === playerId
-        ? buildOptions(state, playerId, ready, undefined, true).options : undefined,
+        ? buildOptions(policy, state, rules, ready, undefined, true).options : undefined,
     };
   };
 }

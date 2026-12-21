@@ -1,8 +1,10 @@
+import { enabledCheats } from "../game/cheatMode";
 import { recordActivity } from "../game/turn/activityLog";
-import { normalizeDefaultGameSettings } from "../game/modes/defaultGame";
+import { normalizeDefaultGameSettings, resolveDefaultGame } from "../game/modes/defaultGame";
 import { createBoard } from "../board/createBoard";
 import { findBoardLayout, getDefaultBoardLayout } from "../board/findBoardLayout";
 import { createMatch, emptyHand, type MatchState } from "../game/turn/turns";
+import { createMatchRandom, nextRandom } from "../game/random";
 import { botForDraftSlot, defaultMatchSettings, draftBotCount, isMatchBot, matchConfig, validSeatCount, type GameSetupChange, type MatchAction, type MatchPlayer, type MatchSettings } from "../../../shared/match";
 
 export const matchLifetimeMs = 2 * 60 * 60 * 1000;
@@ -16,7 +18,7 @@ export function parseNewGameAction(command: { type: unknown }): MatchAction | un
   if (command.type === "newGame" && "settings" in command) {
     if (!command.settings || typeof command.settings !== "object") return;
     const settings = normalizeDefaultGameSettings({ turnSeconds: defaultMatchSettings.turnSeconds, ...command.settings });
-    if (!settings) return;
+    if (!settings || settings.cheatMode && enabledCheats(settings).length < 3) return;
     const seatCount = "seatCount" in command ? command.seatCount : undefined;
     if (seatCount !== undefined && !validSeatCount(seatCount)) return;
     const seatPlayerIds = "seatPlayerIds" in command ? command.seatPlayerIds : undefined;
@@ -34,21 +36,28 @@ export function parseNewGameAction(command: { type: unknown }): MatchAction | un
 
 export function parseGameSetupChange(command: { type: unknown }): MatchAction | undefined {
   if (!("change" in command) || !command.change || typeof command.change !== "object" || Array.isArray(command.change)) return;
-  const { settings, seatCount, seatLineup, previewCheats, previewKnights, previewAssignment } = command.change as GameSetupChange;
+  const { settings, replaceSettings, seatCount, seatLineup, previewCheats, previewKnights, previewAssignment } = command.change as GameSetupChange;
   if (settings !== undefined && (!settings || typeof settings !== "object" || Array.isArray(settings))) return;
+  if (replaceSettings !== undefined && typeof replaceSettings !== "boolean") return;
   if (seatCount !== undefined && !validSeatCount(seatCount)) return;
   if (seatLineup !== undefined && !validLineup(seatLineup)) return;
   if (previewCheats !== undefined && typeof previewCheats !== "boolean") return;
   if (previewKnights !== undefined && typeof previewKnights !== "boolean") return;
   if (previewAssignment !== undefined && previewAssignment !== "random" && previewAssignment !== "choose") return;
-  return { type: "updateGameSetup", change: { settings, seatCount, seatLineup, previewCheats, previewKnights, previewAssignment } };
+  const draftFields = { seatCount, seatLineup, previewCheats, previewKnights, previewAssignment };
+  if (replaceSettings) {
+    if (!settings || !normalizeDefaultGameSettings(settings)) return;
+    return { type: "updateGameSetup", change: { ...draftFields, settings, replaceSettings: true } };
+  }
+  return { type: "updateGameSetup", change: { ...draftFields, settings } };
 }
 
 export function updateGameSetup(state: MatchState, change: GameSetupChange, roster?: MatchPlayer[]) {
   const previous = state.gameSetupDraft ?? {};
   const draft = { ...previous, revision: (previous.revision ?? 0) + 1 };
   if (change.settings) {
-    const merged = { ...(previous.settings ?? state.settings), ...change.settings };
+    // Presets replace settings so optional additions are only included when explicitly enabled.
+    const merged = change.replaceSettings ? change.settings : { ...(previous.settings ?? state.settings), ...change.settings };
     const settings = normalizeDefaultGameSettings(merged);
     if (!settings) return false;
     draft.settings = { ...settings, portCityOneToOne: merged.portCityOneToOne };
@@ -91,7 +100,9 @@ export function restartMatch(state: MatchState, settings: MatchSettings, seatCou
     ? getDefaultBoardLayout()
     : findBoardLayout(settings.mapId);
   if (!selectedLayout) return;
-  const next = createMatch(createBoard(selectedLayout), settings, seatCount);
+  // The board, dice, decks, and every later random outcome come from one seed for the whole game.
+  const random = createMatchRandom();
+  const next = createMatch(createBoard(selectedLayout, () => nextRandom(random)), settings, seatCount, random);
   next.godMode = state.godMode;
   next.playtestBots = state.playtestBots;
   next.expiresAt = Date.now() + matchLifetimeMs;
@@ -108,5 +119,6 @@ export function restartMatch(state: MatchState, settings: MatchSettings, seatCou
     next.hands[id] = emptyHand();
     next.lastTradeOfferRevision[id] = state.revision;
   }
+  if (!resolveDefaultGame(settings).policy.hooks.start(next, Date.now())) return;
   return next;
 }

@@ -1,0 +1,310 @@
+.setup-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.setup-summary-chip {
+  padding: 0.2rem 0.6rem;
+  border: 1px solid var(--setup-border);
+  border-radius: 999px;
+  background: var(--setup-surface-deep);
+  color: var(--dark-text);
+  font: inherit;
+  font-size: 0.82rem;
+  cursor: pointer;
+}
+
+.setup-summary-chip[data-muted] {
+  border-style: dashed;
+  color: var(--dark-muted-text);
+}
+
+.new-game-dialog :is(.new-game-settings, .game-rules) {
+  scroll-margin-block-start: 0.5rem;
+}
+
+/* Presets */
+.preset-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr));
+  gap: 0.4rem;
+}
+
+.preset-card {
+  display: grid;
+  align-content: start;
+  gap: 0.15rem;
+  padding: 0.45rem 0.6rem;
+  border: 1px solid var(--setup-border);
+  border-radius: 0.5rem;
+  background: var(--setup-surface-deep);
+  color: var(--dark-text);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.preset-card span {
+  color: var(--dark-muted-text);
+  font-size: 0.78rem;
+}
+
+.preset-card-highlights {
+  color: var(--accent-gold);
+  font-size: 0.75rem;
+}
+
+.preset-card[aria-pressed="true"] {
+  border-color: var(--accent-gold);
+  box-shadow: var(--highlight-glow);
+}
+
+.preset-card[aria-pressed="true"] strong {
+  color: var(--accent-gold);
+}
+
+/* Maps */
+.new-game-dialog .map-picker label {
+  justify-items: center;
+}
+
+.map-picker-name {
+  max-inline-size: 100%;
+  padding-block-end: 0.15rem;
+  overflow: hidden;
+  font-size: 0.75rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.map-picker label:has(input:checked) .map-picker-name {
+  color: var(--accent-gold);
+}
+
+/* Compact setting rows */
+.setting-group {
+  display: grid;
+  gap: 0.2rem;
+}
+
+.setting-group-title {
+  margin: 0.35rem 0 0;
+  color: var(--dark-muted-text);
+  font-size: 0.75rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.setting-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 1.6rem;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.new-game-dialog .setting-row-control {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(4.5rem, 1.15fr) 3.4rem;
+  align-items: center;
+  gap: 0.6rem;
+  min-block-size: 1.9rem;
+}
+
+.setting-row-label {
+  font-size: 0.9rem;
+  line-height: 1.15;
+}
+
+.setting-row[data-changed] .setting-row-label::after {
+  content: "";
+  display: inline-block;
+  inline-size: 0.4rem;
+  block-size: 0.4rem;
+  margin-inline-start: 0.35rem;
+  border-radius: 50%;
+  background: var(--accent-gold);
+  vertical-align: middle;
+}
+
+.setting-row-control:has(input:focus-visible) .setting-row-label {
+  text-decoration: underline;
+}
+
+.setting-row-value {
+  color: var(--accent-gold);
+  font-variant-numeric: tabular-nums;
+  text-align: start;
+  white-space: nowrap;
+}
+
+.setting-row-value small {
+  color: var(--dark-muted-text);
+  font-size: 0.75rem;
+}
+
+.setting-row-reset {
+  inline-size: 1.6rem;
+  block-size: 1.6rem;
+  padding: 0;
+  border: 1px solid var(--setup-border);
+  border-radius: 50%;
+  background: var(--setup-surface-deep);
+  color: var(--accent-gold);
+  font: inherit;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.setting-row-reset:disabled {
+  visibility: hidden;
+}
+
+.new-game-rules .new-game-extra-settings > summary {
+  padding: 0.35rem 0;
+}
+
+.new-game-changed-count {
+  margin-inline-start: 0.5rem;
+  color: var(--accent-gold);
+  font-size: 0.8rem;
+  font-weight: 400;
+}
+
+/* Cheat Mode */
+.cheat-offer-mode {
+  display: inline-flex;
+  justify-self: start;
+  max-inline-size: 100%;
+  padding: 0.15rem;
+  border: 1px solid var(--setup-border);
+  border-radius: 999px;
+  background: var(--setup-surface-deep);
+}
+
+.new-game-dialog .cheat-offer-mode label {
+  display: block;
+  padding: 0.25rem 0.7rem;
+  border-radius: 999px;
+  cursor: pointer;
+  text-align: center;
+}
+
+.cheat-offer-mode input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.cheat-offer-mode label:has(input:checked) {
+  background: var(--accent-gold);
+  color: var(--setup-surface-deep);
+  font-weight: 700;
+}
+
+.cheat-offer-mode label:has(input:focus-visible) {
+  outline: 2px solid var(--accent-gold);
+  outline-offset: 2px;
+}
+
+.cheat-chip-count {
+  color: var(--dark-muted-text);
+}
+
+.cheat-chip-count[data-short] {
+  color: var(--accent-gold);
+  font-weight: 700;
+}
+
+.cheat-chip-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(max(min(100%, 7.25rem), calc((100% - 3 * 0.35rem) / 4)), 1fr));
+  gap: 0.35rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.new-game-dialog .cheat-chip {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  block-size: 100%;
+  box-sizing: border-box;
+  padding: 0.25rem 0.45rem 0.25rem 0.3rem;
+  border: 1px solid var(--setup-inset-border);
+  border-radius: 0.45rem;
+  line-height: 1.15;
+  cursor: pointer;
+  opacity: 0.55;
+}
+
+.cheat-chip input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.cheat-chip .cheat-icon {
+  inline-size: 1.75rem;
+  block-size: 1.75rem;
+  filter: grayscale(1);
+}
+
+.new-game-dialog .cheat-chip:has(input:checked) {
+  border-color: var(--accent-gold);
+  background: var(--setup-surface-deep);
+  opacity: 1;
+}
+
+.cheat-chip:has(input:checked) .cheat-icon {
+  filter: none;
+}
+
+.cheat-chip:has(input:focus-visible) {
+  outline: 2px solid var(--accent-gold);
+  outline-offset: 2px;
+}
+
+.game-rule-cheat-list li strong {
+  color: var(--accent-gold);
+}
+
+/* Sticky start bar */
+.new-game-start-bar {
+  position: sticky;
+  inset-block-end: calc(-1 * var(--new-game-padding));
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.4rem 0.75rem;
+  margin: 0 calc(-1 * var(--new-game-padding)) calc(-1 * var(--new-game-padding));
+  padding: 0.55rem var(--new-game-padding);
+  border-block-start: 1px solid var(--setup-inset-border);
+  background: var(--setup-surface-deep);
+}
+
+.new-game-start-status {
+  flex: 1 1 10rem;
+  color: var(--accent-gold);
+  font-size: 0.88rem;
+}
+
+@media (hover: hover) {
+  .setup-summary-chip:hover,
+  .preset-card:enabled:hover,
+  .new-game-dialog .cheat-chip:has(input:enabled):hover,
+  .setting-row-reset:enabled:hover {
+    border-color: var(--accent-gold);
+    box-shadow: var(--highlight-glow);
+  }
+
+  .new-game-dialog .cheat-chip:has(input:enabled):hover {
+    opacity: 1;
+  }
+}

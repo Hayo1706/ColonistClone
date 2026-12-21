@@ -43,3 +43,24 @@ export function tradeMovementFor(trade: CardEffects["trade"], playerId: string):
     return { type: "trade", otherPlayerId: trade.playerId, give: trade.receive, receive: trade.give };
   }
 }
+
+// Combine the effects of several transitions applied in one step. Lists join and per-player cards add up.
+export function mergeCardEffects(first: CardEffects | undefined, next: CardEffects): CardEffects {
+  if (!first) return next;
+  const merged: CardEffects = { ...first, ...next };
+  for (const key of ["setupPayouts", "discoveryPayouts", "takeAllMovements"] as const) {
+    if (first[key] && next[key]) merged[key] = [...first[key], ...next[key]] as never;
+  }
+  if (first.resourceChoicePayouts && next.resourceChoicePayouts) {
+    const payouts: Record<string, ResourceCounts> = { ...first.resourceChoicePayouts };
+    for (const [playerId, cards] of Object.entries(next.resourceChoicePayouts)) {
+      const total = { ...payouts[playerId] };
+      for (const [resource, count] of Object.entries(cards) as [keyof ResourceCounts, number][]) {
+        total[resource] = (total[resource] ?? 0) + count;
+      }
+      payouts[playerId] = total;
+    }
+    merged.resourceChoicePayouts = payouts;
+  }
+  return merged;
+}

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { copiesPerResource, resourceTypes, type Resource } from "../../../../shared/board";
 import {
   resourceCount, type DevelopmentAvailability, type PlayableDevelopmentCard, type PrivateHand, type ResourceCounts,
-  type ResourceDevelopmentCard,
+  type ResourceDevelopmentCard, type MatchSnapshot,
 } from "../../../../shared/match";
 import { selectedResource, validResourceSelection } from "../../../../shared/resourceSelection";
 import { PlayerHand } from "./PlayerHand";
@@ -12,6 +12,9 @@ export type DiscardSources = Partial<Record<Resource, DOMRectReadOnly>>;
 export type ResourcePick = { id: string; kind: "discard" | "gold" | "dryStreak" | "portPriority" | "portAndGold" | ResourceDevelopmentCard; required: number };
 type PickerProps = {
   hand: PrivateHand;
+  cheat?: MatchSnapshot["yourCheat"];
+  cheatReady?: boolean;
+  completedRounds?: number;
   request?: ResourcePick;
   enabled: boolean;
   confirm: (cards: ResourceCounts, sources: DiscardSources) => void;
@@ -54,6 +57,7 @@ export function ResourcePicker({ request, ...props }: PickerProps) {
   return shown
     ? <ResourcePickerSession key={shown.id} {...props} request={shown} closing={!request} />
     : <PlayerHand hand={handWithoutSelection(props.hand, props.tradeGive)}
+        cheat={props.cheat} cheatReady={props.cheatReady} completedRounds={props.completedRounds}
         playDevelopment={props.playDevelopment} developmentAvailability={props.developmentAvailability}
         pickResource={props.tradeResource} resourceActionLabel="Offer">
         {props.children}
@@ -61,7 +65,7 @@ export function ResourcePicker({ request, ...props }: PickerProps) {
 }
 
 function ResourcePickerSession({
-  hand, request, enabled, confirm, playDevelopment, developmentAvailability, bank, tradeResource, tradeGive, children, closing,
+  hand, cheat, cheatReady, completedRounds, request, enabled, confirm, playDevelopment, developmentAvailability, bank, tradeResource, tradeGive, children, closing,
 }:
   Omit<PickerProps, "request"> & { request: ResourcePick; closing: boolean }) {
   const { kind, required } = request;
@@ -101,7 +105,7 @@ function ResourcePickerSession({
   }
 
   return (
-    <PlayerHand hand={visibleHand} pickResource={closing ? tradeResource : isDiscard ? pick : undefined}
+    <PlayerHand hand={visibleHand} cheat={cheat} cheatReady={cheatReady} completedRounds={completedRounds} pickResource={closing ? tradeResource : isDiscard ? pick : undefined}
       hideResourceTooltips={isDiscard}
       canPick={closing ? undefined : () => canSelect && total < required} resourceActionLabel={closing ? "Offer" : undefined}
       playDevelopment={playDevelopment} developmentAvailability={developmentAvailability}>
