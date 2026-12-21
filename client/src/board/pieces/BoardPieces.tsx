@@ -1,6 +1,6 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
-import { samePosition, terrains, tileMatchesRoll, type Board, type BoardPosition } from "../../../../shared/board";
+import { samePosition, startingRobberTile, terrains, tileMatchesRoll, type Board, type BoardPosition } from "../../../../shared/board";
 import { boardGraph, tileVertices, type BoardEdge, type Vertex } from "../../../../shared/boardGraph";
 import type { BuildKind, MatchSnapshot } from "../../../../shared/match";
 import { getBoardView, type BoardCamera } from "../rendering/drawBoard";
@@ -269,6 +269,7 @@ export const BoardPieces = memo(function BoardPieces({ board, width, height, top
   }, [touchPreviewActive]);
 
   const pulseTotal = pulseRoll?.roll?.total;
+  const robberTile = snapshot.robber === undefined ? startingRobberTile(board) : snapshot.robber;
 
   return (
     <div className="board-pieces" ref={layer}
@@ -284,6 +285,9 @@ export const BoardPieces = memo(function BoardPieces({ board, width, height, top
           style={{ left, top }}>
           {tile.productionNumber !== undefined && <span className="board-production-shade"
             data-visible={rolled || undefined} style={{ width: scale * 1.89 }} />}
+          {tile.productionNumber !== undefined && !tile.fogged && samePosition(tile, robberTile) && (
+            <span className="board-robber-shade" style={{ width: scale * 1.89 }} />
+          )}
           {placement && tileVertices(tile).some(({ id }) => id === placement) && (
             <span className="board-placement-shade" style={{ width: scale * 1.89 }} />
           )}
@@ -292,8 +296,13 @@ export const BoardPieces = memo(function BoardPieces({ board, width, height, top
       {pulseRoll && pulseTotal !== undefined && pulseRoll.board.tiles.filter((tile) =>
         tileMatchesRoll(tile, pulseTotal, pulseRoll.robber)).map((tile) => {
         const { x, y } = hexCenter(tile);
-        return <span key={`pulse:${pulseRoll.turn}:${tile.q},${tile.r}`} className="board-roll-pulse" aria-hidden="true"
-          style={{ left: originX + x * scale, top: originY + y * scale, width: scale * 1.86 }} />;
+        const key = `${pulseRoll.turn}:${tile.q},${tile.r}`;
+        const left = originX + x * scale;
+        const top = originY + y * scale;
+        return <span key={`pulse:${key}`} className="board-tile-anchor" aria-hidden="true" style={{ left, top }}>
+          <span className="board-roll-pulse" style={{ left: 0, top: 0, width: scale * 1.86 }} />
+          <span className="board-roll-token" />
+        </span>;
       })}
       {roads.map(({ edge, ownerId }) => {
         const segment = edges.get(edge);

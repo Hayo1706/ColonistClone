@@ -9,10 +9,10 @@
 .board-robber .robber-pawn::before {
   content: "";
   position: absolute;
-  inset: auto 8% 2%;
-  block-size: 15%;
+  inset: auto 4% 0;
+  block-size: 18%;
   border-radius: 50%;
-  background: #30221d;
+  background: radial-gradient(closest-side, #1d140fcc, #1d140f66 60%, #1d140f00);
 }
 
 .robber-pawn > .robber-pawn-art {

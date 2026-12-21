@@ -13,14 +13,17 @@
   place-items: center;
   min-block-size: 0;
   isolation: isolate;
-  background: #075c95;
+  /* Playful wave marks over water that is lit in the middle and deepens toward the edges. */
+  --board-sea:
+    radial-gradient(ellipse at 50% 45%, #1584c2, #0b6ca6 45%, #075a91 80%, #064f81);
+  background: var(--board-sea);
 }
 
 .board-entrance-cover {
   position: absolute;
   inset: 0;
   z-index: 1;
-  background: #075c95;
+  background: var(--board-sea);
   opacity: 0;
   pointer-events: none;
 }
@@ -59,6 +62,14 @@
 
 .board-viewport[data-panning="true"], .board-viewport[data-panning="true"] .board-target {
   cursor: grabbing;
+}
+
+.board-sea-waves {
+  /* One wave tile of overhang covers the viewport at any shift. */
+  position: absolute;
+  inset: -230px -300px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='230'%3E%3Cg fill='none' stroke='%23bfe8ff' stroke-width='2.4' stroke-linecap='round' stroke-opacity='.14'%3E%3Cpath d='M22 38q7-7 14 0t14 0'/%3E%3Cpath d='M176 72q7-7 14 0t14 0t14 0'/%3E%3Cpath d='M92 148q6-6 12 0'/%3E%3Cpath d='M232 186q7-7 14 0t14 0'/%3E%3Cpath d='M40 206q6-6 12 0t12 0'/%3E%3C/g%3E%3C/svg%3E") 0 0 / 300px 230px;
+  pointer-events: none;
 }
 
 .board-scene {
@@ -204,15 +215,48 @@
 .board-roll-pulse {
   background: #ffe294;
   opacity: 0;
-  animation: board-roll-pulse 320ms ease-out 140ms;
+  animation: board-roll-pulse 600ms ease-in-out 140ms;
 }
 
 @keyframes board-roll-pulse {
-  32% { opacity: 0.62; }
+  35% { opacity: 0.32; }
+}
+
+/* The robber's tile stays dimmed so blocked production is easy to spot. */
+.board-robber-shade {
+  position: absolute;
+  inset: 0 auto auto 0;
+  aspect-ratio: 1;
+  transform: translate(-50%, -50%);
+  clip-path: polygon(50% 0%, 93.3% 25%, 93.3% 75%, 50% 100%, 6.7% 75%, 6.7% 25%);
+  background: rgb(30 34 52 / 30%);
+  animation: placement-shade-in 300ms ease-in-out;
+}
+
+/* A soft glow around the rolled number token drawn on the canvas: 0.66 hex radii wide,
+   0.27 below the tile centre. */
+.board-roll-token {
+  position: absolute;
+  left: 0;
+  top: calc(var(--board-hex-radius) * 0.27);
+  inline-size: calc(var(--board-hex-radius) * 0.66);
+  aspect-ratio: 1;
+  border-radius: calc(var(--board-hex-radius) * 0.12);
+  box-shadow: 0 0 0 calc(var(--board-hex-radius) * 0.02) #ffe9a8b3,
+    0 0 calc(var(--board-hex-radius) * 0.14) #ffd25a66;
+  translate: -50% -50%;
+  opacity: 0;
+  pointer-events: none;
+  animation: board-roll-token 1400ms ease-in-out 140ms;
+}
+
+@keyframes board-roll-token {
+  35%, 60% { opacity: 1; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .board-roll-pulse, .board-placement-shade { animation: none; }
+  .board-roll-pulse, .board-placement-shade, .board-robber-shade { animation: none; }
+  .board-roll-token { display: none; }
   .board-production-shade { transition: none; }
 }
 
@@ -225,17 +269,11 @@
   --road-thickness: 0px;
   block-size: var(--road-thickness);
   border: calc(var(--road-thickness) / 8) solid #4a2632;
-  background: linear-gradient(to bottom, currentColor 0 66%,
-    color-mix(in srgb, currentColor 79%, #542732) 66%);
+  background:
+    linear-gradient(to bottom, #fff5 0, #fff0 30%),
+    linear-gradient(to bottom, currentColor 0 66%,
+      color-mix(in srgb, currentColor 72%, #2d1520) 66%);
   box-shadow: 0 1px 2px #251c214d;
-}
-
-.board-road::after {
-  content: "";
-  position: absolute;
-  inset: 50% 7% auto;
-  border-top: calc(var(--road-thickness) / 4) solid #35212a;
-  transform: translateY(-50%);
 }
 
 .board-road {
@@ -248,6 +286,42 @@
 
 .board-building {
   aspect-ratio: 1;
+}
+
+/* A soft contact shadow grounds each building on the tile rim. */
+.board-building::before {
+  content: "";
+  position: absolute;
+  inset: 78% -6% -10%;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, #1a0f1438, #1a0f1400);
+}
+
+/* Board buildings get a lit front, a shaded side and a glint on the roof.
+   The same icon stays flat in the player panels. */
+.board-building .building-icon--settlement::before {
+  background:
+    linear-gradient(to bottom, #0000 60%, #1a0f1412),
+    linear-gradient(to right,
+      color-mix(in srgb, currentColor 80%, #542732) 0 48.5%,
+      var(--settlement-line) 48.5% 51.5%,
+      color-mix(in srgb, currentColor 92%, #fff4d6) 51.5% 62%, currentColor 80%);
+}
+
+.board-building .settlement-gable::before {
+  background:
+    radial-gradient(ellipse at 50% 40%, #fff3 0, #fff0 45%),
+    linear-gradient(to bottom, color-mix(in srgb, currentColor 88%, #f4d781), currentColor 85%);
+}
+
+.board-building .building-icon--city::before {
+  background:
+    linear-gradient(var(--castle-line) 0 0) 20% 39% / 6% 16% no-repeat,
+    linear-gradient(var(--castle-line) 0 0) 80% 39% / 6% 16% no-repeat,
+    linear-gradient(to right, #fff2, #fff0 35%, #0000 65%, #1a0f1418),
+    linear-gradient(to bottom, color-mix(in srgb, currentColor 81%, #f4d781) 0 25%,
+      var(--castle-line) 25% 28%, color-mix(in srgb, currentColor 95%, #fff4d6) 28%, currentColor 60%,
+      color-mix(in srgb, currentColor 75%, var(--castle-line)) 74%);
 }
 
 .board-target {

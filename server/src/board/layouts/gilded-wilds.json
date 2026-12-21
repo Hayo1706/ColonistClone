@@ -1,6 +1,7 @@
 {
   "name": "Gilded Wilds",
-  "description": "Explore a sprawling, port-free wilderness in search of gold.",
+  "description": "A ring of land circles a fog-covered heart where gold waits to be found, with ports around the outer coast.",
+  "randomDeserts": 1,
   "labelModifiers": {
     "interior": {
       "minimum": {
@@ -12,6 +13,13 @@
     [
       null,
       null,
+      {"type": "ship"},
+      {"type": "land"},
+      {"type": "land"},
+      {"type": "ship"}
+    ],
+    [
+      null,
       {"type": "land"},
       {"type": "land"},
       {"type": "land"},
@@ -22,47 +30,24 @@
       null,
       {"type": "land"},
       {"type": "land"},
-      {"type": "land"},
-      {"type": "land"},
+      {"type": "land", "fog": true, "labels": ["interior"]},
+      {"type": "land", "fog": true, "labels": ["interior"]},
       {"type": "land"},
       {"type": "land"}
+    ],
+    [
+      {"type": "ship"},
+      {"type": "land"},
+      {"type": "land", "fog": true, "labels": ["interior"]},
+      {"type": "land", "fog": true, "labels": ["interior"]},
+      {"type": "land", "fog": true, "labels": ["interior"]},
+      {"type": "land"},
+      {"type": "ship"}
     ],
     [
       null,
       {"type": "land"},
       {"type": "land"},
-      {"type": "land"},
-      {"type": "land", "fog": true, "labels": ["interior"]},
-      {"type": "land"},
-      {"type": "land"},
-      {"type": "land"}
-    ],
-    [
-      {"type": "land"},
-      {"type": "land"},
-      {"type": "land", "fog": true, "labels": ["interior"]},
-      {"type": "land", "fog": true, "labels": ["interior"]},
-      {"type": "land", "fog": true, "labels": ["interior"]},
-      {"type": "land", "fog": true, "labels": ["interior"]},
-      {"type": "land"},
-      {"type": "land"}
-    ],
-    [
-      {"type": "land"},
-      {"type": "land"},
-      {"type": "land"},
-      {"type": "land", "fog": true, "labels": ["interior"]},
-      {"type": "land", "fog": true, "labels": ["interior"]},
-      {"type": "land", "fog": true, "labels": ["interior"]},
-      {"type": "land"},
-      {"type": "land"},
-      {"type": "land"}
-    ],
-    [
-      {"type": "land"},
-      {"type": "land"},
-      {"type": "land", "fog": true, "labels": ["interior"]},
-      {"type": "land", "fog": true, "labels": ["interior"]},
       {"type": "land", "fog": true, "labels": ["interior"]},
       {"type": "land", "fog": true, "labels": ["interior"]},
       {"type": "land"},
@@ -73,28 +58,16 @@
       {"type": "land"},
       {"type": "land"},
       {"type": "land"},
-      {"type": "land", "fog": true, "labels": ["interior"]},
-      {"type": "land"},
-      {"type": "land"},
-      {"type": "land"}
-    ],
-    [
-      null,
-      {"type": "land"},
-      {"type": "land"},
-      {"type": "land"},
-      {"type": "land"},
       {"type": "land"},
       {"type": "land"}
     ],
     [
       null,
       null,
+      {"type": "ship"},
       {"type": "land"},
       {"type": "land"},
-      {"type": "land"},
-      {"type": "land"},
-      {"type": "land"}
+      {"type": "ship"}
     ]
   ]
 }

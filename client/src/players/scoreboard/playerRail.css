@@ -62,10 +62,11 @@
   align-content: center;
   block-size: var(--rail-dock-height);
   padding-block: 0;
-  background: var(--rail-section-surface);
+  background: var(--hud-surface);
   color: var(--rail-text);
   border-color: var(--rail-divider);
   border-radius: 0.55rem;
+  box-shadow: var(--panel-shading);
 }
 
 .activity[data-player-rail] :is(.match-footer .player-hand, .rail-build .build-supply) > .card-row {
@@ -102,7 +103,7 @@
 
 .activity[data-player-rail] .rail-section.rail-settings {
   block-size: var(--rail-settings-height);
-  background: linear-gradient(var(--hud-inset), var(--hud-inset)), var(--rail-section-surface);
+  background: linear-gradient(var(--hud-inset), var(--hud-inset)), var(--hud-surface);
 }
 
 .activity[data-player-rail] .rail-settings .match-settings-trigger {
@@ -130,8 +131,9 @@
   flex: none;
   border: 1px solid var(--rail-divider);
   border-radius: 0.55rem;
-  background: var(--rail-section-surface);
+  background: var(--hud-surface);
   color: var(--rail-text);
+  box-shadow: var(--panel-shading);
 }
 
 .activity[data-player-rail] .rail-section {
@@ -267,7 +269,7 @@
   scrollbar-width: thin;
   border: 0;
   border-radius: inherit;
-  background: var(--rail-section-surface);
+  background: transparent;
   pointer-events: auto;
 }
 
@@ -292,6 +294,7 @@
   border: 0;
   border-radius: 0;
   background: transparent;
+  box-shadow: none;
   color: var(--rail-text);
 }
 
@@ -299,7 +302,8 @@
   content: "";
   position: absolute;
   inset: auto 1.15rem 0 0.65rem;
-  border-block-end: 1px solid var(--hud-border);
+  border-block-end: 1px solid #a68a4566;
+  box-shadow: 0 1px 0 #fff8d84d;
   pointer-events: none;
 }
 
@@ -316,7 +320,7 @@
   inset: 0 0 auto auto;
   inline-size: var(--track-width);
   block-size: 100%;
-  background: #806948;
+  background: var(--wood);
   pointer-events: none;
 }
 
@@ -468,8 +472,9 @@
 .activity[data-player-rail] :is(.turn-status, .match-turn-bar .match-end-turn) {
   border-color: var(--rail-divider);
   border-radius: 0.55rem;
-  background: var(--rail-section-surface);
+  background: var(--hud-surface);
   color: var(--rail-text);
+  box-shadow: var(--panel-shading);
   font-size: 0.9rem;
   font-weight: 650;
 }
@@ -484,7 +489,7 @@
 }
 
 .player-rail-clock .turn-timer::before {
-  background: linear-gradient(#fff3a0, #fff3a0) var(--rail-fill-origin, top) / 100% calc(100% * var(--rail-progress)) no-repeat #806948;
+  background: linear-gradient(#fff3a0, #fff3a0) var(--rail-fill-origin, top) / 100% calc(100% * var(--rail-progress)) no-repeat var(--wood);
   transition: background-size 100ms linear;
 }
 

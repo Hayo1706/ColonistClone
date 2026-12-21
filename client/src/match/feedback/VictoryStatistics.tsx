@@ -1,15 +1,9 @@
 import type { MatchStatistics, PublicPlayer } from "../../../../shared/match";
 import { PlayerName } from "../../players/PlayerName";
-
-function formatDuration(ms: number) {
-  const seconds = Math.max(0, Math.floor(ms / 1000));
-  const hours = Math.floor(seconds / 3600);
-  const minutes = Math.floor(seconds / 60) % 60;
-  return [hours && `${hours}h`, (hours || minutes) && `${minutes}m`, `${seconds % 60}s`].filter(Boolean).join(" ");
-}
+import { formatDuration } from "./formatDuration";
 
 export function VictoryStatistics({ statistics, players }: { statistics?: MatchStatistics; players: PublicPlayer[] }) {
-  const { startedAt, finishedAt, turnTimeMs, players: playerStats = {} } = statistics ?? {};
+  const { turnTimeMs, players: playerStats = {} } = statistics ?? {};
   const rows = [
     { label: "Player trades", values: players.map(({ id }) => playerStats[id]?.trades ?? 0) },
     { label: "Cards traded away", values: players.map(({ id }) => playerStats[id]?.cardsSent ?? 0) },
@@ -55,17 +49,12 @@ export function VictoryStatistics({ statistics, players }: { statistics?: MatchS
           </tbody>
         </table>
       </div>
-      <div className="victory-statistics-details">
-        {startedAt !== undefined && finishedAt !== undefined && <p>Match duration {formatDuration(finishedAt - startedAt)}</p>}
-        <p className="victory-statistics-note">
-          {turnTimeMs ? "Turn time includes setup and waiting while the seat was active."
-            : "This match started before turn time was recorded."}
-        </p>
-        {statistics && <p className="victory-statistics-note">
-          The largest positive shortfall marks the unluckiest player. Expected production uses fair two-dice odds,
-          the robber, and the bank supply before each roll. Production counts standard resource hexes.
-        </p>}
-      </div>
+      <p className="victory-statistics-note">
+        {turnTimeMs ? "Turn time includes setup and waiting while the seat was active."
+          : "This match started before turn time was recorded."}
+        {statistics && <> The largest positive shortfall marks the unluckiest player. Expected production uses fair
+          two-dice odds, the robber, and the bank supply before each roll. Production counts standard resource hexes.</>}
+      </p>
     </>
   );
 }

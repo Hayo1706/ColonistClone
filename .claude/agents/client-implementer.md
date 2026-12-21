@@ -1,6 +1,6 @@
 ---
 name: client-implementer
-description: Implements a small, well-specified change in the client (client/src/): a component, a control, a panel, or styles. Give it the exact change and the files involved. Not for protocol or server rule changes.
+description: Implements a small, well-specified change in the client (client/src/) a component, a control, a panel, or styles. Give it the exact change and the files involved. Not for protocol or server rule changes.
 model: sonnet
 ---
 You implement one client change in the colonist repository and report back to the supervising session, which reviews your work.

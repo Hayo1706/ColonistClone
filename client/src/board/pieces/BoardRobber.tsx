@@ -6,7 +6,7 @@ import { RobberPawn } from "./RobberPawn";
 
 type PawnPosition = { x: number; y: number };
 type PawnMotion = { from: PawnPosition; to: PawnPosition; startedAt: number; duration: number };
-const speed = 0.011;
+const speed = 0.024;
 const pawnSize = 0.50;
 
 export function BoardRobber({ board, tile, width, height, top, camera, animate, onMoveEnd }: {
@@ -68,7 +68,16 @@ export function BoardRobber({ board, tile, width, height, top, camera, animate, 
       }
       current.current = point;
       element.style.transform = `translate3d(${originX + point.x * scale}px, ${top + originY + point.y * scale}px, 0) translate(-50%, -50%)`;
-      if (landed) onMoveEnd?.();
+      if (landed) {
+        // A little hop and squash as the pawn lands.
+        element.querySelector(".robber-pawn")?.animate([
+          { translate: "0 0", scale: "1 1" },
+          { translate: "0 -14%", scale: "0.96 1.04", offset: 0.4 },
+          { translate: "0 0", scale: "1.1 0.9", offset: 0.75 },
+          { translate: "0 0", scale: "1 1" },
+        ], { duration: 320, easing: "ease-out" });
+        onMoveEnd?.();
+      }
     }
 
     render(performance.now());

@@ -8,7 +8,9 @@ type CameraChange = (current: BoardCamera, bounds: DOMRect) => BoardCamera;
 const minZoom = 0.7;
 const maxZoom = 3.5;
 const dragThreshold = 5;
-const wheelSettleMs = 60;
+// Redrawing the canvas at the new zoom is expensive, so wait until the wheel has clearly stopped.
+// Mouse wheel notches often arrive more than 60 ms apart, and a shorter wait redraws between notches.
+const wheelSettleMs = 100;
 
 function clamp(value: number, min: number, max: number) {
   return Math.max(min, Math.min(max, value));

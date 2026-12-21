@@ -9,6 +9,13 @@ import { useBoardCamera } from "./useBoardCamera";
 import { hexCenter } from "./rendering/hexGeometry";
 import "./hex-board.css";
 
+// Matches the wave tile size in hex-board.css.
+const waveTile = { width: 300, height: 230 };
+
+function wrapWave(offset: number, period: number) {
+  return offset - Math.round(offset / period) * period;
+}
+
 export function HexBoard({ board, rolledNumber, pieces, robberLanded, openTrade }: {
   board: Board;
   rolledNumber?: number;
@@ -17,7 +24,8 @@ export function HexBoard({ board, rolledNumber, pieces, robberLanded, openTrade 
   openTrade?: () => void;
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const [size, setSize] = useState({ width: 0, height: 0, frameHeight: 0, frameTop: 0, pixelRatio: 1 });
+  const [size, setSize] = useState({ width: 0, height: 0, frameHeight: 0, frameTop: 0, pixelRatio: 1,
+    viewportLeft: 0, viewportTop: 0 });
   const [sprites, setSprites] = useState<TileSprites>({});
   const [fontReady, setFontReady] = useState(false);
   const { camera, drawingZoom, panning, wheelZooming, viewportRef, frameRef, events } = useBoardCamera(board);
@@ -30,7 +38,7 @@ export function HexBoard({ board, rolledNumber, pieces, robberLanded, openTrade 
   if (panning || wheelZooming) gestureCamera.current ??= camera;
   else gestureCamera.current = undefined;
   const piecesCamera = gestureCamera.current ?? camera;
-  const { width, frameHeight, frameTop, pixelRatio } = size;
+  const { width, frameHeight, frameTop, pixelRatio, viewportLeft, viewportTop } = size;
   const boardView = useMemo(() => width > 0 && frameHeight > 0
     ? getBoardView(board, width, frameHeight) : undefined,
   [board, width, frameHeight]);
@@ -43,13 +51,24 @@ export function HexBoard({ board, rolledNumber, pieces, robberLanded, openTrade 
     const top = Math.floor(frameTop + (frameHeight - boardView.boardHeight) / 2);
     const right = Math.ceil((width + boardView.boardWidth) / 2);
     const bottom = Math.ceil(frameTop + (frameHeight + boardView.boardHeight) / 2);
+    const boxWidth = (right - left) * drawingZoom;
+    const boxHeight = (bottom - top) * drawingZoom;
+    // Cap the backing store at 16k pixels a side and 32 million pixels (128 MB) in all.
+    const resolution = Math.min(pixelRatio, 16_384 / Math.max(boxWidth, boxHeight),
+      Math.sqrt(32_000_000 / (boxWidth * boxHeight)));
+    const pixelsWide = Math.max(1, Math.round(boxWidth * resolution));
+    const pixelsHigh = Math.max(1, Math.round(boxHeight * resolution));
+    // Size the box to whole backing pixels. Otherwise a fractional display scale such as 125%
+    // stretches the whole drawing by a fraction of a pixel and softens every edge.
     return {
-      width: (right - left) * drawingZoom,
-      height: (bottom - top) * drawingZoom,
+      width: pixelsWide / resolution,
+      height: pixelsHigh / resolution,
       left,
       top,
+      pixelsWide,
+      pixelsHigh,
     };
-  }, [boardView, drawingZoom, width, frameHeight, frameTop]);
+  }, [boardView, drawingZoom, pixelRatio, width, frameHeight, frameTop]);
   const portUpgrades = pieces?.snapshot.portUpgrades;
   const robber = pieces?.snapshot.robber;
   const describedRobber = useMemo(() => robber === undefined ? startingRobberTile(board) : robber, [board, robber]);
@@ -60,7 +79,7 @@ export function HexBoard({ board, rolledNumber, pieces, robberLanded, openTrade 
     const frame = frameRef.current;
     if (!viewport || !frame) return;
     const measure = () => {
-      const { width, height, top } = viewport.getBoundingClientRect();
+      const { width, height, top, left } = viewport.getBoundingClientRect();
       const frameBounds = frame.getBoundingClientRect();
       const frameHeight = frameBounds.height;
       const frameTop = frameBounds.top - top;
@@ -68,7 +87,8 @@ export function HexBoard({ board, rolledNumber, pieces, robberLanded, openTrade 
       setSize((previous) =>
         previous.width === width && previous.height === height && previous.frameHeight === frameHeight
           && previous.frameTop === frameTop && previous.pixelRatio === pixelRatio
-          ? previous : { width, height, frameHeight, frameTop, pixelRatio });
+          && previous.viewportLeft === left && previous.viewportTop === top
+          ? previous : { width, height, frameHeight, frameTop, pixelRatio, viewportLeft: left, viewportTop: top });
     };
 
     const resize = new ResizeObserver(measure);
@@ -100,11 +120,7 @@ export function HexBoard({ board, rolledNumber, pieces, robberLanded, openTrade 
     const canvas = canvasRef.current;
     const context = canvas?.getContext("2d");
     if (!canvas || !context || !canvasBounds) return;
-    const { width: canvasWidth, height: canvasHeight, left, top } = canvasBounds;
-    const resolution = Math.min(pixelRatio, 8192 / Math.max(canvasWidth, canvasHeight),
-      Math.sqrt(16_000_000 / (canvasWidth * canvasHeight)));
-    const pixelsWide = Math.max(1, Math.round(canvasWidth * resolution));
-    const pixelsHigh = Math.max(1, Math.round(canvasHeight * resolution));
+    const { width: canvasWidth, height: canvasHeight, left, top, pixelsWide, pixelsHigh } = canvasBounds;
     if (canvas.width !== pixelsWide) canvas.width = pixelsWide;
     if (canvas.height !== pixelsHigh) canvas.height = pixelsHigh;
     context.setTransform(canvas.width / canvasWidth, 0, 0, canvas.height / canvasHeight, 0, 0);
@@ -116,13 +132,13 @@ export function HexBoard({ board, rolledNumber, pieces, robberLanded, openTrade 
       (frameHeight / 2 + frameTop - top) * drawingZoom - frameHeight / 2);
     drawBoard(context, board, width, frameHeight, sprites, drawingCamera, true, false, portUpgrades);
     context.restore();
-  }, [board, canvasBounds, drawingCamera, drawingZoom, fontReady, frameHeight, frameTop, pixelRatio, portUpgrades, sprites, width]);
+  }, [board, canvasBounds, drawingCamera, drawingZoom, fontReady, frameHeight, frameTop, portUpgrades, sprites, width]);
 
   // Panning and zooming only change the scene transform. Keep its contents and the screen reader
   // description out of those renders so each frame does as little work as possible.
   const sceneContent = useMemo(() => <>
     <canvas ref={canvasRef} className="hex-board" style={{
-      ...canvasBounds,
+      width: canvasBounds?.width, height: canvasBounds?.height, left: canvasBounds?.left, top: canvasBounds?.top,
       transformOrigin: "0 0",
       transform: `scale(${1 / drawingZoom})`,
     }} aria-hidden="true" />
@@ -175,15 +191,32 @@ export function HexBoard({ board, rolledNumber, pieces, robberLanded, openTrade 
     </ul>
   ), [board, describedRobber, portUpgrades, rolledNumber]);
 
+  // Land the canvas on whole device pixels so the browser shows the drawing without resampling it.
+  // Panning moves in fractions of a pixel at display scales such as 125%, and the zoom origin can
+  // sit on a half pixel.
+  let snapX = 0;
+  let snapY = 0;
+  if (canvasBounds) {
+    const snap = (value: number) => Math.round(value * pixelRatio) / pixelRatio - value;
+    snapX = snap(viewportLeft + width / 2 + (canvasBounds.left - width / 2) * zoom + panX);
+    const originY = frameTop + frameHeight / 2;
+    snapY = snap(viewportTop + originY + (canvasBounds.top - originY) * zoom + panY);
+  }
+
   return (
     <>
       <div ref={viewportRef} className="board-viewport" data-panning={panning}
         data-wheel-zooming={wheelZooming || undefined} tabIndex={0} role="group"
         aria-label="Pan and zoom board" {...events}>
+        {/* The waves move with the board while panning but keep their size when zooming, which
+            keeps the layer small. Shifting them by whole tiles changes nothing on screen. */}
+        <div className="board-sea-waves" aria-hidden="true" style={{
+          transform: `translate3d(${wrapWave(panX, waveTile.width)}px, ${wrapWave(panY, waveTile.height)}px, 0)`,
+        }} />
         <div className="board-scene" style={{
           "--board-zoom": zoom,
           transformOrigin: `50% ${frameTop + frameHeight / 2}px`,
-          transform: `translate3d(${panX}px, ${panY}px, 0) scale(${zoom})`,
+          transform: `translate3d(${panX + snapX}px, ${panY + snapY}px, 0) scale(${zoom})`,
         } as CSSProperties}>
           {sceneContent}
         </div>

@@ -17,8 +17,9 @@
   overflow: hidden;
   border: 1px solid var(--hud-border);
   border-radius: var(--panel-radius);
-  background: var(--hud-bg);
+  background: var(--hud-surface);
   color: var(--hud-text);
+  box-shadow: var(--panel-shading);
   font-size: var(--hud-font-size);
   pointer-events: auto;
 }
@@ -80,7 +81,7 @@
 }
 
 .activity-log li[data-turn-end] {
-  border-block-end: 1px solid var(--hud-border);
+  border-block-end: 1px solid #a68a4566;
   margin-block-end: 0.2rem;
   padding-block-end: 0.35rem;
 }

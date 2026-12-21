@@ -1,9 +1,9 @@
 .victory-dialog {
   isolation: isolate;
-  inline-size: min(52rem, calc(100dvw - 2 * var(--window-inset)));
+  inline-size: min(60rem, calc(100dvw - 2 * var(--window-inset)));
   box-sizing: border-box;
-  block-size: min(60rem, calc(100dvh - 2 * var(--window-inset)));
-  padding: clamp(0.85rem, 4vw, 2rem);
+  max-block-size: min(60rem, calc(100dvh - 2 * var(--window-inset)));
+  padding: clamp(0.6rem, 3vw, 1.4rem);
   border: 2px solid #c7a15c;
   border-radius: var(--dialog-radius);
   background: var(--dark-surface);
@@ -20,21 +20,41 @@
   background: var(--dialog-backdrop);
 }
 
+.victory-header {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.75rem;
+  margin-block-end: 0.5rem;
+}
+
+.victory-heading {
+  min-inline-size: 0;
+}
+
 .victory-dialog h2 {
-  margin: 0 0 0.7rem;
+  margin: 0;
   color: var(--accent-gold);
-  font: normal clamp(1.7rem, 6vw, 2.8rem) "Luckiest Guy", system-ui, sans-serif;
-  text-align: center;
+  font: normal clamp(1.5rem, 5vw, 2.3rem) "Luckiest Guy", system-ui, sans-serif;
+  line-height: 1.1;
   overflow-wrap: anywhere;
+}
+
+.victory-duration {
+  margin: 0.1rem 0 0;
+  font-size: 0.85rem;
+  opacity: 0.85;
 }
 
 .victory-results {
   --victory-player-count: 2;
-  --victory-section-inset: 0.85rem;
-  flex: 1 1 0;
+  --victory-section-inset: 0.65rem;
+  --victory-label-width: 12rem;
+  --victory-player-width: 4.75rem;
+  flex: 0 1 auto;
   min-block-size: 0;
-  margin-block-end: 0.75rem;
-  padding-block-start: 0.75rem;
+  padding-block-start: 0.7rem;
+  container: victory-results / inline-size;
   overflow: hidden auto;
   scrollbar-gutter: stable;
   scroll-behavior: smooth;
@@ -49,7 +69,7 @@
 .victory-section {
   box-sizing: border-box;
   min-inline-size: 0;
-  margin-block-end: 1.4rem;
+  margin-block-end: 1.1rem;
   padding: var(--victory-section-inset);
   border: 1px solid var(--setup-inset-border);
   border-radius: 0.65rem;
@@ -59,7 +79,7 @@
 .victory-table {
   --winner-seat-color: var(--accent-gold);
   inline-size: 100%;
-  min-inline-size: calc(13rem + 6.5rem * var(--victory-player-count));
+  min-inline-size: calc(var(--victory-label-width) + var(--victory-player-width) * var(--victory-player-count));
   table-layout: fixed;
   border-collapse: separate;
   border-spacing: 0;
@@ -68,15 +88,15 @@
 
 .victory-table :is(th, td) {
   box-sizing: border-box;
-  block-size: 3.1rem;
-  padding: 0.25rem 0.5rem;
+  block-size: 2.15rem;
+  padding: 0.15rem 0.4rem;
   line-height: 1.15;
   text-align: center;
   overflow-wrap: anywhere;
 }
 
 .victory-table thead th:first-child {
-  inline-size: 13rem;
+  inline-size: var(--victory-label-width);
 }
 
 .victory-table tr > :first-child {
@@ -91,6 +111,11 @@
 
 .victory-table thead th {
   box-shadow: inset 0 -1px #d5b87d;
+  font-weight: 600;
+}
+
+.victory-table tbody th {
+  font-weight: 450;
 }
 
 .victory-table tbody tr:nth-child(odd) {
@@ -99,8 +124,8 @@
 
 .victory-table tfoot :is(th, td) {
   box-shadow: inset 0 1px #d5b87d;
-  font-size: 1.25rem;
-  font-weight: 800;
+  font-size: 1.05rem;
+  font-weight: 650;
 }
 
 .victory-table td[data-winner] {
@@ -121,8 +146,13 @@
   display: flex;
   justify-content: space-between;
   gap: 0.5rem;
-  padding: 0.85rem clamp(1.7rem, 5vw, 2.15rem) 0.85rem 0.25rem;
-  overflow: clip;
+  padding: 0.6rem 1.4rem 0 0.25rem;
+}
+
+/* Keep the New Game pulse and ring inside the dialog's padding so nothing clips them. */
+.victory-new-game {
+  --button-pulse-scale: 1.08;
+  --button-ring-scale: 1.3;
 }
 
 .victory-confetti {
@@ -159,7 +189,7 @@
 .victory-dice {
   display: grid;
   gap: 0.3rem;
-  margin: 0 0 0.8rem;
+  margin: 0;
   text-align: left;
 }
 
@@ -192,7 +222,7 @@
 
 .victory-dice-bars {
   display: grid;
-  min-inline-size: 22rem;
+  min-inline-size: 15rem;
   grid-template-columns: repeat(11, minmax(0, 1fr));
   gap: 0.2rem;
   margin: 0;
@@ -205,7 +235,7 @@
 
 .victory-dice-column {
   position: relative;
-  block-size: 8rem;
+  block-size: 6.5rem;
   border-block-end: 1px solid #7897a4;
 }
 
@@ -226,21 +256,23 @@
   background: #e6b747;
 }
 .victory-avatar {
-  inline-size: 4rem;
-  block-size: 4rem;
-  margin: 0 auto 0.45rem;
+  flex: none;
+  inline-size: clamp(2.6rem, 9vw, 3.4rem);
+  block-size: clamp(2.6rem, 9vw, 3.4rem);
   border: 2px solid var(--accent-gold);
-  font-size: 2rem;
+  font-size: 1.6rem;
 }
 
 .victory-statistics-table td[data-leader] {
   color: var(--accent-gold);
-  font-weight: 700;
+  font-weight: 600;
 }
 
 .victory-statistics-note {
-  margin-block: 0 1rem;
-  font-size: 0.875rem;
+  margin-block: 0.5rem 0;
+  font-size: 0.78rem;
+  line-height: 1.35;
+  opacity: 0.85;
 }
 
 
@@ -248,14 +280,14 @@
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
-  gap: 0.4rem 1rem;
-  padding-block: 0.4rem 0.85rem;
+  gap: 0.35rem 0.5rem;
+  padding-block: 0 0.5rem;
   border-block-end: 1px solid #ffffff36;
-  margin-block-end: 0.8rem;
 }
 
 .victory-section-menu a {
-  padding: 0.4rem 0.65rem;
+  padding: 0.25rem 0.6rem;
+  font-size: 0.85rem;
   border: 1px solid var(--setup-border);
   border-radius: 0.45rem;
   background: #23495a;
@@ -270,13 +302,26 @@
 
 .victory-section-title {
   inline-size: fit-content;
-  margin: calc(-1 * var(--victory-section-inset) - 0.69rem - 1px) 0 1rem;
+  margin: calc(-1 * var(--victory-section-inset) - 0.6rem - 1px) 0 0.4rem;
   padding-inline: 0.4rem;
   scroll-margin-block-start: 0.75rem;
   background: var(--dark-surface);
   color: var(--accent-gold);
-  font-size: 1.15rem;
+  font-size: 1rem;
   line-height: 1.2;
+}
+
+/* Phones: narrower label and player columns so two to four seats fit without sideways scrolling. */
+@container victory-results (inline-size < 30rem) {
+  .victory-table {
+    --victory-label-width: 7.25rem;
+    --victory-player-width: 3.6rem;
+    font-size: 0.85rem;
+  }
+
+  .victory-table thead th:not(:first-child) {
+    font-size: 0.75rem;
+  }
 }
 
 

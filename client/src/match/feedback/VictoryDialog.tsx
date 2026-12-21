@@ -4,6 +4,7 @@ import { useEffect, type CSSProperties, type RefObject } from "react";
 import { scoreCategories, type MatchStatistics, type PublicPlayer } from "../../../../shared/match";
 import { seatColor } from "../seatColors";
 import { VictoryStatistics } from "./VictoryStatistics";
+import { formatDuration } from "./formatDuration";
 import { ScoreboardTooltip } from "../../players/scoreboard/ScoreboardTooltip";
 import "./victory-dialog.css";
 
@@ -59,6 +60,8 @@ export function VictoryDialog({ winnerId, players, statistics, rollCounts = {}, 
 }) {
   const winnerSeat = players.findIndex(({ id }) => id === winnerId);
   const winner = players[winnerSeat];
+  const matchDuration = statistics?.startedAt !== undefined && statistics.finishedAt !== undefined
+    ? statistics.finishedAt - statistics.startedAt : undefined;
 
   useEffect(() => {
     const element = dialog.current;
@@ -70,8 +73,13 @@ export function VictoryDialog({ winnerId, players, statistics, rollCounts = {}, 
       <div className="victory-confetti" aria-hidden="true">
         {confetti.map((style, index) => <span key={index} style={style} />)}
       </div>
-      {winner && <PlayerAvatar player={winner} apiRoot={apiRoot} seat={winnerSeat} className="victory-avatar" />}
-      <h2 id="victory-title"><PlayerName name={winner?.name ?? "Player"} seat={winnerSeat} /> wins!</h2>
+      <header className="victory-header">
+        {winner && <PlayerAvatar player={winner} apiRoot={apiRoot} seat={winnerSeat} className="victory-avatar" />}
+        <div className="victory-heading">
+          <h2 id="victory-title"><PlayerName name={winner?.name ?? "Player"} seat={winnerSeat} /> wins!</h2>
+          {matchDuration !== undefined && <p className="victory-duration">Match lasted {formatDuration(matchDuration)}</p>}
+        </div>
+      </header>
       <nav className="victory-section-menu" aria-label="Victory sections">
         {[
           ["victory-points", "Points"],

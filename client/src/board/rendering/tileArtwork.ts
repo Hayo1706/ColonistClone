@@ -79,6 +79,48 @@ export function loadTileSprites(): Promise<TileSprites> {
   return spriteLoad;
 }
 
+const scaledSprites = new WeakMap<CanvasImageSource, Map<number, HTMLCanvasElement>>();
+
+// Firefox ignores imageSmoothingQuality and samples only a few source pixels when one drawImage
+// call shrinks an image a lot, so small sprites come out grainy. Halve the image step by step
+// until it is less than twice the size it covers on the canvas, and reuse that copy. Stopping
+// short of the exact size leaves the last, gentle step to the draw so edges stay crisp.
+export function sharpSprite(image: HTMLImageElement | HTMLCanvasElement, pixelWidth: number): CanvasImageSource {
+  const sourceWidth = image instanceof HTMLImageElement ? image.naturalWidth : image.width;
+  const sourceHeight = image instanceof HTMLImageElement ? image.naturalHeight : image.height;
+  const width = Math.ceil(pixelWidth);
+  if (width <= 0 || width * 4 > sourceWidth) return image;
+  let sizes = scaledSprites.get(image);
+  if (!sizes) {
+    sizes = new Map();
+    scaledSprites.set(image, sizes);
+  }
+  const cached = sizes.get(width);
+  if (cached) return cached;
+
+  let current: CanvasImageSource = image;
+  let currentWidth = sourceWidth;
+  let currentHeight = sourceHeight;
+  while (currentWidth >= width * 4) {
+    const nextWidth = Math.ceil(currentWidth / 2);
+    const nextHeight = Math.max(1, Math.round(sourceHeight * nextWidth / sourceWidth));
+    const step = document.createElement("canvas");
+    step.width = nextWidth;
+    step.height = nextHeight;
+    const context = step.getContext("2d");
+    if (!context) return image;
+    context.imageSmoothingQuality = "high";
+    context.drawImage(current, 0, 0, currentWidth, currentHeight, 0, 0, nextWidth, nextHeight);
+    current = step;
+    currentWidth = nextWidth;
+    currentHeight = nextHeight;
+  }
+  // Each zoom level needs its own size, so keep the cache from growing without bound.
+  if (sizes.size >= 8) sizes.delete(sizes.keys().next().value!);
+  sizes.set(width, current as HTMLCanvasElement);
+  return current;
+}
+
 function drawSprite(
   context: CanvasRenderingContext2D,
   sprite: TileSprite | undefined,
@@ -93,7 +135,8 @@ function drawSprite(
   const scale = Math.min(maxWidth / image.naturalWidth, maxHeight / image.naturalHeight);
   const width = image.naturalWidth * scale;
   const height = image.naturalHeight * scale;
-  context.drawImage(image, x - width / 2, bottom - height + bottomPadding * scale, width, height);
+  const pixelWidth = width * Math.hypot(context.getTransform().a, context.getTransform().b);
+  context.drawImage(sharpSprite(image, pixelWidth), x - width / 2, bottom - height + bottomPadding * scale, width, height);
 }
 
 export function drawTileArtwork(

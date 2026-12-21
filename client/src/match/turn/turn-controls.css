@@ -113,7 +113,8 @@
   padding: 0.18rem 0.24rem;
   border: 1px solid var(--hud-border);
   border-radius: var(--panel-radius);
-  background: var(--hud-bg);
+  background: var(--hud-surface);
+  box-shadow: var(--panel-shading);
 }
 
 .match-end-turn {
@@ -329,7 +330,8 @@
   color: var(--hud-text);
   border: 1px solid var(--hud-border);
   border-radius: var(--panel-radius);
-  background: var(--hud-bg);
+  background: var(--hud-surface);
+  box-shadow: var(--panel-shading);
 }
 
 .match-turn-bar .match-end-turn {

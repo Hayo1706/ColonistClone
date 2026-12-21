@@ -159,8 +159,9 @@
   max-inline-size: 100%;
   padding: 0.18rem 0.38rem 0.23rem;
   border-color: var(--hud-border);
-  background: var(--hud-bg);
+  background: var(--hud-surface);
   color: var(--hud-text);
+  box-shadow: var(--panel-shading);
   pointer-events: auto;
 }
 
@@ -200,8 +201,9 @@
   padding: 0.18rem 0.28rem;
   border: 1px solid var(--hud-border);
   border-radius: var(--panel-radius);
-  background: var(--hud-bg);
+  background: var(--hud-surface);
   color: var(--hud-text);
+  box-shadow: var(--panel-shading);
   pointer-events: auto;
 }
 
@@ -362,6 +364,7 @@
 
 .match-bottom {
   --hand-card-count: 5;
+  --hand-divider-count: 0;
   --hand-card-gap: clamp(0.2rem, 0.7vw, 0.38rem);
   --hand-row-padding: 0.32rem;
   --footer-panel-padding: clamp(0.32rem, 1.2vw, 0.65rem);
@@ -382,7 +385,7 @@
   --build-extra-width: calc((var(--build-columns) - 1) * var(--footer-card-gap)
     + 2 * var(--footer-panel-padding) + 0.5rem + 2px);
   --hand-divider-width: clamp(0.2rem, 0.55vw, 0.38rem);
-  --hand-extra-width: calc(var(--hand-divider-count, 0) * (var(--hand-divider-width) + var(--hand-card-gap))
+  --hand-extra-width: calc(var(--hand-divider-count) * (var(--hand-divider-width) + var(--hand-card-gap))
     + var(--hand-card-count) * var(--hand-stack-depth) + (var(--hand-card-count) - 1) * var(--hand-card-gap)
     + 2 * var(--footer-panel-padding) + 2 * var(--hand-row-padding) + 2px);
   --footer-room: calc(100dvw - 2 * var(--window-inset));
@@ -407,8 +410,9 @@
   padding-block: 0.1rem;
   padding-inline: var(--footer-panel-padding);
   border-color: var(--hud-border);
-  background: var(--hud-bg);
+  background: var(--hud-surface);
   color: var(--hud-text);
+  box-shadow: var(--panel-shading);
   pointer-events: auto;
 }
 
@@ -521,8 +525,8 @@
   padding: 0.6rem 0.75rem;
   border: 1px solid var(--hud-border);
   border-radius: 0.55rem;
-  background: var(--hud-bg);
-  box-shadow: 0 2px 6px #00151d66;
+  background: var(--hud-surface);
+  box-shadow: var(--panel-shading);
 }
 
 .discard-menu p {
