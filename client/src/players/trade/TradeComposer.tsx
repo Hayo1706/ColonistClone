@@ -9,12 +9,14 @@ import { InlineResourceCard } from "../cards/InlineResourceCard";
 import "./trading.css";
 
 export function TradeComposer({
-  give, hand, bank, rates, canOffer, canTradeWithBank, changeGive, submit, close,
+  give, hand, bank, rates, limits, canOffer, canTradeWithBank, changeGive, submit, close,
 }: {
   give: ResourceCounts;
   hand: ResourceCounts;
   bank: ResourceCounts;
   rates: BankTradeRates;
+  // The most of each resource any one other player holds.
+  limits?: ResourceCounts;
   canOffer: boolean;
   canTradeWithBank: boolean;
   changeGive: (resource: Resource, amount: number) => void;
@@ -35,8 +37,10 @@ export function TradeComposer({
   const bankTrade: TradeAction | undefined =
     canTradeWithBank && canExchangeWithBank(hand, give, receive, bank, rates)
       ? { type: "bankTrade", give, receive } : undefined;
+  // Nobody could take an offer that asks for more of a resource than any one player holds.
+  const unavailable = canOffer && !!limits && resourceTypes.some((resource) => (receive[resource] ?? 0) > (limits[resource] ?? 0));
   const playerTrade: TradeAction | undefined =
-    canOffer && canOfferTrade(hand, give, receive)
+    canOffer && !unavailable && canOfferTrade(hand, give, receive)
       ? { type: "offerTrade", give, receive } : undefined;
 
   useEffect(() => {
@@ -81,11 +85,12 @@ export function TradeComposer({
         pick={(resource) => changeReceive(resource, 1)} remove={(resource) => changeReceive(resource, -1)} />
       <div className="trade-actions">
         <button type="button" className="end-turn-button" onClick={close}>Cancel</button>
-        <button type="button" className="end-turn-button" disabled={!playerTrade}
+        <button type="button" className={`end-turn-button${unavailable ? " trade-unavailable" : ""}`} disabled={!playerTrade}
           onClick={() => startTrade(playerTrade)}>Trade with players</button>
         <button type="button" className="end-turn-button" disabled={!bankTrade}
           onClick={() => startTrade(bankTrade)}>Trade with bank</button>
       </div>
+      {unavailable && <p className="trade-error" role="alert">Nobody has all the cards you asked for.</p>}
       <dl className="trade-rates" aria-label="Bank rates">
         {Array.from(rateGroups, ([rate, group]) => (
           <div key={rate}>

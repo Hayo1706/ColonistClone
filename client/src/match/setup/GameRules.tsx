@@ -8,9 +8,8 @@ import { SettingRow } from "./SettingRow";
 import "./gameRules.css";
 import "../cheats/cheats.css";
 
-export function GameRules({ id, portPriority, changePortPriority, seafarers, changeSeafarers, portCityOneToOne, changePortCityOneToOne,
+export function GameRules({ portPriority, changePortPriority, seafarers, changeSeafarers, portCityOneToOne, changePortCityOneToOne,
   dryStreakRolls, changeDryStreak, cheats, enabledCheats, separateCheatOffers, changeCheats, knights, changePreview }: {
-  id?: string;
   portPriority: boolean;
   changePortPriority: (enabled: boolean) => void;
   seafarers: boolean;
@@ -29,7 +28,7 @@ export function GameRules({ id, portPriority, changePortPriority, seafarers, cha
   const [lastDryStreak, setLastDryStreak] = useState(3);
 
   return (
-    <fieldset id={id} className="game-rules">
+    <fieldset className="game-rules">
       <legend>Additions</legend>
       <div className="game-rule-list">
         <GameRule title="Dry-Streak Bonus" description="Get a resource during a dry streak."
@@ -66,7 +65,7 @@ export function GameRules({ id, portPriority, changePortPriority, seafarers, cha
             <li>Roads and ships join into one trade route at your own buildings.</li>
             <li>Gold fields pay one resource of your choice.</li>
             <li>Your first settlement on an island away from your setup settlements earns the points the map lists for that island.</li>
-            <li>Moving the robber onto a sea hex moves the pirate instead. It robs a player with a ship beside it and blocks ships there.</li>
+            <li>Moving the robber onto a sea hex moves the pirate instead. Like the robber, it steals a card from a player with a ship or a building beside it, and it blocks ships there.</li>
           </ul>
         </GameRule>
         <GameRule title="Cheat Mode" description="Each player picks a cheat before setup."

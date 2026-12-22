@@ -39,6 +39,18 @@
   white-space: normal;
 }
 
+.trade-composer .trade-actions button.trade-unavailable {
+  filter: brightness(0.6);
+}
+
+.trade-composer > p.trade-error {
+  margin: 0.25rem 0 0;
+  color: #9d3837;
+  font-size: var(--hud-font-size);
+  font-weight: 700;
+  text-align: center;
+}
+
 .trade-rates {
   display: grid;
   gap: 0.08rem;

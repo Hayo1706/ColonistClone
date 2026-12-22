@@ -11,6 +11,7 @@ import type { PortRules } from "./ports/portRules";
 import { resourceBank } from "./resources/resourceBank";
 import type { CardEffects } from "./cardEffects";
 import { startOrResumeTurn, turnClockOpen, type MatchState } from "./turn/turns";
+import { activity, mention } from "./turn/activityLog";
 
 export function tradingOpen(state: MatchState, now: number) {
   return !state.setup && !state.winnerId && !state.resourceChoicePhase && !state.robberPhase && !state.developmentChoice && !state.roadBuildingRemaining &&
@@ -60,9 +61,17 @@ function applyTrade(
         !canOfferTrade(hand, give, receive)) return false;
 
     state.lastTradeOfferRevision[playerId] = revision;
-    state.tradeOffers.push({
+    const offer: TradeOffer = {
       id: state.revision + 1, fromPlayerId: playerId, give, receive, responses: {}, expiresAt: now + tradeResponseMs,
-    });
+    };
+    // When no other player holds everything asked for, the offer is rejected at once instead of
+    // holding up the turn.
+    const recipients = state.players.filter(({ id }) => isTradeRecipient(offer, id));
+    if (recipients.every(({ id }) => !canCoverResources(state.hands[id]?.resources ?? {}, receive))) {
+      for (const { id } of recipients) offer.responses[id] = "declined";
+      activity(state)`Nobody could take ${mention(playerId)}'s trade offer.`;
+    }
+    state.tradeOffers.push(offer);
     return {};
   }
 
@@ -136,6 +145,18 @@ export function parseTradeAction(command: { type: unknown }): MatchAction | unde
     if (partnerId !== undefined && (reply !== "confirm" || typeof partnerId !== "string")) return;
     return { type: "replyTrade", offerId: command.offerId, reply, partnerId };
   }
+}
+
+// The most of each resource any one other player holds. An offer asking for more than this cannot be
+// taken by anyone, so the trade menu disables it.
+export function tradeLimitsFor(state: MatchState, playerId: string): ResourceCounts {
+  const limits: ResourceCounts = {};
+  for (const { id } of state.players) {
+    if (id === playerId) continue;
+    const hand = state.hands[id]?.resources ?? {};
+    for (const resource of resourceTypes) limits[resource] = Math.max(limits[resource] ?? 0, hand[resource] ?? 0);
+  }
+  return limits;
 }
 
 export function hasTradeResponders(state: MatchState, offer: TradeOffer) {

@@ -244,6 +244,7 @@ test("a seven can send the pirate to sea to rob a ship owner and block their shi
   assert.deepEqual(state.pirate, water);
   assert.equal(state.robber, null);
   assert.match(state.activityLog.at(-2).message, /moved the pirate/);
+  assert.deepEqual(state.robberies, { a: { b: 1 } });
 
   // b's ship beside the pirate can neither be joined nor sail.
   state.activeSeat = 1;
@@ -253,6 +254,19 @@ test("a seven can send the pirate to sea to rob a ship owner and block their shi
   assert.ok(bView.options.ship.every((id) => !blocked.has(id)));
   assert.equal(bView.shipMoves, undefined);
   assert.ok(shipEdges.has(edges[0]));
+});
+
+test("the pirate also robs a player whose settlement touches its hex, like the robber", (t) => {
+  const board = createBoard(findBoardLayout("scattered-isles"), () => 0.5);
+  const { origin } = seaRoute(board, 0, 1);
+  const state = seafarersMatch({ buildings: [{ ownerId: "b", vertex: origin, kind: "settlement" }] });
+  state.robberPhase = { rollId: state.revision, discards: {}, discardDeadline: null };
+  const water = seaGeometry(board).sea.find((hex) => tileVertices(hex).some(({ id }) => id === origin));
+  randomTesting.source = () => 0;
+  t.after(() => { delete randomTesting.source; });
+  const robbed = act(state, "a", { type: "moveRobber", target: water });
+  assert.deepEqual(robbed.theft, { fromPlayerId: "b", toPlayerId: "a", resource: "brick" });
+  assert.deepEqual(state.pirate, water);
 });
 
 test("the trade route joins roads and ships only at the player's own buildings", () => {

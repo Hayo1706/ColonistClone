@@ -13,7 +13,7 @@ import { TradeComposer } from "./players/trade/TradeComposer";
 import { TradeOffers } from "./players/trade/TradeOffers";
 import { createPlayerCardView } from "./players/playerPreview";
 import { resourceTypes, type Resource } from "../../shared/board";
-import { defaultMatchSettings, dryStreakThreshold, isMatchBot, matchConfig, type BuildKind, type ResourceCounts } from "../../shared/match";
+import { defaultMatchSettings, dryStreakThreshold, matchConfig, type BuildKind, type LobbySnapshot, type ResourceCounts } from "../../shared/match";
 import { TurnControls } from "./match/turn/TurnControls";
 import { useMatch } from "./match/useMatch";
 import { NewGame } from "./match/setup/NewGame";
@@ -27,6 +27,7 @@ import { VictoryDialog } from "./match/feedback/VictoryDialog";
 import { handBeforeArrivals } from "./match/feedback/cardArrivals";
 import "./players/mobileActivity.css";
 
+const emptyLobby: LobbySnapshot = { players: [], readyIds: [], spectators: [] };
 const compactRailQuery = "(width < 960px), (pointer: coarse) and (height <= 600px)";
 const boardPreviewQuery = "(max-width: 300px), (max-height: 200px), (max-width: 480px) and (max-height: 280px)";
 
@@ -268,17 +269,17 @@ export function ActivityApp() {
             <MatchSettingsButton volume={soundVolume} changeVolume={changeSoundVolume} />
             {(spectator || hand) && (
               <NewGame triggerRef={gameSettingsTrigger} settings={snapshot?.settings ?? defaultMatchSettings} connected={match.connected}
-                players={snapshot?.connectedPlayers ?? snapshot?.players.filter(({ id }) => !isMatchBot(id)) ?? []}
-                seatedPlayers={snapshot?.players ?? []}
+                lobby={snapshot?.lobby ?? emptyLobby}
                 viewerId={snapshot?.spectatorId ?? snapshot?.yourId}
                 apiRoot={apiRoot}
                 required={snapshot?.awaitingNewGame === true} gameStartRevision={snapshot?.gameStartRevision} message={match.message}
-                draft={snapshot?.gameSetupDraft} readOnly={spectator}
+                draft={snapshot?.gameSetupDraft}
                 resetRequired={!!snapshot && !snapshot.awaitingNewGame && !snapshot.winnerId}
                 change={(change) => match.act({ type: "updateGameSetup", change })}
-                start={(settings, seatCount, seatPlayerIds, seatLineup, confirmReset) =>
-                  match.act({ type: "newGame", settings, seatCount, seatPlayerIds, seatLineup, confirmReset,
-                    setupRevision: snapshot?.gameSetupDraft?.revision ?? 0 })} />
+                setReady={(ready) => match.act({ type: "setReady", ready })}
+                setSpectating={(playerId, spectating) => match.act({ type: "setSpectating", playerId, spectating })}
+                start={(settings, confirmReset) => match.act({ type: "newGame", settings, confirmReset,
+                  setupRevision: snapshot?.gameSetupDraft?.revision ?? 0 })} />
             )}
             <TutorialBook />
           </div>} />
@@ -314,7 +315,7 @@ export function ActivityApp() {
       } as CSSProperties : undefined}>
         <div className="match-bottom-controls">
           <div className="match-turn-bar">
-            {!spectator && hand && !snapshot?.winnerId && <button type="button" className="end-turn-button match-end-turn" disabled={!match.canEndTurn}
+            {!spectator && hand && yourTurn && <button type="button" className="end-turn-button match-end-turn" disabled={!match.canEndTurn}
               onClick={() => match.act({ type: "end" })}>
               End Turn
             </button>}
@@ -341,7 +342,7 @@ export function ActivityApp() {
             }}>
             {tradeGive && snapshot && (
               <TradeComposer give={tradeGive} hand={hand.resources} bank={snapshot.resourceBank}
-                rates={snapshot.bankTradeRates}
+                rates={snapshot.bankTradeRates} limits={snapshot.tradeLimits}
                 canOffer={match.canStartTrade && !!snapshot.allowedActions.offerTrade}
                 canTradeWithBank={match.canStartTrade && !!snapshot.allowedActions.bankTrade}
                 changeGive={changeTradeGive} submit={match.act} close={closeTrade} />

@@ -106,7 +106,7 @@ function moveRobber(state: MatchState, playerId: string, target: BoardPosition):
 
   const pirate = isPirateTarget(state, target);
   const vertices = new Set(tileVertices(target).map(({ id }) => id));
-  // The pirate robs the owners of ships around its hex. The robber robs the owners of buildings.
+  // The robber robs the owners of buildings on its hex. The pirate also robs the owners of ships beside it.
   const neighbors = pirate ? pirateNeighbors(state, target)
     : new Set(state.buildings.filter(({ vertex }) => vertices.has(vertex)).map(({ ownerId }) => ownerId));
   const victims = state.players.filter(({ id }) => id !== playerId && neighbors.has(id) && resourceCount(state.hands[id].resources) > 0);

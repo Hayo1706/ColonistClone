@@ -42,6 +42,9 @@ export function setupSettlementTargets(
 ) {
   if (placements <= 1) return candidates;
   const adjacent = adjacencyAmong(candidates, edges);
+  // Taking a spot and its at most three neighbors removes at most three spots from any spaced group, so
+  // with room for three more than needed every candidate passes and the per-candidate search is skipped.
+  if (largestSpacedGroup(new Set(candidates), adjacent, vertices) >= placements + 2) return candidates;
   return candidates.filter((candidate) => {
     const rest = new Set(candidates);
     rest.delete(candidate);
@@ -57,7 +60,7 @@ const reservationSearchSteps = 400;
 // Reserve distinct, mutually spaced sites for the remaining restricted placements.
 export function setupTargetsWithRestrictions(
   candidates: string[], targets: string[], vertices: ReadonlyMap<string, Vertex>, edges: ReadonlyMap<string, BoardEdge>,
-  remaining: number, restricted: number, allowsRestrictedSite: (candidate: string) => (site: string) => boolean,
+  remaining: number, restricted: number, allowsRestrictedSite: (site: string) => boolean,
 ) {
   if (!restricted) return targets;
   const adjacent = adjacencyAmong(candidates, edges.values());
@@ -85,6 +88,6 @@ export function setupTargetsWithRestrictions(
 
   return targets.filter((candidate) => {
     const sites = withoutSite(candidates, candidate);
-    return canReserve(sites, sites.filter(allowsRestrictedSite(candidate)), restricted);
+    return canReserve(sites, sites.filter(allowsRestrictedSite), restricted);
   });
 }

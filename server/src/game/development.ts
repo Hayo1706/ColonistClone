@@ -145,13 +145,18 @@ export function applyDevelopmentPurchase(policy: MatchPolicy, state: MatchState,
   const index = Math.floor(draw(state) * state.deck.length);
   const first = state.deck[index];
   if (rules.chooseDevelopmentPurchase) {
-    const alternatives = state.deck.filter(card => card !== first);
-    if (alternatives.length) {
-      const second = alternatives[Math.floor(draw(state) * alternatives.length)];
+    // Each option is a different kind of card, so a deck with fewer kinds left offers fewer.
+    const options = [first];
+    while (options.length < 3) {
+      const alternatives = state.deck.filter(card => !options.includes(card));
+      if (!alternatives.length) break;
+      options.push(alternatives[Math.floor(draw(state) * alternatives.length)]);
+    }
+    if (options.length > 1) {
       state.deadline ??= now + state.remainingMs;
       // Same turn-time bonus as a normal purchase, granted when the cards are paid for.
       addActionTime(state);
-      state.developmentPurchase = { playerId: ownerId, options: [first, second] };
+      state.developmentPurchase = { playerId: ownerId, options };
       state.revision += 1;
       return {};
     }

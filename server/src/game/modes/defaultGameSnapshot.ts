@@ -1,4 +1,4 @@
-import { tradeReplyTargetsFor, visibleTradeOffers } from "../trading";
+import { tradeLimitsFor, tradeReplyTargetsFor, visibleTradeOffers } from "../trading";
 import { allowedMatchActions } from "../turn/allowedMatchActions";
 import { visibleBoard } from "../../../../shared/board";
 import { costs, emptyPlayerAwards, type MatchPlayer, type MatchSnapshot } from "../../../../shared/match";
@@ -50,6 +50,7 @@ export function projectDefaultGameSnapshot(state: MatchState, ready: boolean, se
       playtestBots: state.playtestBots,
       allowedActions,
       tradeReplyTargets,
+      tradeLimits: allowedActions.offerTrade ? tradeLimitsFor(state, playerId) : undefined,
       board,
       connectedPlayers,
       players: state.players.map((player) => {
@@ -57,6 +58,7 @@ export function projectDefaultGameSnapshot(state: MatchState, ready: boolean, se
         return {
           ...player,
           ...cardCounts(state.hands[player.id]),
+          discardLimit: (player.id === playerId ? rules : rulesForPlayer(state, player.id)).discardLimit,
           points: Object.values(breakdown).reduce((total, points) => total + points, 0),
           finalScore: state.winnerId ? breakdown : undefined,
           scoreBreakdown: breakdown,

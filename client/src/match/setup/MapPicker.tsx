@@ -28,8 +28,7 @@ export function ClassicMapPreview() {
   return map ? <MapImage board={map.board} /> : null;
 }
 
-export function MapPicker({ id: sectionId, mapIds, playerCount, selected, select }: {
-  id?: string;
+export function MapPicker({ mapIds, playerCount, selected, select }: {
   mapIds: readonly string[];
   playerCount: number;
   selected: string;
@@ -40,7 +39,7 @@ export function MapPicker({ id: sectionId, mapIds, playerCount, selected, select
   const choices = orderForPlayerCount(availableMaps, playerCount, ({ id }) => id === "little-cove");
   const current = choices.find(({ id }) => id === selected);
   return (
-    <fieldset id={sectionId} className="new-game-settings map-picker">
+    <fieldset className="new-game-settings map-picker">
       <legend>Maps</legend>
       <div ref={track} className="map-picker-track" tabIndex={0} role="group" aria-label="Map choices">
         {choices.map(({ id, name, board }) => (

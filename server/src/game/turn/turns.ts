@@ -4,7 +4,7 @@ import { advancePlayerEffects, type PlayerEffect } from "../playerEffects";
 import type { MatchPolicy } from "../matchPolicy";
 import { canRollBeforeDeadline, rollWindowMs } from "../../../../shared/roll";
 import { hasTradeResponders } from "../trading";
-import { activity, mention, recordActivity, recordCardEffects, recordProduction } from "./activityLog";
+import { activity, mention, recordActivity, recordCardEffects, recordProduction, recordRoundStart } from "./activityLog";
 import {
   defaultMatchSettings, developmentDeckCounts, matchConfig, minSetupTurnSeconds, type ActivityLogEntry, type Building, type DevelopmentCard, type DiceRoll, type MatchAction, type MatchPlayer,
   type MatchStatistics, type GameSetupDraft, type MatchSettings, type PlayableDevelopmentCard, type PrivateHand, type ResourceDevelopmentCard, type Road, type TradeOffer,
@@ -35,6 +35,8 @@ export type MatchState = {
   godMode?: true;
   playtestBots?: true;
   spectatorIds?: string[];
+  // Kept between games. spectatorIds here lists who chose to sit out the next one.
+  lobby?: { hostId?: string; readyIds: string[]; spectatorIds: string[] };
   players: MatchPlayer[];
   activeSeat: number;
   turn: number;
@@ -56,6 +58,8 @@ export type MatchState = {
   robberCardsPlayed: Record<string, number>;
   awardHolders: AwardHolders;
   activityLog?: ActivityLogEntry[];
+  // Counts each robber's thefts by victim. Kept apart from the log, which drops old entries.
+  robberies?: Record<string, Record<string, number>>;
   developmentChoice: ResourceDevelopmentCard | null;
   developmentPurchase?: DevelopmentPurchase;
   resourceChoicePhase?: ResourceChoicePhase;
@@ -183,6 +187,7 @@ function applyTurnRoll(policy: MatchPolicy, state: MatchState, now: number) {
   state.turnStartRevision = state.revision;
   const roll = rollDice(state);
   state.roll = roll;
+  recordRoundStart(state);
   activity(state)`${mention(state.players[state.activeSeat]?.id)} rolled ${roll.total} (${roll.dice.join(" + ")}).`;
   state.rollCounts ??= {};
   state.rollCounts[roll.total] = (state.rollCounts[roll.total] ?? 0) + 1;

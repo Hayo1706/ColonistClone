@@ -9,7 +9,7 @@ import { parseResourceChoiceAction } from "../resources/resourceChoice";
 import { parseRobberAction } from "../robber";
 import { parseShipAction } from "../seafarers/ships";
 
-export type GameplayAction = Exclude<MatchAction, { type: "newGame" | "updateGameSetup" }>;
+export type GameplayAction = Exclude<MatchAction, { type: "newGame" | "updateGameSetup" | "setReady" | "setSpectating" }>;
 
 export function parseGameplayAction(command: { type: unknown }): MatchAction | undefined {
   switch (command.type) {

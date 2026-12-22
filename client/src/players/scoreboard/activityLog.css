@@ -76,7 +76,16 @@
   overflow-wrap: anywhere;
 }
 
-.activity-log li[data-turn-end] {
+.activity-log li[data-round] {
+  margin-block: 0.2rem;
+  margin-inline: -0.5rem;
+  padding-inline: 0.5rem;
+  background: var(--hud-inset);
+  font-weight: 700;
+  text-align: center;
+}
+
+.activity-log li[data-turn-end]:not(:has(+ [data-round])) {
   border-block-end: 1px solid #a68a4566;
   margin-block-end: 0.2rem;
   padding-block-end: 0.35rem;

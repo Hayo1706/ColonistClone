@@ -28,15 +28,24 @@ export function activity(state: MatchState) {
   };
 }
 
-export function recordActivity(state: MatchState, message: string, mentions?: ActivityLogMention[]) {
+export function recordActivity(state: MatchState, message: string, mentions?: ActivityLogMention[], round?: number) {
   const entries = state.activityLog ??= [];
   entries.push({
     id: (entries.at(-1)?.id ?? 0) + 1,
     message,
     turn: state.setup || state.awaitingNewGame ? undefined : state.turn,
+    round,
     mentions,
   });
   if (entries.length > logLimit) entries.shift();
+}
+
+// A round is one turn for every seat, numbered like the rounds that unlock cheats in completedRollRounds.
+export function recordRoundStart(state: MatchState) {
+  const finishedTurns = state.turn - 1;
+  if (finishedTurns % state.seatCount !== 0) return;
+  const round = finishedTurns / state.seatCount + 1;
+  recordActivity(state, `Round ${round}`, undefined, round);
 }
 
 function resourceList(cards: ResourceCounts) {
@@ -59,6 +68,13 @@ export function recordProduction(state: MatchState, payouts: ResourcePayout[] = 
   for (const [id, cards] of byPlayer) activity(state)`${mention(id)} received ${resourceList(cards)}.`;
 }
 
+const ordinalRules = new Intl.PluralRules("en", { type: "ordinal" });
+const ordinalSuffixes: Partial<Record<Intl.LDMLPluralRule, string>> = { one: "st", two: "nd", few: "rd" };
+
+function ordinal(count: number) {
+  return `${count}${ordinalSuffixes[ordinalRules.select(count)] ?? "th"}`;
+}
+
 export function recordCardEffects(state: MatchState, effects: CardEffects) {
   for (const [id, cards] of Object.entries(effects.discard?.players ?? {})) {
     const count = resourceCount(cards);
@@ -70,7 +86,9 @@ export function recordCardEffects(state: MatchState, effects: CardEffects) {
   }
   if (effects.theft) {
     const { fromPlayerId, toPlayerId } = effects.theft;
-    activity(state)`${mention(toPlayerId)} stole a card from ${mention(fromPlayerId)}.`;
+    const victims = (state.robberies ??= {})[toPlayerId] ??= {};
+    const count = victims[fromPlayerId] = (victims[fromPlayerId] ?? 0) + 1;
+    activity(state)`${mention(toPlayerId)} robbed ${mention(fromPlayerId)}${count > 1 ? ` for the ${ordinal(count)} time` : ""}.`;
   }
   if (effects.trade) {
     const { playerId, otherPlayerId, give, receive } = effects.trade;

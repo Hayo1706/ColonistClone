@@ -57,9 +57,6 @@ export function rulesForPlayer(state: MatchState, playerId: string) {
       return prices.development === costs.development && buildKinds.every(kind => prices[kind] === costs[kind])
         ? costs : prices;
     },
-    canBuildAt(vertex: string) {
-      return cheat?.id !== "quietCity" || buildingSiteAllowed(state.board, vertex);
-    },
     canPlaceCity(vertex: string, existing?: Building) {
       if (!existing) return surpriseAvailable(state, playerId, "city") && buildingSiteAllowed(state.board, vertex);
       return existing.ownerId === playerId && existing.kind === "settlement";

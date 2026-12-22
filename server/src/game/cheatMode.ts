@@ -10,6 +10,7 @@ import type { MatchPolicy } from "./matchPolicy";
 import type { PlayerRules } from "./playerRules";
 import type { MatchHooks, SetupRoadQuery } from "./matchHooks";
 import { draw, randomInt as randomBetween } from "./random";
+import { chooseBotCheat } from "./bots/cheats";
 
 // uses counts spent placements of a cheat that allows more than one. used marks the cheat spent.
 type SelectedCheat = CheatOffer & { used?: true; uses?: number };
@@ -36,7 +37,7 @@ export function startCheatDraft(state: MatchState, now = Date.now()) {
     const fog = new Set(state.board.tiles.filter(tile => tile.fogged).flatMap(tile => tileVertices(tile).map(({ id }) => id)));
     const unsafe = highNumberVertices(state.board);
     const safe = [...vertices.keys()].filter(vertex => !fog.has(vertex) && !unsafe.has(vertex));
-    if (!setupSettlementTargets(safe, vertices, edges.values(), state.seatCount * 2).length) {
+    if (!setupSettlementTargets(safe, vertices, edges.values(), state.seatCount).length) {
       pool.splice(pool.indexOf("quietCity"), 1);
     }
   }
@@ -49,7 +50,7 @@ export function startCheatDraft(state: MatchState, now = Date.now()) {
       const [id] = remaining.splice(randomInt(0, remaining.length - 1), 1);
       const offer: CheatOffer = { id };
       if (id === "surpriseSettlement") offer.round = randomInt(2, 4);
-      if (id === "surpriseCity") offer.round = randomInt(6, 8);
+      if (id === "surpriseCity") offer.round = randomInt(9, 11);
       if (id === "tijssensCastle") offer.round = randomInt(castleRounds.first, castleRounds.last);
       if (id === "deepPockets") offer.discardLimit = state.settings.maxCards + randomInt(4, 6);
       offers.push(offer);
@@ -62,7 +63,7 @@ export function startCheatDraft(state: MatchState, now = Date.now()) {
   state.cheats.deadline = now + draftDuration(state);
   for (const { id } of state.players) {
     const offers = cheatOffersFor(state, id);
-    if (isMatchBot(id)) pickCheat(state, id, offers[randomInt(0, offers.length - 1)].id);
+    if (isMatchBot(id)) pickCheat(state, id, chooseBotCheat(state, id, offers));
   }
   return true;
 }
@@ -136,10 +137,10 @@ export function surveyRoadDue(state: MatchState, playerId: string) {
   return !!state.setup && state.setup.index >= state.seatCount && cheatFor(state, playerId)?.id === "roadSurvey";
 }
 
-// Later setup placements by Quiet City players, which need a site away from 6 and 8.
+// Free cities that Quiet City players have yet to place, which need a site away from 6 and 8.
 function restrictedSetupPlacements(state: MatchState, afterStep: number) {
   let restricted = 0;
-  for (let step = afterStep + 1; step < setupPlacementCount(state); step += 1) {
+  for (let step = afterStep + 1; step < state.seatCount; step += 1) {
     if (cheatFor(state, state.players[setupSeat(state, step)]?.id)?.id === "quietCity") restricted += 1;
   }
   return restricted;
@@ -150,22 +151,7 @@ function risingNumbersDue(state: MatchState, playerId: string) {
   return !!state.setup && state.setup.index >= state.seatCount && cheatFor(state, playerId)?.id === "risingNumbers";
 }
 
-// Which sites stay away from 6 and 8 after this player settles at a candidate. Only a Rising Numbers
-// second settlement changes the numbers.
-function restrictedSiteCheck(state: MatchState, playerId: string) {
-  if (!risingNumbersDue(state, playerId)) {
-    const unsafe = highNumberVertices(state.board);
-    return () => (site: string) => !unsafe.has(site);
-  }
-  return (candidate: string) => {
-    const board = { ...state.board, tiles: state.board.tiles.map(tile => ({ ...tile })) };
-    improveTileNumbers(board, candidate);
-    const unsafe = highNumberVertices(board);
-    return (site: string) => !unsafe.has(site);
-  };
-}
-
-// Narrow the spaced setup targets for cheats. Keep room for later Quiet City placements when the board allows it.
+// Narrow the spaced setup targets for cheats. Keep room for the Quiet City cities still to come when the board allows it.
 // When no site away from 6 and 8 is left, the 6 and 8 restriction is lifted for this placement.
 export function cheatSetupTargets(
   state: MatchState, rules: PlayerRules, graph: BoardGraph, candidates: string[], spaced: string[],
@@ -175,10 +161,13 @@ export function cheatSetupTargets(
   const surveyed = surveyRoadDue(state, rules.playerId)
     ? spaced.filter(vertex => freeRoadsAt(vertex) >= 2)
     : spaced;
-  const allowed = surveyed.filter(vertex => rules.canBuildAt(vertex));
+  const unsafe = highNumberVertices(state.board);
+  const allowed = setupBuildingKind(state, rules.playerId) === "city"
+    ? surveyed.filter(vertex => !unsafe.has(vertex))
+    : surveyed;
   const remaining = setupPlacementCount(state) - state.setup.index - 1;
   const reserved = setupTargetsWithRestrictions(candidates, allowed, graph.vertices, graph.edges, remaining,
-    restrictedSetupPlacements(state, state.setup.index), restrictedSiteCheck(state, rules.playerId));
+    restrictedSetupPlacements(state, state.setup.index), site => !unsafe.has(site));
   if (reserved.length) return reserved;
   if (allowed.length) return allowed;
   return surveyed.length ? surveyed : spaced;

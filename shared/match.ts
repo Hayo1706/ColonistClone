@@ -11,9 +11,6 @@ export const matchConfig = {
   supply: { settlement: 5, city: 4, castle: 2, road: 15, ship: 15 },
 };
 
-export function validSeatCount(value: unknown): value is number {
-  return typeof value === "number" && matchSeatCounts.includes(value);
-}
 export const localGodMatchPrefix = "local-god~";
 
 export const localBotMatchPrefix = "local-bots~";
@@ -31,13 +28,15 @@ export type MatchSettings = { cheatMode?: boolean; enabledCheats?: CheatId[]; se
 export type GameSetupDraft = {
   revision?: number;
   settings?: MatchSettings;
-  seatCount?: number;
   seatLineup?: (string | null)[];
+  botDifficulties?: Record<string, BotDifficulty>;
   previewCheats?: boolean;
   previewKnights?: boolean;
   previewAssignment?: "random" | "choose";
 };
-export type GameSetupChange = Omit<GameSetupDraft, "revision" | "settings"> & (
+export type GameSetupChange = Omit<GameSetupDraft, "revision" | "settings" | "botDifficulties"> & {
+  botDifficulty?: { botId: string; difficulty: BotDifficulty };
+} & (
   | { settings?: Partial<MatchSettings>; replaceSettings?: false }
   | { settings: MatchSettings; replaceSettings: true }
 );
@@ -182,19 +181,40 @@ export type Road = { ownerId: string; edge: string };
 export type BuildOptions = Record<BuildKind, string[]>;
 type Setup = { index: number; total: number; piece: BuildKind };
 
-export type MatchPlayer = { id: string; name: string; avatar?: string };
+// The difficulties players can pick, easiest first.
+export const botDifficulties = ["easy", "normal", "hard"] as const;
+export type BotDifficulty = typeof botDifficulties[number];
+export const defaultBotDifficulty: BotDifficulty = "hard";
+
+export function isBotDifficulty(value: unknown): value is BotDifficulty {
+  return botDifficulties.some((difficulty) => difficulty === value);
+}
+
+// The next difficulty up, wrapping from the hardest back to the easiest.
+export function harderBotDifficulty(current: BotDifficulty): BotDifficulty {
+  return botDifficulties[(botDifficulties.indexOf(current) + 1) % botDifficulties.length];
+}
+
+// Only bots have a difficulty.
+export type MatchPlayer = { id: string; name: string; avatar?: string; difficulty?: BotDifficulty };
+
+// The next game's table. Bots and the host always count as ready.
+export type LobbySnapshot = {
+  hostId?: string;
+  // Who takes over if the host steps down.
+  nextHostId?: string;
+  players: MatchPlayer[];
+  readyIds: string[];
+  spectators: MatchPlayer[];
+};
 
 export function isMatchBot(id: string) {
   return id.startsWith("playtest-bot-");
 }
 
 export function botForDraftSlot(id: string): MatchPlayer | undefined {
-  const slot = /^bot:([1-8])$/.exec(id)?.[1];
+  const slot = /^(?:bot:|playtest-bot-)([1-8])$/.exec(id)?.[1];
   if (slot) return { id: `playtest-bot-${slot}`, name: `Bot ${slot}` };
-}
-
-export function draftBotCount(lineup: readonly (string | null)[]) {
-  return lineup.filter((id) => id !== null && (isMatchBot(id) || botForDraftSlot(id))).length;
 }
 
 type PlayerAward = { count: number; held: boolean };
@@ -206,6 +226,7 @@ export const emptyPlayerAwards: PlayerAwards = {
 };
 export type PublicPlayer = MatchPlayer & {
   resourceCount: number;
+  discardLimit?: number;
   developmentCount: number;
   points: number;
   awards: PlayerAwards;
@@ -237,7 +258,8 @@ export type MatchActionAvailability = Partial<Record<MatchAction["type"], true>>
 export type ResourceChoiceSource = "dryStreak" | "portPriority" | "portAndGold";
 
 export type ActivityLogMention = { playerId: string; start: number; end: number };
-export type ActivityLogEntry = { id: number; message: string; turn?: number; mentions?: ActivityLogMention[] };
+// round is set only on the entry that marks the start of that round.
+export type ActivityLogEntry = { id: number; message: string; turn?: number; round?: number; mentions?: ActivityLogMention[] };
 
 export type PlayerStatistics = {
   trades: number;
@@ -262,10 +284,13 @@ export type MatchSnapshot = {
   playtestBots?: true;
   awaitingNewGame?: true;
   gameSetupDraft?: GameSetupDraft;
+  lobby?: LobbySnapshot;
   gameStartRevision?: number;
   seatCount: number;
   allowedActions: MatchActionAvailability;
   tradeReplyTargets: TradeReplyTargets;
+  // While the viewer may offer a trade: the most of each resource any one other player holds.
+  tradeLimits?: ResourceCounts;
   type: "snapshot";
   board: Board;
   players: PublicPlayer[];
@@ -333,8 +358,9 @@ export type MatchAction = { type: "end" } | { type: "roll" } | { type: "build"; 
   | { type: "chooseCheat"; cheat: CheatId }
   | { type: "chooseDevelopmentPurchase"; card: DevelopmentCard }
   | { type: "buyDevelopment"; purchaseId?: string }
-  | { type: "newGame"; settings: MatchSettings; seatCount?: number; seatPlayerIds?: string[];
-    seatLineup?: (string | null)[]; setupRevision?: number; confirmReset?: true }
+  | { type: "newGame"; settings: MatchSettings; setupRevision?: number; confirmReset?: true }
+  | { type: "setReady"; ready: boolean }
+  | { type: "setSpectating"; playerId: string; spectating: boolean }
   | { type: "updateGameSetup"; change: GameSetupChange }
   | { type: "playDevelopment"; card: PlayableDevelopmentCard } | { type: "chooseDevelopment"; cards: ResourceCounts }
   | { type: "chooseResources"; id: number; cards: ResourceCounts }

@@ -163,7 +163,10 @@ export function useMatch(connection?: MatchConnectionOptions) {
     const connection = connectionRef.current;
     if (!received || !connected || !connection) return false;
     const { snapshot, at } = received;
-    if (snapshot.spectator) return false;
+    // The server decides who may change the next game, and spectators can take a seat in it.
+    const preparesNextGame = action.type === "newGame" || action.type === "updateGameSetup" ||
+      action.type === "setReady" || action.type === "setSpectating";
+    if (snapshot.spectator && !preparesNextGame) return false;
     const now = snapshot.serverNow + (performance.now() - at);
     if (action.type === "roll") {
       if (!canRoll || (snapshot.rollDeadline !== undefined && now >= snapshot.rollDeadline)) return false;
@@ -176,7 +179,7 @@ export function useMatch(connection?: MatchConnectionOptions) {
         if (!offer || (offer.expiresAt !== undefined && now >= offer.expiresAt) ||
             !canAcceptTrade(offer, snapshot.yourId, snapshot.hand.resources)) return false;
       }
-    } else if (!actions?.[action.type]) {
+    } else if (!preparesNextGame && !actions?.[action.type]) {
       return false;
     }
     if (action.type === "build" && !snapshot.options[action.kind].includes(action.target)) return false;

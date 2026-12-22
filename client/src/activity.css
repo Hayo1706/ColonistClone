@@ -86,7 +86,7 @@
   font-variant-numeric: tabular-nums;
 }
 
-.new-game-dialog .player-seat-slot[data-selected="true"] .player-seat-card,
+.new-game-dialog .player-seat-slot[data-ready] .player-seat-card,
 .new-game-dialog .map-picker label:has(input:checked),
 .new-game-dialog .map-picker label:has(input:focus-visible),
 .opponent[data-seat-active],
@@ -98,6 +98,9 @@
 @media (hover: hover) {
   .new-game-dialog .map-picker label:has(input:enabled):hover,
   .new-game-dialog .player-seat-slot:has(.player-seat-tile:enabled:hover) .player-seat-card,
+  .player-seat-action:enabled:hover,
+  .player-seat-corner:enabled:hover,
+  .lobby-spectators button:enabled:hover,
   .new-game-actions button:enabled:hover,
   .end-turn-button:enabled:hover {
     border-color: var(--accent-gold);

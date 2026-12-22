@@ -3,16 +3,15 @@ import { PolicyLinks } from "../../PolicyLinks";
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type RefObject } from "react";
 import { defaultExpansionId, expansions, mapForExpansion, validExpansionId } from "../../../../shared/expansions";
 import {
-  botForDraftSlot, draftBotCount, dryStreakThreshold, isMatchBot, matchConfig, portCityOneToOneEnabled, validMatchSettings, validSeatCount,
-  type GameSetupChange, type GameSetupDraft, type MatchPlayer, type MatchSettings,
+  botForDraftSlot, dryStreakThreshold, portCityOneToOneEnabled, validMatchSettings,
+  type GameSetupChange, type GameSetupDraft, type LobbySnapshot, type MatchSettings,
 } from "../../../../shared/match";
 import { SeatPicker } from "./SeatPicker";
+import { LobbySpectators } from "./LobbySpectators";
 import { GameRules } from "./GameRules";
 import { MapPicker } from "./MapPicker";
 import { useReorderMotion } from "./useReorderMotion";
-import { mapName } from "./mapChoices";
 import { SettingRow } from "./SettingRow";
-import { SetupSummary, type SummaryChip } from "./SetupSummary";
 import {
   awardSliders, changedExtraSettings, gameOptions, gameSliders, matchingPresetId, minEnabledCheats, orderForPlayerCount, pieceSliders, setupPresets, sliderValue,
 } from "./setupSettings";
@@ -27,28 +26,10 @@ function savedGameSettings() {
   if (validMatchSettings(saved) && (saved.expansionId === undefined || validExpansionId(saved.expansionId))) return saved;
 }
 
-const sectionIds = {
-  players: "new-game-players",
-  presets: "new-game-presets",
-  map: "new-game-map",
-  additions: "new-game-additions",
-  rules: "new-game-rules",
-} as const;
-
-function seatLineup(players: readonly MatchPlayer[], seatedPlayers: readonly MatchPlayer[], draft?: (string | null)[]) {
-  const available = new Set([...players, ...seatedPlayers.filter(({ id }) => isMatchBot(id))].map(({ id }) => id));
-  const retained = (draft ?? seatedPlayers.map(({ id }) => id))
-    .filter((id) => id === null || available.has(id) || botForDraftSlot(id));
-  const slots = Array.from({ length: matchConfig.maxSeatCount }, (_, index) => retained[index] ?? null);
-  const newcomers = players.filter(({ id }) => !slots.includes(id));
-  return slots.map((id) => id ?? newcomers.shift()?.id ?? null);
-}
-
-export function NewGame({ settings, players, seatedPlayers, viewerId, apiRoot, connected, required, gameStartRevision, message,
-  draft, readOnly, resetRequired, change, start, triggerRef }: {
+export function NewGame({ settings, lobby, viewerId, apiRoot, connected, required, gameStartRevision, message,
+  draft, resetRequired, change, setReady, setSpectating, start, triggerRef }: {
   settings: MatchSettings;
-  players: readonly MatchPlayer[];
-  seatedPlayers: readonly MatchPlayer[];
+  lobby: LobbySnapshot;
   viewerId?: string;
   apiRoot: string;
   connected: boolean;
@@ -56,15 +37,18 @@ export function NewGame({ settings, players, seatedPlayers, viewerId, apiRoot, c
   gameStartRevision?: number;
   message?: string;
   draft?: GameSetupDraft;
-  readOnly: boolean;
   resetRequired: boolean;
   triggerRef?: RefObject<HTMLButtonElement>;
   change: (change: GameSetupChange) => boolean;
-  start: (settings: MatchSettings, seatCount: number, seatPlayerIds: string[], lineup: (string | null)[], confirmReset?: true) => boolean;
+  setReady: (ready: boolean) => void;
+  setSpectating: (playerId: string, spectating: boolean) => void;
+  start: (settings: MatchSettings, confirmReset?: true) => boolean;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const confirmation = useRef<HTMLDialogElement>(null);
+  const stepDown = useRef<HTMLDialogElement>(null);
   const presetGrid = useReorderMotion();
+  const latestChange = useRef(change);
   const wasRequired = useRef(false);
   const previousGame = useRef(gameStartRevision);
   const [openCount, setOpenCount] = useState(0);
@@ -75,7 +59,7 @@ export function NewGame({ settings, players, seatedPlayers, viewerId, apiRoot, c
     expectedDraftRevision: number;
   }>();
   const [pendingLineup, setPendingLineup] = useState<{
-    slots: (string | null)[];
+    slots: string[];
     revision: number | undefined;
     gameRevision: number | undefined;
     message: string | undefined;
@@ -83,51 +67,36 @@ export function NewGame({ settings, players, seatedPlayers, viewerId, apiRoot, c
   const draftRevision = draft?.revision ?? 0;
   const activePreset = presetSelection && presetSelection.gameStartRevision === gameStartRevision &&
     draftRevision <= presetSelection.expectedDraftRevision ? presetSelection : undefined;
-  const current = draft?.settings ?? preferredSettings ?? settings;
+  const current = draft?.settings ?? (lobby.hostId === viewerId ? preferredSettings : undefined) ?? settings;
   const expansionId = current.expansionId ?? defaultExpansionId;
   const expansion = expansions[expansionId];
   const mapId = mapForExpansion(expansionId, current.mapId);
-  const awaitingLineup = pendingLineup && connected && !readOnly && pendingLineup.revision === draft?.revision &&
+  const awaitingLineup = pendingLineup && connected && pendingLineup.revision === draft?.revision &&
     pendingLineup.gameRevision === gameStartRevision && pendingLineup.message === message;
-  const confirmedLineup = seatLineup(players, seatedPlayers, draft?.seatLineup);
-  const slots = awaitingLineup ? seatLineup(players, seatedPlayers, pendingLineup.slots) : confirmedLineup;
-  const occupied = slots.filter((id) => id !== null);
-  const botCountChanged = awaitingLineup && draftBotCount(slots) !== draftBotCount(confirmedLineup);
-  const manualSeats = botCountChanged ? undefined : draft?.seatCount;
-  const seats = manualSeats ?? Math.max(matchConfig.minSeatCount, occupied.length);
-  const lineup = manualSeats === undefined ? [...occupied, ...slots.filter((id) => id === null)] : slots;
-  const bots = seatedPlayers.filter(({ id }) => isMatchBot(id));
-  const selectedLineup = lineup.slice(0, seats);
-  const hasPlayer = selectedLineup.some((id) => players.some((player) => player.id === id));
-  const filled = selectedLineup.every((id) => id !== null);
-  const editable = connected && !readOnly;
+  // Show a moved or added seat right away, before the server confirms it.
+  const players = awaitingLineup ? pendingLineup.slots.flatMap((id) =>
+    lobby.players.find((player) => player.id === id) ?? botForDraftSlot(id) ?? []) : lobby.players;
+  const seated = lobby.players.some(({ id }) => id === viewerId);
+  const isHost = viewerId !== undefined && lobby.hostId === viewerId;
+  const isReady = viewerId !== undefined && lobby.readyIds.includes(viewerId);
+  const editable = connected && seated;
+  const waitingFor = lobby.players.filter(({ id }) => !lobby.readyIds.includes(id));
+  const hostName = lobby.players.find(({ id }) => id === lobby.hostId)?.name;
+  const nextHostName = lobby.players.find(({ id }) => id === lobby.nextHostId)?.name;
   const enabledCheats = current.enabledCheats ?? cheatIds;
   const missingCheats = current.cheatMode ? Math.max(0, minEnabledCheats - enabledCheats.length) : 0;
-  const canStart = editable && !awaitingLineup && hasPlayer && filled && !missingCheats;
-  const startBlocker = readOnly ? undefined
-    : !connected ? "Reconnecting…"
-    : !hasPlayer ? "Seat at least one connected player."
-    : !filled ? "Fill every seat or lower the seat count."
+  const canStart = editable && isHost && !awaitingLineup && !waitingFor.length && !missingCheats;
+  const status = !connected ? "Reconnecting…"
+    : !seated ? "You're spectating the next game."
+    : !isHost ? isReady ? `Waiting for ${hostName ?? "the host"} to start.` : "Press Ready when you're set."
+    : waitingFor.length ? `Waiting for ${waitingFor.map(({ name }) => name).join(", ")} to be ready.`
     : missingCheats ? `Turn on ${missingCheats} more cheat${missingCheats === 1 ? "" : "s"}.`
     : awaitingLineup ? "Saving seats…"
     : undefined;
-  const orderedPresets = orderForPlayerCount(setupPresets, occupied.length, ({ id }) => id === "standard/1v1 preset");
+  const orderedPresets = orderForPlayerCount(setupPresets, players.length, ({ id }) => id === "standard/1v1 preset");
   const pressedPreset = activePreset?.id ?? matchingPresetId(current);
-  const presetLabel = setupPresets.find(({ id }) => id === pressedPreset)?.label;
   const extraChanged = changedExtraSettings(current);
   const dryStreakRolls = dryStreakThreshold(current);
-  const summary: SummaryChip[] = [
-    { label: `${seats} players`, target: sectionIds.players },
-    { label: presetLabel ?? "Custom", target: sectionIds.presets, muted: !presetLabel },
-    { label: mapName(mapId), target: sectionIds.map },
-    { label: `${sliderValue(current, gameSliders[0])} pts to win`, target: sectionIds.rules },
-    { label: `${sliderValue(current, gameSliders[1])}s turns`, target: sectionIds.rules },
-    ...dryStreakRolls > 0 ? [{ label: `Dry-Streak ${dryStreakRolls}`, target: sectionIds.additions }] : [],
-    ...expansionId === "port-priority" ? [{ label: "Port Priority", target: sectionIds.additions }] : [],
-    ...expansionId === "seafarers" ? [{ label: "Seafarers", target: sectionIds.additions }] : [],
-    ...current.cheatMode ? [{ label: `Cheat Mode · ${enabledCheats.length}`, target: sectionIds.additions }] : [],
-  ];
-
   useEffect(() => {
     if (!pendingLineup) return;
     if (!awaitingLineup) {
@@ -138,13 +107,15 @@ export function NewGame({ settings, players, seatedPlayers, viewerId, apiRoot, c
     return () => clearTimeout(timer);
   }, [awaitingLineup, pendingLineup]);
 
+  useLayoutEffect(() => { latestChange.current = change; }, [change]);
+
   function editSetup(update: GameSetupChange) {
     if (!editable || !change(update)) return false;
     setPresetSelection(undefined);
     return true;
   }
 
-  function changeLineup(slots: (string | null)[]) {
+  function changeLineup(slots: string[]) {
     if (editSetup({ seatLineup: slots })) {
       setPendingLineup({ slots, revision: draft?.revision, gameRevision: gameStartRevision, message });
     }
@@ -152,20 +123,29 @@ export function NewGame({ settings, players, seatedPlayers, viewerId, apiRoot, c
 
   useLayoutEffect(() => {
     const element = dialog.current;
-    if (required && !readOnly && element && !element.open) element.showModal();
+    if (required && element && !element.open) element.showModal();
     if (!required && (wasRequired.current || previousGame.current !== gameStartRevision)) {
       confirmation.current?.close();
       element?.close();
     }
-    if (readOnly) confirmation.current?.close();
-    wasRequired.current = required && !readOnly;
+    if (!isHost) {
+      confirmation.current?.close();
+      stepDown.current?.close();
+    }
+    wasRequired.current = required;
     previousGame.current = gameStartRevision;
-  }, [required, gameStartRevision, readOnly]);
+  }, [required, gameStartRevision, isHost]);
+
+  // Share the host's remembered settings, so players see the rules they are getting ready for.
+  const shareSettings = required && editable && isHost && !draft?.settings && preferredSettings !== undefined;
+  useEffect(() => {
+    if (shareSettings) latestChange.current({ settings: preferredSettings, replaceSettings: true });
+  }, [shareSettings, preferredSettings]);
 
   function startGame(confirmReset?: true) {
     const next = { ...current, expansionId, mapId };
-    if (!canStart || !validMatchSettings(next) || !validSeatCount(seats)) return;
-    if (start(next, seats, players.slice(0, seats).map(({ id }) => id), lineup, confirmReset)) rememberSettings(next);
+    if (!canStart || !validMatchSettings(next)) return;
+    if (start(next, confirmReset)) rememberSettings(next);
   }
 
   function submit(event: FormEvent<HTMLFormElement>) {
@@ -173,6 +153,11 @@ export function NewGame({ settings, players, seatedPlayers, viewerId, apiRoot, c
     if (!canStart) return;
     if (resetRequired) confirmation.current?.showModal();
     else startGame();
+  }
+
+  function spectate(playerId: string) {
+    if (playerId === viewerId && isHost) stepDown.current?.showModal();
+    else setSpectating(playerId, true);
   }
 
   function rememberSettings(next: MatchSettings) {
@@ -204,26 +189,27 @@ export function NewGame({ settings, players, seatedPlayers, viewerId, apiRoot, c
         Game Settings
       </button>
       <dialog ref={dialog} className="new-game-dialog" aria-labelledby="new-game-title"
-        onCancel={(event) => { if (required && !readOnly) event.preventDefault(); }}>
+        onCancel={(event) => { if (required) event.preventDefault(); }}>
         <form onSubmit={submit}>
           <header className="new-game-heading">
             <div>
               <h2 id="new-game-title">New Game</h2>
-              {readOnly && <p>Spectating</p>}
+              {!seated && <p>Spectating</p>}
             </div>
             <TutorialBook />
           </header>
-          <SetupSummary chips={summary} />
+          <fieldset className="new-game-settings">
+            <legend>Players</legend>
+            <SeatPicker key={openCount} players={players} hostId={lobby.hostId} readyIds={lobby.readyIds}
+              viewerId={viewerId} apiRoot={apiRoot} editable={editable} changeLineup={changeLineup}
+              changeDifficulty={(botId, difficulty) => editSetup({ botDifficulty: { botId, difficulty } })}
+              setReady={setReady} spectate={spectate} />
+            {editable && <p className="seat-picker-help">Press + to add a bot. Drag to reorder.</p>}
+            <LobbySpectators lobby={lobby} viewerId={viewerId} apiRoot={apiRoot} connected={connected}
+              takeSeat={(playerId) => setSpectating(playerId, false)} />
+          </fieldset>
           <fieldset className="new-game-fields" disabled={!editable}>
-            <fieldset id={sectionIds.players} className="new-game-settings">
-              <legend>Players</legend>
-              <SeatPicker key={openCount} players={[...players, ...bots]} lineup={lineup} seats={seats} apiRoot={apiRoot}
-                viewerId={viewerId}
-                editable={editable} changeSeats={(seatCount) => editSetup({ seatCount })}
-                changeLineup={changeLineup} />
-              <p className="seat-picker-help">All players should be connected.{editable && " Drag to reorder."}</p>
-            </fieldset>
-            <fieldset id={sectionIds.presets} className="new-game-settings">
+            <fieldset className="new-game-settings">
               <legend>Presets</legend>
               <div ref={presetGrid} className="preset-grid">
                 {orderedPresets.map(({ id, label, description, highlights, settings: preset }) => (
@@ -236,9 +222,9 @@ export function NewGame({ settings, players, seatedPlayers, viewerId, apiRoot, c
                 ))}
               </div>
             </fieldset>
-            <MapPicker id={sectionIds.map} mapIds={expansion.mapIds} playerCount={occupied.length} selected={mapId}
+            <MapPicker mapIds={expansion.mapIds} playerCount={players.length} selected={mapId}
               select={(id) => changeSettings({ mapId: id })} />
-            <GameRules id={sectionIds.additions} key={openCount} portPriority={expansionId === "port-priority"}
+            <GameRules key={openCount} portPriority={expansionId === "port-priority"}
               seafarers={expansionId === "seafarers"}
               changeSeafarers={(enabled) => {
                 const nextId = enabled ? "seafarers" : defaultExpansionId;
@@ -255,7 +241,7 @@ export function NewGame({ settings, players, seatedPlayers, viewerId, apiRoot, c
                 const nextId = enabled ? "port-priority" : defaultExpansionId;
                 changeSettings({ expansionId: nextId, mapId: mapForExpansion(nextId, mapId) });
               }} />
-            <fieldset id={sectionIds.rules} className="new-game-settings new-game-rules">
+            <fieldset className="new-game-settings new-game-rules">
               <legend>Rules</legend>
               <div className="setting-group">
                 {gameSliders.filter(({ name }) => expansion.settings.includes(name)).map((slider) => (
@@ -292,11 +278,13 @@ export function NewGame({ settings, players, seatedPlayers, viewerId, apiRoot, c
           <PolicyLinks />
           <footer className="new-game-start-bar">
             <div className="new-game-start-status">
-              {message ? <p role="alert">{message}</p> : <p role="status">{startBlocker}</p>}
+              {message ? <p role="alert">{message}</p> : <p role="status">{status}</p>}
             </div>
             <div className="new-game-actions">
-              {(!required || readOnly) && <button type="button" onClick={() => dialog.current?.close()}>Cancel</button>}
-              <button type="submit" className="end-turn-button new-game-start" disabled={!canStart}>Start Game</button>
+              {!required && <button type="button" onClick={() => dialog.current?.close()}>Cancel</button>}
+              {isHost ? <button type="submit" className="end-turn-button new-game-start" disabled={!canStart}>Start Game</button>
+                : seated && <button type="button" className={isReady ? undefined : "end-turn-button new-game-start"}
+                  aria-pressed={isReady} disabled={!connected} onClick={() => setReady(!isReady)}>{isReady ? "Cancel ready" : "Ready"}</button>}
             </div>
           </footer>
         </form>
@@ -311,6 +299,21 @@ export function NewGame({ settings, players, seatedPlayers, viewerId, apiRoot, c
             confirmation.current?.close();
             startGame(true);
           }}>Reset game</button>
+        </div>
+      </dialog>
+      <dialog ref={stepDown} className="new-game-dialog new-game-confirmation"
+        aria-labelledby="step-down-title" aria-describedby="step-down-description">
+        <h2 id="step-down-title">Give up host?</h2>
+        <p id="step-down-description">
+          If you spectate, you stop being the host. {nextHostName ? `${nextHostName} becomes the host.`
+            : "The next player to take a seat becomes the host."}
+        </p>
+        <div className="new-game-actions new-game-footer">
+          <button type="button" autoFocus onClick={() => stepDown.current?.close()}>Cancel</button>
+          <button type="button" className="end-turn-button" disabled={!connected} onClick={() => {
+            stepDown.current?.close();
+            if (viewerId !== undefined) setSpectating(viewerId, true);
+          }}>Spectate</button>
         </div>
       </dialog>
     </div>

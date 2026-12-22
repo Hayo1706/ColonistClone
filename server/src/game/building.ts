@@ -133,7 +133,7 @@ export function placementOptions(policy: MatchPolicy, state: MatchState, rules: 
     const edge = ship.ownerId === ownerId ? shipEdges.get(ship.edge) : undefined;
     if (edge) ownRouteVertices.add(edge.from.id).add(edge.to.id);
   }
-  const sites = [...vacantVertices].filter(vertex => ownRouteVertices.has(vertex) && rules.canBuildAt(vertex));
+  const sites = [...vacantVertices].filter(vertex => ownRouteVertices.has(vertex));
   const spacedSites = sites.filter(vertex => !neighbors.has(vertex));
   if (supply.settlement > 0) {
     options.settlement = sites.filter(vertex =>
@@ -142,7 +142,7 @@ export function placementOptions(policy: MatchPolicy, state: MatchState, rules: 
   if (supply.city > 0) {
     for (const building of state.buildings) {
       const { vertex } = building;
-      if (rules.canBuildAt(vertex) && rules.canPlaceCity(vertex, building) && affordable("city", vertex)) options.city.push(vertex);
+      if (rules.canPlaceCity(vertex, building) && affordable("city", vertex)) options.city.push(vertex);
     }
     for (const vertex of spacedSites) {
       if (rules.canPlaceCity(vertex) && affordable("city", vertex)) options.city.push(vertex);

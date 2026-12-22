@@ -1,6 +1,6 @@
 import type { MatchPolicy } from "../matchPolicy";
 import { activity, mention, recordAcceptedAction, recordActivity } from "./activityLog";
-import type { MatchAction } from "../../../../shared/match";
+import type { GameplayAction } from "./parseGameplayAction";
 import { recordActionStatistics } from "../statistics";
 import { applyBuild } from "../building";
 import type { CardEffects } from "../cardEffects";
@@ -10,8 +10,6 @@ import { applyDiscard, applyRobberMove } from "../robber";
 import { applyTradeAction } from "../trading";
 import { applyShipMove } from "../seafarers/ships";
 import { applyEndTurn, applyRoll, turnClockOpen, type MatchState } from "./turns";
-
-type GameplayAction = Exclude<MatchAction, { type: "newGame" | "updateGameSetup" }>;
 
 export function applyMatchAction(
   policy: MatchPolicy, state: MatchState, ownerId: string, action: GameplayAction, now: number,

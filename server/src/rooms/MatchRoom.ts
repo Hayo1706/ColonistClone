@@ -1,10 +1,11 @@
 import { activity, mention } from "../game/turn/activityLog";
 import { matchInstanceForRequest, verifyMatchJoin, type MatchAdmission, type MatchAdmissionBindings } from "../auth/matchAdmission";
+import { applyLobbyAction, projectLobby, settleHost } from "./lobby";
 import { createRoomLobby, matchLifetimeMs, restartMatch, updateGameSetup } from "./newGame";
 import { resolveDefaultGame } from "../game/modes/defaultGame";
 import type { CardEffects } from "../game/cardEffects";
 import type { MatchState } from "../game/turn/turns";
-import { botForDraftSlot, isMatchBot, matchConfig, type MatchMessage, type MatchPlayer } from "../../../shared/match";
+import { matchConfig, type MatchMessage, type MatchPlayer } from "../../../shared/match";
 import { parseMatchAction } from "./parseMatchAction";
 
 type Bindings = MatchAdmissionBindings & { LOCAL_DEV?: string };
@@ -114,19 +115,35 @@ export class MatchRoom {
       socket.close(1012, "Match sign-in required");
       return;
     }
-    if ("spectator" in attachment) return;
     if (!("revision" in command) || typeof command.revision !== "number" ||
         !Number.isSafeInteger(command.revision) || command.revision < 0) return;
     const { revision } = command;
     const action = parseMatchAction(command);
     if (!action) return;
-    const playerId = attachment.playerId;
+    const spectating = "spectator" in attachment;
+    const playerId = spectating ? attachment.identity?.id : attachment.playerId;
+    // Spectators may only prepare the next game.
+    if (!playerId || spectating && action.type !== "newGame" && action.type !== "updateGameSetup" &&
+        action.type !== "setReady" && action.type !== "setSpectating") return;
     await this.ctx.blockConcurrencyWhile(async () => {
       const state = await this.load();
-      if (!state || !state.players.some(({ id }) => id === playerId)) return;
+      if (!state || !spectating && !state.players.some(({ id }) => id === playerId)) return;
+      const staleSetup = revision > state.revision || revision < (state.gameStartRevision ?? 0);
+      if (action.type === "setReady" || action.type === "setSpectating") {
+        const refusal = staleSetup ? "The match changed. Try again."
+          : applyLobbyAction(state, this.roomRoster(state).roster, playerId, action);
+        if (refusal) {
+          this.send(socket, { type: "error", message: refusal });
+          return;
+        }
+        await this.ctx.storage.put(stateKey, state);
+        this.broadcast(state);
+        return;
+      }
       if (action.type === "updateGameSetup") {
-        if (revision > state.revision || revision < (state.gameStartRevision ?? 0) ||
-            !updateGameSetup(state, action.change, action.change.seatLineup ? this.roomRoster(state).roster : undefined)) {
+        const { roster } = this.roomRoster(state);
+        if (staleSetup || !projectLobby(state, roster).players.some(({ id }) => id === playerId) ||
+            !updateGameSetup(state, action.change, roster)) {
           this.send(socket, { type: "error", message: "The settings could not be updated. Review the current setup and try again." });
           return;
         }
@@ -135,6 +152,8 @@ export class MatchRoom {
         return;
       }
       if (action.type === "newGame") {
+        const { roster, identities } = this.roomRoster(state);
+        const lobby = projectLobby(state, roster);
         if (revision !== state.revision) {
           this.send(socket, { type: "error", message: "The match changed. Try starting a new game again." });
           return;
@@ -147,38 +166,17 @@ export class MatchRoom {
           this.send(socket, { type: "error", message: "The settings changed. Review them before starting a new game." });
           return;
         }
-        const seatCount = action.seatCount ?? Math.max(state.seatCount, state.players.length);
-        const { roster, identities } = this.roomRoster(state);
-        const defaultPlayers = roster.slice(0, seatCount);
-        if (action.seatPlayerIds &&
-            (action.seatPlayerIds.length !== defaultPlayers.length ||
-              defaultPlayers.some(({ id }, index) => id !== action.seatPlayerIds?.[index]))) {
-          this.send(socket, { type: "error", message: "The connected players changed. Review the seats and try again." });
+        if (playerId !== lobby.hostId) {
+          this.send(socket, { type: "error", message: "Only the host can start the game." });
           return;
         }
-        const rosterById = new Map(roster.map((player) => [player.id, player]));
-        const botsById = new Map(state.players.filter(({ id }) => isMatchBot(id)).map((bot) => [bot.id, bot]));
-        const players = action.seatLineup ? [] : defaultPlayers;
-        const picked = new Set<string>();
-        for (const id of action.seatLineup?.slice(0, seatCount) ?? []) {
-          if (id === null) continue;
-          const player = rosterById.get(id) ?? botsById.get(id) ?? botForDraftSlot(id);
-          if (!player || picked.has(player.id)) {
-            this.send(socket, { type: "error", message: "The lineup changed. Review the seats and try again." });
-            return;
-          }
-          picked.add(player.id);
-          players.push(player);
-        }
-        if (!players.some(({ id }) => rosterById.has(id))) {
-          this.send(socket, { type: "error", message: "Include at least one connected player in the selected seats." });
+        const { players } = lobby;
+        const waitingFor = players.filter(({ id }) => !lobby.readyIds.includes(id)).map(({ name }) => name);
+        if (waitingFor.length) {
+          this.send(socket, { type: "error", message: `Waiting for ${waitingFor.join(", ")} to be ready.` });
           return;
         }
-        if (players.length < seatCount && (action.seatLineup || !state.playtestBots)) {
-          this.send(socket, { type: "error", message: "Fill every selected seat with a connected player or a bot." });
-          return;
-        }
-        const next = restartMatch(state, action.settings, seatCount, players);
+        const next = restartMatch(state, action.settings, players.length, players);
         if (!next) {
           this.send(socket, { type: "error", message: action.settings.cheatMode
             ? "This board could not offer three enabled cheats. Enable another cheat or try again."
@@ -188,6 +186,7 @@ export class MatchRoom {
         const connected = new Set(roster.map(({ id }) => id));
         const ready = this.allSeatedOnline(next, connected);
         const seated = new Set(next.players.map(({ id }) => id));
+        next.lobby = { hostId: state.lobby?.hostId ?? playerId, readyIds: [], spectatorIds: state.lobby?.spectatorIds ?? [] };
         next.spectatorIds = roster.filter(({ id }) => !seated.has(id)).map(({ id }) => id);
         if (ready) resolveDefaultGame(next.settings).lifecycle.resume(next, Date.now());
         await this.save(next, ready);
@@ -306,6 +305,7 @@ export class MatchRoom {
 
     this.clearSignInTimer(socket);
     socket.serializeAttachment({ playerId: identity.id, verifiedActivity: true, joinedAt: Date.now() } satisfies Attachment);
+    settleHost(state, this.roomRoster(state).roster);
     const now = Date.now();
     const expired = resolveDefaultGame(state.settings).lifecycle.connected(state, now, this.allSeatedOnline(state));
     await this.save(state);
@@ -382,7 +382,9 @@ export class MatchRoom {
     const ready = this.allSeatedOnline(state, this.connectedPlayerIds(excluded));
     const { sockets, roster } = this.roomRoster(state, excluded);
     const game = resolveDefaultGame(state.settings);
-    const snapshotFor = game.snapshotForPlayers(state, ready, serverNow, roster, effects);
+    const project = game.snapshotForPlayers(state, ready, serverNow, roster, effects);
+    const lobby = projectLobby(state, roster);
+    const snapshotFor = (playerId?: string) => ({ ...project(playerId), lobby });
     let spectatorSnapshot: ReturnType<typeof snapshotFor> | undefined;
     for (const socket of sockets) {
       const playerId = socketPlayerId(socket);

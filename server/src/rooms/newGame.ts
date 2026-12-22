@@ -5,7 +5,7 @@ import { createBoard } from "../board/createBoard";
 import { findBoardLayout, getDefaultBoardLayout } from "../board/findBoardLayout";
 import { createMatch, emptyHand, type MatchState } from "../game/turn/turns";
 import { createMatchRandom, nextRandom } from "../game/random";
-import { botForDraftSlot, defaultMatchSettings, draftBotCount, isMatchBot, matchConfig, validSeatCount, type GameSetupChange, type MatchAction, type MatchPlayer, type MatchSettings } from "../../../shared/match";
+import { botForDraftSlot, defaultMatchSettings, isBotDifficulty, isMatchBot, matchConfig, type GameSetupChange, type MatchAction, type MatchPlayer, type MatchSettings } from "../../../shared/match";
 
 export const matchLifetimeMs = 2 * 60 * 60 * 1000;
 
@@ -19,32 +19,26 @@ export function parseNewGameAction(command: { type: unknown }): MatchAction | un
     if (!command.settings || typeof command.settings !== "object") return;
     const settings = normalizeDefaultGameSettings({ turnSeconds: defaultMatchSettings.turnSeconds, ...command.settings });
     if (!settings || settings.cheatMode && enabledCheats(settings).length < 3) return;
-    const seatCount = "seatCount" in command ? command.seatCount : undefined;
-    if (seatCount !== undefined && !validSeatCount(seatCount)) return;
-    const seatPlayerIds = "seatPlayerIds" in command ? command.seatPlayerIds : undefined;
-    if (seatPlayerIds !== undefined && (!Array.isArray(seatPlayerIds) || seatPlayerIds.length > matchConfig.maxSeatCount ||
-        !seatPlayerIds.every((id) => typeof id === "string"))) return;
-    const seatLineup = "seatLineup" in command ? command.seatLineup : undefined;
-    if (seatLineup !== undefined && !validLineup(seatLineup)) return;
     const setupRevision = "setupRevision" in command ? command.setupRevision : undefined;
     if (setupRevision !== undefined &&
         (typeof setupRevision !== "number" || !Number.isSafeInteger(setupRevision) || setupRevision < 0)) return;
     const confirmReset = "confirmReset" in command && command.confirmReset === true ? true : undefined;
-    return { type: "newGame", seatCount, seatPlayerIds, seatLineup, settings, setupRevision, confirmReset };
+    return { type: "newGame", settings, setupRevision, confirmReset };
   }
 }
 
 export function parseGameSetupChange(command: { type: unknown }): MatchAction | undefined {
   if (!("change" in command) || !command.change || typeof command.change !== "object" || Array.isArray(command.change)) return;
-  const { settings, replaceSettings, seatCount, seatLineup, previewCheats, previewKnights, previewAssignment } = command.change as GameSetupChange;
+  const { settings, replaceSettings, seatLineup, botDifficulty, previewCheats, previewKnights, previewAssignment } = command.change as GameSetupChange;
   if (settings !== undefined && (!settings || typeof settings !== "object" || Array.isArray(settings))) return;
   if (replaceSettings !== undefined && typeof replaceSettings !== "boolean") return;
-  if (seatCount !== undefined && !validSeatCount(seatCount)) return;
   if (seatLineup !== undefined && !validLineup(seatLineup)) return;
+  if (botDifficulty !== undefined && (!botDifficulty || typeof botDifficulty.botId !== "string" ||
+      !isMatchBot(botDifficulty.botId) || !isBotDifficulty(botDifficulty.difficulty))) return;
   if (previewCheats !== undefined && typeof previewCheats !== "boolean") return;
   if (previewKnights !== undefined && typeof previewKnights !== "boolean") return;
   if (previewAssignment !== undefined && previewAssignment !== "random" && previewAssignment !== "choose") return;
-  const draftFields = { seatCount, seatLineup, previewCheats, previewKnights, previewAssignment };
+  const draftFields = { seatLineup, botDifficulty, previewCheats, previewKnights, previewAssignment };
   if (replaceSettings) {
     if (!settings || !normalizeDefaultGameSettings(settings)) return;
     return { type: "updateGameSetup", change: { ...draftFields, settings, replaceSettings: true } };
@@ -62,7 +56,6 @@ export function updateGameSetup(state: MatchState, change: GameSetupChange, rost
     if (!settings) return false;
     draft.settings = { ...settings, portCityOneToOne: merged.portCityOneToOne };
   }
-  if (change.seatCount !== undefined) draft.seatCount = change.seatCount;
   if (change.seatLineup) {
     const available = new Set([...(roster ?? []), ...state.players.filter(({ id }) => isMatchBot(id))].map(({ id }) => id));
     const ids = new Set<string>();
@@ -72,11 +65,13 @@ export function updateGameSetup(state: MatchState, change: GameSetupChange, rost
       if ((!available.has(id) && !bot) || ids.has(bot?.id ?? id)) return false;
       ids.add(bot?.id ?? id);
     }
-    const previousLineup = previous.seatLineup ?? state.players.map(({ id }) => id);
-    if (change.seatCount === undefined && draftBotCount(change.seatLineup) !== draftBotCount(previousLineup)) {
-      delete draft.seatCount;
-    }
     draft.seatLineup = change.seatLineup;
+  }
+  if (change.botDifficulty) {
+    const { botId, difficulty } = change.botDifficulty;
+    const lineup = draft.seatLineup ?? state.players.map(({ id }) => id);
+    if (!lineup.some((id) => id === botId || id !== null && botForDraftSlot(id)?.id === botId)) return false;
+    draft.botDifficulties = { ...draft.botDifficulties, [botId]: difficulty };
   }
   if (change.previewCheats !== undefined) draft.previewCheats = change.previewCheats;
   if (change.previewKnights !== undefined) draft.previewKnights = change.previewKnights;

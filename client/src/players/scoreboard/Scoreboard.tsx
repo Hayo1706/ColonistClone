@@ -128,7 +128,7 @@ export function Scoreboard({ players, stacked, compact, centerDice, apiRoot, vie
     const unit = key === "longestRoad" ? "connected roads" : "Robber plays";
     return `Need ${target} ${unit}${viewer && remaining > 0 ? ` (${remaining} more)` : ""}`;
   }
-  const seats = players.map(({ id, name, avatar, resourceCount, developmentCount, points, awards = emptyPlayerAwards }, index) => {
+  const seats = players.map(({ id, name, avatar, resourceCount, discardLimit, developmentCount, points, awards = emptyPlayerAwards }, index) => {
     const ownSeat = id === viewerId;
     const active = id === activePlayerId;
     const label = ownSeat ? "You" : name;
@@ -141,7 +141,8 @@ export function Scoreboard({ players, stacked, compact, centerDice, apiRoot, vie
           <ScoreboardTooltip><strong><PlayerName name={label} seat={index} /></strong></ScoreboardTooltip>
         </div>
         <ul className="card-row" aria-label={ownSeat ? "Your card totals" : `${name}'s card totals`}>
-          <CardStack label="Resources" color={resourceBackColor} count={resourceCount} stack={false} faceDown scoreboardTooltip
+          <CardStack label="Resources" color={resourceBackColor} count={resourceCount} stack={false} faceDown
+            scoreboardTooltip={discardLimit === undefined ? true : `Discard limit: ${discardLimit}`}
             animationTarget={!ownSeat ? `player-${id}-resources` : undefined} />
           <CardStack label="Development" color={developmentCardColor} count={developmentCount} stack={false} faceDown scoreboardTooltip />
           {awardCards.map(({ key, label, color }) => {

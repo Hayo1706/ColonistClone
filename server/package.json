@@ -1,14 +1,15 @@
 {
   "name": "server",
   "scripts": {
-    "test": "node generate-map-catalog.mjs && esbuild test/defaultGame.test.js test/seafarers.test.js --bundle --platform=node --outdir=node_modules/.cache --out-extension:.js=.cjs && node node_modules/.cache/defaultGame.test.cjs && node node_modules/.cache/seafarers.test.cjs",
+    "test": "node generate-map-catalog.mjs && esbuild test/defaultGame.test.js test/seafarers.test.js test/bots.test.js test/lobby.test.js test/botLab.test.js --bundle --platform=node --outdir=node_modules/.cache --out-extension:.js=.cjs && node node_modules/.cache/defaultGame.test.cjs && node node_modules/.cache/seafarers.test.cjs && node node_modules/.cache/bots.test.cjs && node node_modules/.cache/lobby.test.cjs && node node_modules/.cache/botLab.test.cjs",
+    "bot-lab": "node generate-map-catalog.mjs && esbuild bot-lab/lab.ts bot-lab/worker.ts --bundle --platform=node --outdir=node_modules/.cache/bot-lab --out-extension:.js=.cjs --loader:.html=text --log-level=warning && node node_modules/.cache/bot-lab/lab.cjs",
     "predev": "node generate-map-catalog.mjs",
     "predeploy": "node generate-map-catalog.mjs",
     "dev": "wrangler dev src/index.ts --var LOCAL_DEV:true",
     "deploy": "wrangler deploy --minify src/index.ts"
   },
   "dependencies": {
-    "hono": "^4.5.8"
+    "hono": "^4.13.27"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^4.20240529.0",

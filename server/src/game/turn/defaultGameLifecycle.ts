@@ -2,10 +2,13 @@ import type { MatchPolicy } from "../matchPolicy";
 import { isMatchBot } from "../../../../shared/match";
 import type { CardEffects } from "../cardEffects";
 import { restockGodHands } from "../resources/resourceBank";
-import { botActionDelay, playtestBotAction } from "../playtestBots";
+import { botActionDelay, playtestBotAction } from "../bots/playtestBots";
 import { applyMatchAction } from "./applyMatchAction";
 import type { GameplayAction } from "./parseGameplayAction";
 import { advanceExpiredDeadlines, emptyHand, nextDeadline, pauseTurn, startOrResumeTurn, type MatchState } from "./turns";
+
+// Longer than any bot's normal pause, so only a deliberate wait counts as stale.
+const staleBotWaitMs = 2_500;
 
 function isReady(state: MatchState, connected: ReadonlySet<string>) {
   if (state.awaitingNewGame) return false;
@@ -66,9 +69,10 @@ export function createDefaultGameLifecycle(policy: MatchPolicy) {
       return { effects, broadcast: true };
     }
     const pending = state.pendingBotAction;
-    const bot = ready && pending && now >= pending.at ? playtestBotAction(policy, state, now, localDevelopment) : undefined;
+    const bot = ready && pending && now >= pending.at ? playtestBotAction(policy, state, now) : undefined;
     let effects: CardEffects | false | undefined;
-    if (bot && (localDevelopment || pending?.playerId === bot.playerId && pending.type === bot.action.type)) {
+    if (bot && now >= (bot.waitUntil ?? now) &&
+        (localDevelopment || pending?.playerId === bot.playerId && pending.type === bot.action.type)) {
       delete state.pendingBotAction;
       effects = applyMatchAction(policy, state, bot.playerId, bot.action, now);
     }
@@ -78,13 +82,17 @@ export function createDefaultGameLifecycle(policy: MatchPolicy) {
   function prepareSave(state: MatchState, now: number, ready: boolean, localDevelopment: boolean) {
     policy.hooks.prepareSave(state, now);
     restockGodHands(state);
-    const bot = ready ? playtestBotAction(policy, state, now, localDevelopment) : undefined;
+    const bot = ready ? playtestBotAction(policy, state, now) : undefined;
     const pending = state.pendingBotAction;
+    const earliest = Math.max(now, bot?.waitUntil ?? now);
     if (!bot) delete state.pendingBotAction;
     else if (localDevelopment) {
-      state.pendingBotAction = { playerId: bot.playerId, type: bot.action.type, at: now };
-    } else if (pending?.playerId !== bot.playerId || pending.type !== bot.action.type) {
-      state.pendingBotAction = { playerId: bot.playerId, type: bot.action.type, at: now + botActionDelay(state, bot.action.type) };
+      state.pendingBotAction = { playerId: bot.playerId, type: bot.action.type, at: earliest };
+    } else if (pending?.playerId !== bot.playerId || pending.type !== bot.action.type ||
+        // A move held back for slower players goes ahead at the usual pace once it no longer has to wait.
+        bot.waitUntil === undefined && pending.at > now + staleBotWaitMs) {
+      state.pendingBotAction = { playerId: bot.playerId, type: bot.action.type,
+        at: Math.max(earliest, now + botActionDelay(state, bot)) };
     }
     return Math.min(nextDeadline(policy, state) ?? Infinity, state.pendingBotAction?.at ?? Infinity);
   }

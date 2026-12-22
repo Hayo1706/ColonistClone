@@ -1,0 +1,519 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Bot lab</title>
+<style>
+  :root { --ink: #1f2430; --muted: #6b7280; --line: #e3e5ea; --a: #2f6fd6; --b: #d9822b; --good: #2e8b57; --bad: #b33a3a; --bg: #f6f7f9; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.45 system-ui, sans-serif; color: var(--ink); background: var(--bg); }
+  header { display: flex; align-items: baseline; gap: 12px; padding: 14px 22px; background: #fff; border-bottom: 1px solid var(--line); }
+  header h1 { margin: 0; font-size: 18px; }
+  header span { color: var(--muted); }
+  main { display: grid; grid-template-columns: 380px 1fr; gap: 18px; padding: 18px 22px; align-items: start; }
+  @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
+  section { background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; margin-bottom: 18px; }
+  h2 { font-size: 14px; margin: 0 0 10px; }
+  label { display: flex; align-items: center; gap: 6px; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; margin-bottom: 10px; }
+  .field { display: grid; grid-template-columns: 110px 1fr; align-items: center; gap: 8px; margin-bottom: 8px; }
+  input[type=number], select, input[type=text] { font: inherit; padding: 4px 6px; border: 1px solid #c9ccd3; border-radius: 6px; background: #fff; min-width: 0; }
+  button { font: inherit; padding: 6px 12px; border: 1px solid #c9ccd3; border-radius: 6px; background: #fff; cursor: pointer; }
+  button.primary { background: var(--a); border-color: var(--a); color: #fff; }
+  button.danger { background: var(--bad); border-color: var(--bad); color: #fff; }
+  button:disabled { opacity: 0.5; cursor: default; }
+  .tabs { display: flex; gap: 4px; margin-bottom: 12px; }
+  .tabs button[aria-selected=true] { background: var(--ink); color: #fff; border-color: var(--ink); }
+  .side { border: 1px solid var(--line); border-radius: 8px; padding: 10px; margin-bottom: 10px; }
+  .side h3 { margin: 0 0 8px; font-size: 13px; }
+  .side.a h3 { color: var(--a); } .side.b h3 { color: var(--b); }
+  .weight-edit { display: grid; grid-template-columns: 1fr 90px 28px; gap: 6px; margin-bottom: 6px; }
+  .weights-list { max-height: 300px; overflow: auto; border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; }
+  .weights-list label { justify-content: space-between; padding: 2px 0; }
+  .weights-list small { color: var(--muted); }
+  .headline { display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; }
+  .share { font-size: 34px; font-weight: 700; color: var(--a); }
+  .verdict { padding: 3px 10px; border-radius: 99px; background: #eceef2; font-weight: 600; }
+  .verdict.good { background: #e1f3e8; color: var(--good); } .verdict.bad { background: #f7e3e3; color: var(--bad); }
+  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 10px; margin: 12px 0; }
+  .stat { background: var(--bg); border-radius: 8px; padding: 8px 10px; }
+  .stat b { display: block; font-size: 18px; }
+  .stat span { color: var(--muted); font-size: 12px; }
+  .bar { height: 6px; background: #eceef2; border-radius: 3px; overflow: hidden; }
+  .bar div { height: 100%; background: var(--a); width: 0; }
+  canvas { width: 100%; height: 220px; display: block; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { text-align: left; padding: 5px 6px; border-bottom: 1px solid var(--line); }
+  th { color: var(--muted); font-weight: 500; font-size: 12px; }
+  td.num { font-variant-numeric: tabular-nums; }
+  tr.kept td { background: #eef8f1; }
+  .muted { color: var(--muted); }
+  pre { background: var(--bg); padding: 8px; border-radius: 6px; overflow: auto; max-height: 200px; }
+  .error { color: var(--bad); white-space: pre-wrap; }
+</style>
+</head>
+<body>
+<header><h1>Bot lab</h1><span id="cores"></span></header>
+<main>
+  <div>
+    <section>
+      <div class="tabs" role="tablist">
+        <button role="tab" data-tab="compare" aria-selected="true">Compare</button>
+        <button role="tab" data-tab="tune" aria-selected="false">Tune</button>
+        <button role="tab" data-tab="evolve" aria-selected="false">Evolve</button>
+        <button role="tab" data-tab="cheats" aria-selected="false">Cheats</button>
+      </div>
+      <div id="compare-panel">
+        <p class="muted">Two kinds of bot play each other. Side A sits in seats 1, 3, …; every board is replayed with the seats swapped.</p>
+        <div class="row" id="presets"></div>
+        <div class="side a"><h3>Side A</h3><div class="field"><span>Difficulty</span><select id="a-difficulty"></select></div><div id="a-weights"></div><button data-add="a">+ Change a weight</button></div>
+        <div class="side b"><h3>Side B</h3><div class="field"><span>Difficulty</span><select id="b-difficulty"></select></div><div id="b-weights"></div><button data-add="b">+ Change a weight</button></div>
+      </div>
+      <div id="evolve-panel" hidden>
+        <p class="muted">A population of weight sets, each the champion with many weights pushed at random, plays the champion. The best survive and breed. Now and then the best member is checked on fresh boards, and only if it clearly wins there does it become the new champion.</p>
+        <div class="field"><span>Difficulty</span><select id="evolve-difficulty"></select></div>
+        <div class="field"><span>Population</span><input type="number" id="evolve-population" value="12" min="4" max="64"></div>
+        <div class="field"><span>Games each</span><input type="number" id="evolve-games" value="40" min="2" step="2" title="Games each member plays against the champion per generation"></div>
+        <div class="field"><span>Push size</span><label><input type="number" id="evolve-mutation" value="20" min="1" max="200"> %</label></div>
+        <div class="field"><span>Weights pushed</span><label><input type="number" id="evolve-share" value="50" min="1" max="100"> % per member</label></div>
+        <div class="field"><span>Generations</span><input type="number" id="evolve-generations" value="30" min="1" max="1000"></div>
+        <div class="field"><span>Check every</span><label><input type="number" id="evolve-verify" value="3" min="1" max="100"> generations</label></div>
+        <div class="row"><b>Weights</b><button id="evolve-all">All</button><button id="evolve-none">None</button></div>
+        <div class="weights-list" id="evolve-weights"></div>
+      </div>
+      <div id="cheats-panel" hidden>
+        <p class="muted">Every bot takes a random cheat from its own draft, so each cheat's win rate shows how strong it is. Cheat Mode is turned on in every chosen mode.</p>
+        <div class="field"><span>Difficulty</span><select id="cheat-difficulty"></select></div>
+        <div class="row"><b>Cheats on offer</b><button id="cheats-all">All</button></div>
+        <div class="weights-list" id="cheat-list"></div>
+      </div>
+      <div id="tune-panel" hidden>
+        <p class="muted">Each picked weight is nudged up, then down, against the current best. A change is kept only when it clearly wins.</p>
+        <div class="field"><span>Difficulty</span><select id="tune-difficulty"></select></div>
+        <div class="field"><span>Step</span><label><input type="number" id="tune-step" value="15" min="1" max="90"> %</label></div>
+        <div class="field"><span>Rounds</span><input type="number" id="tune-rounds" value="2" min="1" max="50"></div>
+        <div class="row"><b>Weights</b><button id="tune-all">All</button><button id="tune-none">None</button></div>
+        <div class="weights-list" id="tune-weights"></div>
+      </div>
+    </section>
+    <section>
+      <h2>Games</h2>
+      <div class="field"><span>Modes</span><div class="row" id="modes" style="margin:0"></div></div>
+      <div class="field"><span>Players</span><div class="row" id="seats" style="margin:0"></div></div>
+      <div class="field"><span>Dice</span><select id="dice"><option value="both">Both, alternating</option><option value="random">Random</option><option value="balanced">Balanced</option></select></div>
+      <div class="field"><span>Points to win</span><input type="number" id="winning-points" min="3" max="30" placeholder="mode default: 10, Seafarers 13"></div>
+      <div class="field"><span id="max-label">Max games</span><input type="number" id="max-games" value="2000" min="2" step="2"></div>
+      <div class="field"><span></span><label><input type="checkbox" id="stop-sure" checked> Stop as soon as the result is clear</label></div>
+      <div class="field"><span>Threads</span><label><input type="range" id="threads" min="1" max="1"><b id="threads-value"></b></label></div>
+      <div class="field"><span>Seed</span><input type="text" id="seed" placeholder="blank = fresh boards"></div>
+      <div class="row"><button class="primary" id="start">Start</button><button class="danger" id="stop" disabled>Stop</button></div>
+      <div class="error" id="start-error"></div>
+    </section>
+  </div>
+  <div>
+    <section id="evolve-results" hidden>
+      <div class="headline"><span class="share" id="evolve-gen">–</span><span class="muted" id="evolve-phase"></span><span class="verdict" id="evolve-champs"></span></div>
+      <canvas id="evolve-chart" style="height:180px"></canvas>
+      <p class="muted">Per generation: the best member's share of wins against the champion (blue) and the population's average (grey). A new champion resets both, since they are measured against it.</p>
+      <h2>Population</h2>
+      <table><thead><tr><th>Member</th><th>From</th><th>vs champion</th><th>Games</th><th>Changed weights</th></tr></thead><tbody id="evolve-members"></tbody></table>
+      <h2 style="margin-top:14px">Checks on fresh boards</h2>
+      <table><thead><tr><th>Generation</th><th>Member</th><th>vs champion</th><th>Games</th><th>Result</th></tr></thead><tbody id="evolve-checks"></tbody></table>
+      <h2 style="margin-top:14px">Champion weights</h2>
+      <pre id="evolve-champion">{}</pre>
+      <div class="row"><button id="copy-champion">Copy</button><button id="save-champion">Save to botWeights.ts</button><span class="muted" id="champion-note"></span></div>
+    </section>
+    <section id="balance-results" hidden>
+      <div class="headline"><span class="share" id="balance-games">0</span><span class="muted">games with random cheats</span><span class="verdict" id="balance-status"></span></div>
+      <div class="stats">
+        <div class="stat"><b id="balance-rate">–</b><span>games per second</span></div>
+        <div class="stat"><b id="balance-ms">–</b><span>ms of CPU per game</span></div>
+        <div class="stat"><b id="balance-turns">–</b><span>turns per game</span></div>
+      </div>
+      <div class="bar"><div id="balance-progress"></div></div>
+      <div class="row" style="margin-top:12px"><span>Players</span><select id="balance-seats"><option value="all">All</option></select></div>
+      <table><thead><tr><th>Cheat</th><th>Held</th><th>Win rate</th><th>Strength</th><th style="width:30%"></th></tr></thead><tbody id="balance-rows"></tbody></table>
+      <p class="muted">Strength is wins divided by a fair share of wins: 1.00× is balanced, 1.20× wins 20% more often than it should. The ± range covers about 95% of outcomes, so only gaps bigger than it are real.</p>
+    </section>
+    <section id="compare-results">
+      <div class="headline"><span class="share" id="share">–</span><span id="share-text" class="muted">Start a run to see results.</span><span class="verdict" id="verdict" hidden></span></div>
+      <div class="stats">
+        <div class="stat"><b id="games">0</b><span>games</span></div>
+        <div class="stat"><b id="rate">–</b><span>games per second</span></div>
+        <div class="stat"><b id="game-ms">–</b><span>ms of CPU per game</span></div>
+        <div class="stat"><b id="decision-ms">–</b><span>ms per move, bot and rules</span></div>
+        <div class="stat"><b id="turns">–</b><span>turns per game</span></div>
+        <div class="stat"><b id="wins">–</b><span>wins A / B</span></div>
+      </div>
+      <div class="bar"><div id="progress"></div></div>
+      <p class="muted" id="run-label"></p>
+      <canvas id="chart"></canvas>
+      <p class="muted">A's share of wins as games come in. The band is the 95% range; once it clears 50% the result is clear.</p>
+      <div class="error" id="run-error"></div>
+    </section>
+    <section id="breakdown-section">
+      <h2>By mode and player count</h2>
+      <table><thead><tr><th>Games</th><th>Count</th><th>A share</th><th>Turns</th></tr></thead><tbody id="breakdown"></tbody></table>
+    </section>
+    <section id="tune-results" hidden>
+      <h2>Tuning <span class="muted" id="tune-round"></span></h2>
+      <table><thead><tr><th>Weight</th><th>Change</th><th>A share</th><th>Games</th><th>Result</th></tr></thead><tbody id="tune-rows"></tbody></table>
+      <h2 style="margin-top:14px">Tuned weights</h2>
+      <pre id="tuned">{}</pre>
+      <div class="row"><button id="copy-tuned">Copy</button><button id="save-tuned">Save to botWeights.ts</button><span class="muted" id="save-note"></span></div>
+    </section>
+    <section>
+      <h2>Earlier runs</h2>
+      <table><tbody id="history"></tbody></table>
+    </section>
+  </div>
+</main>
+<script>
+const $ = (id) => window.document.getElementById(id);
+let info;
+let state = { run: undefined, history: [] };
+let tab = "compare";
+const sideWeights = { a: [], b: [] };
+
+function el(tag, props = {}, ...children) {
+  const node = window.document.createElement(tag);
+  Object.assign(node, props);
+  for (const child of children) node.append(child);
+  return node;
+}
+
+function option(value, text, selected) {
+  return el("option", { value, textContent: text, selected });
+}
+
+function fillDifficulties(select, chosen) {
+  select.replaceChildren(...info.difficulties.map((d) => option(d, d, d === chosen)));
+}
+
+function renderSideWeights(side) {
+  const box = $(`${side}-weights`);
+  box.replaceChildren(...sideWeights[side].map((entry, index) => {
+    const select = el("select");
+    select.append(...info.weights.map((w) => option(w.name, w.name, w.name === entry.name)));
+    select.addEventListener("change", () => { entry.name = select.value; entry.value = info.weights.find((w) => w.name === select.value).value; renderSideWeights(side); });
+    const input = el("input", { type: "number", step: "any", value: entry.value });
+    input.addEventListener("input", () => { entry.value = Number(input.value); });
+    const remove = el("button", { textContent: "×", title: "Remove" });
+    remove.addEventListener("click", () => { sideWeights[side].splice(index, 1); renderSideWeights(side); });
+    const note = info.weights.find((w) => w.name === entry.name);
+    select.title = note ? `${note.note} (default ${note.value})` : "";
+    return el("div", { className: "weight-edit" }, select, input, remove);
+  }));
+}
+
+const presets = [
+  ["Hard vs normal", "hard", "normal"], ["Normal vs easy", "normal", "easy"], ["Hard vs easy", "hard", "easy"], ["Same vs same", "hard", "hard"],
+];
+
+async function init() {
+  info = await (await fetch("/api/info")).json();
+  $("cores").textContent = `${info.cores} threads on this computer`;
+  fillDifficulties($("a-difficulty"), "hard");
+  fillDifficulties($("b-difficulty"), "hard");
+  fillDifficulties($("tune-difficulty"), "hard");
+  for (const [label, a, b] of presets) {
+    const button = el("button", { textContent: label });
+    button.addEventListener("click", () => {
+      fillDifficulties($("a-difficulty"), a); fillDifficulties($("b-difficulty"), b);
+      sideWeights.a = []; sideWeights.b = []; renderSideWeights("a"); renderSideWeights("b");
+    });
+    $("presets").append(button);
+  }
+  for (const side of ["a", "b"]) {
+    window.document.querySelector(`[data-add=${side}]`).addEventListener("click", () => {
+      const w = info.weights[0];
+      sideWeights[side].push({ name: w.name, value: w.value });
+      renderSideWeights(side);
+    });
+  }
+  $("modes").replaceChildren(...Object.entries(info.modes).map(([id, label]) =>
+    el("label", {}, el("input", { type: "checkbox", value: id, checked: id === "standard" }), label)));
+  $("seats").replaceChildren(...[2, 3, 4, 5, 6].map((count) =>
+    el("label", {}, el("input", { type: "checkbox", value: count, checked: count === 4 }), String(count))));
+  $("tune-weights").replaceChildren(...info.weights.map((w) => el("label", { title: w.note },
+    el("span", {}, el("input", { type: "checkbox", value: w.name }), ` ${w.name}`), el("small", { textContent: w.value }))));
+  fillDifficulties($("evolve-difficulty"), "hard");
+  $("evolve-weights").replaceChildren(...info.weights.map((w) => el("label", { title: w.note },
+    el("span", {}, el("input", { type: "checkbox", value: w.name, checked: true }), ` ${w.name}`), el("small", { textContent: w.value }))));
+  $("evolve-all").addEventListener("click", () => { for (const box of $("evolve-weights").querySelectorAll("input")) box.checked = true; });
+  $("evolve-none").addEventListener("click", () => { for (const box of $("evolve-weights").querySelectorAll("input")) box.checked = false; });
+  $("copy-champion").addEventListener("click", () => navigator.clipboard.writeText($("evolve-champion").textContent));
+  $("save-champion").addEventListener("click", async () => {
+    const response = await fetch("/api/save-weights", { method: "POST", body: JSON.stringify({ weights: state.run?.evolve?.champion ?? {} }) });
+    const result = await response.json();
+    $("champion-note").textContent = response.ok ? `Saved ${result.saved.length} weights. Restart the lab to use them as the new defaults.` : result.error;
+  });
+  $("tune-all").addEventListener("click", () => { for (const box of $("tune-weights").querySelectorAll("input")) box.checked = true; });
+  $("tune-none").addEventListener("click", () => { for (const box of $("tune-weights").querySelectorAll("input")) box.checked = false; });
+  $("threads").max = info.cores;
+  $("threads").value = info.threads;
+  const showThreads = () => { $("threads-value").textContent = $("threads").value; };
+  $("threads").addEventListener("input", showThreads);
+  showThreads();
+  for (const button of window.document.querySelectorAll("[data-tab]")) {
+    button.addEventListener("click", () => {
+      tab = button.dataset.tab;
+      for (const other of window.document.querySelectorAll("[data-tab]")) other.setAttribute("aria-selected", String(other === button));
+      $("compare-panel").hidden = tab !== "compare";
+      $("tune-panel").hidden = tab !== "tune";
+      $("cheats-panel").hidden = tab !== "cheats";
+      $("evolve-panel").hidden = tab !== "evolve";
+      $("max-label").textContent = tab === "tune" ? "Max games per try" : tab === "evolve" ? "Max games per check" : "Max games";
+      if (tab === "tune" && Number($("max-games").value) > 1200) $("max-games").value = 1200;
+    });
+  }
+  fillDifficulties($("cheat-difficulty"), "hard");
+  $("cheat-list").replaceChildren(...Object.entries(info.cheats).map(([id, name]) =>
+    el("label", {}, el("span", {}, el("input", { type: "checkbox", value: id, checked: true }), ` ${name}`))));
+  $("cheats-all").addEventListener("click", () => { for (const box of $("cheat-list").querySelectorAll("input")) box.checked = true; });
+  $("balance-seats").addEventListener("change", render);
+  $("start").addEventListener("click", start);
+  $("stop").addEventListener("click", () => fetch("/api/stop", { method: "POST" }));
+  $("copy-tuned").addEventListener("click", () => navigator.clipboard.writeText($("tuned").textContent));
+  $("save-tuned").addEventListener("click", saveTuned);
+  const events = new EventSource("/api/events");
+  events.addEventListener("message", (event) => { state = JSON.parse(event.data); render(); });
+  window.addEventListener("resize", render);
+}
+
+const checked = (id) => [...$(id).querySelectorAll("input:checked")].map((box) => box.value);
+const weightsOf = (side) => Object.fromEntries(sideWeights[side].map(({ name, value }) => [name, value]));
+
+async function start() {
+  $("start-error").textContent = "";
+  const seed = $("seed").value.trim();
+  const body = {
+    kind: tab,
+    modes: checked("modes"),
+    seats: checked("seats").map(Number),
+    dice: $("dice").value,
+    maxGames: Number($("max-games").value),
+    winningPoints: Number($("winning-points").value) || undefined,
+    stopWhenSure: $("stop-sure").checked,
+    threads: Number($("threads").value),
+    seedOffset: seed ? Number(seed) || [...seed].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7) : undefined,
+    sides: [{ difficulty: $("a-difficulty").value, weights: weightsOf("a") }, { difficulty: $("b-difficulty").value, weights: weightsOf("b") }],
+    cheats: checked("cheat-list"),
+    evolve: {
+      difficulty: $("evolve-difficulty").value, weights: checked("evolve-weights"), population: Number($("evolve-population").value),
+      gamesPerMember: Number($("evolve-games").value), mutation: Number($("evolve-mutation").value) / 100,
+      mutateShare: Number($("evolve-share").value) / 100, generations: Number($("evolve-generations").value), verifyEvery: Number($("evolve-verify").value),
+    },
+    cheatDifficulty: $("cheat-difficulty").value,
+    tune: { weights: checked("tune-weights"), step: Number($("tune-step").value) / 100, rounds: Number($("tune-rounds").value), difficulty: $("tune-difficulty").value },
+  };
+  const response = await fetch("/api/start", { method: "POST", body: JSON.stringify(body) });
+  if (!response.ok) $("start-error").textContent = (await response.json()).error;
+}
+
+async function saveTuned() {
+  const weights = state.run?.tune?.tuned ?? {};
+  const response = await fetch("/api/save-weights", { method: "POST", body: JSON.stringify({ weights }) });
+  const result = await response.json();
+  $("save-note").textContent = response.ok ? `Saved ${result.saved.length} weights. Restart the lab to use them as the new defaults.` : result.error;
+}
+
+function summary(tally) {
+  if (!tally || !tally.pairs) return { share: 0.5, margin: 0 };
+  const mean = tally.sum / tally.pairs;
+  const variance = tally.pairs > 1 ? (tally.sumSquares - tally.pairs * mean * mean) / (tally.pairs - 1) : 1;
+  return { share: (1 + mean) / 2, margin: Math.sqrt(Math.max(variance, 0) / tally.pairs) };
+}
+const pct = (value) => `${(value * 100).toFixed(1)}%`;
+
+function render() {
+  const { run } = state;
+  const active = run && (run.status === "running" || run.status === "stopping");
+  $("start").disabled = !!active;
+  $("stop").disabled = !active || run.status === "stopping";
+  $("run-error").textContent = run?.error ?? "";
+  const balance = run?.balance;
+  $("balance-results").hidden = !balance;
+  if (balance) renderBalance(run, balance);
+  const evolve = run?.evolve;
+  $("evolve-results").hidden = !evolve;
+  if (evolve) renderEvolve(evolve);
+  $("compare-results").hidden = !!balance || (!!evolve && !run.compares.length);
+  $("breakdown-section").hidden = !!balance || !!evolve;
+  const compare = run?.compares?.at(-1);
+  if (compare) {
+    const { tally } = compare;
+    const { share, margin } = summary(tally);
+    $("share").textContent = tally.pairs ? pct(share) : "–";
+    $("share-text").textContent = tally.pairs ? `± ${pct(margin)} — A's share of wins` : "Starting…";
+    const v = $("verdict");
+    v.hidden = false;
+    v.textContent = run.status === "stopping" ? "stopping" : compare.verdict;
+    v.className = "verdict" + (compare.verdict === "A better" ? " good" : compare.verdict === "B better" ? " bad" : "");
+    const seconds = ((compare.endedAt ?? Date.now()) - compare.startedAt) / 1000;
+    $("games").textContent = tally.games;
+    $("rate").textContent = seconds > 0 ? (tally.games / seconds).toFixed(1) : "–";
+    $("game-ms").textContent = tally.games ? (tally.ms / tally.games).toFixed(0) : "–";
+    $("decision-ms").textContent = tally.decisions ? (tally.ms / tally.decisions).toFixed(3) : "–";
+    $("turns").textContent = tally.games ? (tally.turns / tally.games).toFixed(0) : "–";
+    $("wins").textContent = `${tally.aWins} / ${tally.bWins}${tally.unfinished ? ` (${tally.unfinished} unfinished)` : ""}`;
+    $("progress").style.width = `${Math.min(100, tally.games / run.plan.maxGames * 100)}%`;
+    $("run-label").textContent = compare.label;
+    const rows = [
+      ...Object.entries(compare.byMode).map(([id, t]) => [info.modes[id], t]),
+      ...Object.entries(compare.bySeats).map(([count, t]) => [`${count} players`, t]),
+    ];
+    $("breakdown").replaceChildren(...rows.map(([label, t]) => {
+      const s = summary(t);
+      return el("tr", {}, el("td", { textContent: label }), el("td", { className: "num", textContent: t.games }),
+        el("td", { className: "num", textContent: `${pct(s.share)} ± ${pct(s.margin)}` }), el("td", { className: "num", textContent: (t.turns / t.games).toFixed(0) }));
+    }));
+    drawChart(compare.history);
+  }
+  const tune = run?.tune;
+  $("tune-results").hidden = !tune;
+  if (tune) {
+    $("tune-round").textContent = `round ${Math.min(tune.round, tune.rounds)} of ${tune.rounds}`;
+    $("tune-rows").replaceChildren(...[...tune.rows].reverse().map((row) => el("tr", { className: row.kept ? "kept" : "" },
+      el("td", { textContent: row.weight }), el("td", { className: "num", textContent: `${row.from} → ${row.to}` }),
+      el("td", { className: "num", textContent: `${pct(row.aShare)} ± ${pct(row.margin)}` }), el("td", { className: "num", textContent: row.games }),
+      el("td", { textContent: row.kept ? "kept" : row.verdict }))));
+    $("tuned").textContent = JSON.stringify(tune.tuned, null, 2);
+  }
+  $("history").replaceChildren(...state.history.slice(run ? 1 : 0).map((past) => {
+    const s = summary(past.tally);
+    if (past.kind === "evolve") {
+      return el("tr", {}, el("td", { textContent: `#${past.id}` }), el("td", { textContent: "Evolve" }),
+        el("td", { textContent: `${past.evolve?.generation ?? 0} generations, ${past.evolve?.championships ?? 0} new champions` }), el("td", { textContent: past.status }));
+    }
+    if (past.kind === "cheats") {
+      return el("tr", {}, el("td", { textContent: `#${past.id}` }), el("td", { textContent: "Cheat balance" }),
+        el("td", { className: "num", textContent: `${past.tally?.games ?? 0} games` }), el("td", { textContent: past.status }));
+    }
+    const text = past.kind === "tune" ? `Tune: ${past.tune?.kept ?? 0} changes kept` : `${past.label ?? ""}`;
+    return el("tr", {}, el("td", { textContent: `#${past.id}` }), el("td", { textContent: text }),
+      el("td", { className: "num", textContent: past.tally ? `${pct(s.share)} over ${past.tally.games}` : "" }), el("td", { textContent: past.status }));
+  }));
+}
+
+function renderEvolve(evolve) {
+  $("evolve-gen").textContent = `Gen ${Math.min(evolve.generation, evolve.generations)} / ${evolve.generations}`;
+  $("evolve-phase").textContent = `${evolve.phase} · push size ${(evolve.sigma * 100).toFixed(0)}%`;
+  $("evolve-champs").textContent = `${evolve.championships} new champion${evolve.championships === 1 ? "" : "s"}`;
+  $("evolve-champs").className = "verdict" + (evolve.championships ? " good" : "");
+  const changes = (weights) => Object.entries(weights).filter(([name, value]) => value !== (evolve.champion[name] ?? info.weights.find((w) => w.name === name)?.value));
+  const members = [...evolve.members].map((m) => ({ m, s: summary(m.tally) })).sort((a, b) => b.s.share - a.s.share);
+  $("evolve-members").replaceChildren(...members.map(({ m, s }) => {
+    const changed = changes(m.weights);
+    const text = changed.slice(0, 4).map(([name, value]) => `${name} ${value}`).join(", ") + (changed.length > 4 ? ` +${changed.length - 4} more` : "");
+    return el("tr", {}, el("td", { textContent: `#${m.id}` }), el("td", { textContent: m.origin }),
+      el("td", { className: "num", textContent: m.tally.pairs ? `${pct(s.share)} ± ${pct(s.margin)}` : "–" }),
+      el("td", { className: "num", textContent: m.tally.games }), el("td", { className: "muted", textContent: text || "same as champion" }));
+  }));
+  $("evolve-checks").replaceChildren(...[...evolve.verifications].reverse().map((v) => el("tr", { className: v.accepted ? "kept" : "" },
+    el("td", { textContent: v.generation }), el("td", { textContent: `#${v.memberId}` }),
+    el("td", { className: "num", textContent: `${pct(v.aShare)} ± ${pct(v.margin)}` }), el("td", { className: "num", textContent: v.games }),
+    el("td", { textContent: v.accepted ? "new champion" : v.verdict }))));
+  $("evolve-champion").textContent = JSON.stringify(evolve.champion, null, 2);
+  drawLines($("evolve-chart"), evolve.progress.map((p) => [p.generation, p.best, p.mean]));
+}
+
+function drawLines(canvas, rows) {
+  const ratio = window.devicePixelRatio || 1;
+  const width = canvas.clientWidth, height = canvas.clientHeight;
+  canvas.width = width * ratio; canvas.height = height * ratio;
+  const ctx = canvas.getContext("2d");
+  ctx.scale(ratio, ratio);
+  ctx.clearRect(0, 0, width, height);
+  const left = 40, bottom = height - 20, top = 8, right = width - 8;
+  let spread = 0.1;
+  for (const [, best, mean] of rows) spread = Math.max(spread, Math.abs(best - 0.5), Math.abs(mean - 0.5));
+  spread = Math.min(0.5, Math.ceil(spread * 20) / 20);
+  const y = (share) => top + (0.5 + spread - share) / (2 * spread) * (bottom - top);
+  const last = Math.max(2, rows.at(-1)?.[0] ?? 2);
+  const x = (gen) => left + (gen - 1) / (last - 1) * (right - left);
+  ctx.font = "11px system-ui"; ctx.fillStyle = "#6b7280"; ctx.strokeStyle = "#e3e5ea"; ctx.lineWidth = 1;
+  for (const share of [0.5 - spread, 0.5, 0.5 + spread]) {
+    ctx.beginPath(); ctx.moveTo(left, y(share)); ctx.lineTo(right, y(share)); ctx.stroke();
+    ctx.fillText(pct(share).replace(".0", ""), 2, y(share) + 4);
+  }
+  ctx.fillText(`generation ${last}`, right - 80, height - 4);
+  for (const [index, color] of [[2, "#9ca3af"], [1, "#2f6fd6"]]) {
+    ctx.strokeStyle = color; ctx.lineWidth = 2;
+    ctx.beginPath();
+    rows.forEach((row, i) => { i ? ctx.lineTo(x(row[0]), y(row[index])) : ctx.moveTo(x(row[0]), y(row[index])); });
+    ctx.stroke();
+  }
+}
+
+function renderBalance(run, balance) {
+  const { tally } = balance;
+  $("balance-games").textContent = tally.games;
+  $("balance-status").textContent = run.status;
+  const seconds = ((balance.endedAt ?? Date.now()) - balance.startedAt) / 1000;
+  $("balance-rate").textContent = seconds > 0 ? (tally.games / seconds).toFixed(1) : "–";
+  $("balance-ms").textContent = tally.games ? (tally.ms / tally.games).toFixed(0) : "–";
+  $("balance-turns").textContent = tally.games ? (tally.turns / tally.games).toFixed(0) : "–";
+  $("balance-progress").style.width = `${Math.min(100, tally.games / run.plan.maxGames * 100)}%`;
+  const seatsSelect = $("balance-seats");
+  const counts = Object.keys(balance.bySeats);
+  if (seatsSelect.options.length !== counts.length + 1) {
+    const chosen = seatsSelect.value;
+    seatsSelect.replaceChildren(option("all", "All", chosen === "all"), ...counts.map((count) => option(count, `${count} players`, chosen === count)));
+  }
+  const cheats = seatsSelect.value === "all" ? balance.cheats : balance.bySeats[seatsSelect.value] ?? {};
+  const rows = Object.entries(cheats).map(([id, t]) => ({
+    name: info.cheats[id] ?? id, held: t.held, rate: t.wins / t.held,
+    strength: t.wins / t.expected, margin: 2 * Math.sqrt(t.variance) / t.expected,
+  })).sort((a, b) => b.strength - a.strength);
+  const top = Math.max(1.5, ...rows.map((row) => row.strength + row.margin));
+  $("balance-rows").replaceChildren(...rows.map((row) => {
+    const bar = el("div", { style: "position:relative;height:12px;background:#eceef2;border-radius:6px" });
+    const fair = el("div", { style: `position:absolute;left:${1 / top * 100}%;top:-3px;bottom:-3px;width:2px;background:#1f2430` });
+    const color = row.strength - row.margin > 1 ? "var(--bad)" : row.strength + row.margin < 1 ? "var(--b)" : "var(--a)";
+    const fill = el("div", { style: `position:absolute;left:0;top:0;bottom:0;width:${row.strength / top * 100}%;background:${color};border-radius:6px;opacity:0.8` });
+    bar.append(fill, fair);
+    return el("tr", {}, el("td", { textContent: row.name }), el("td", { className: "num", textContent: row.held }),
+      el("td", { className: "num", textContent: pct(row.rate) }),
+      el("td", { className: "num", textContent: `${row.strength.toFixed(2)}× ± ${row.margin.toFixed(2)}` }), el("td", {}, bar));
+  }));
+}
+
+function drawChart(points) {
+  const canvas = $("chart");
+  const ratio = window.devicePixelRatio || 1;
+  const width = canvas.clientWidth, height = canvas.clientHeight;
+  canvas.width = width * ratio; canvas.height = height * ratio;
+  const ctx = canvas.getContext("2d");
+  ctx.scale(ratio, ratio);
+  ctx.clearRect(0, 0, width, height);
+  const left = 40, bottom = height - 20, top = 8, right = width - 8;
+  const shares = points.map((p) => [(1 + p.score) / 2, p.error]);
+  let spread = 0.1;
+  for (const [share, error] of shares.slice(Math.floor(shares.length / 5))) spread = Math.max(spread, Math.abs(share - 0.5) + error);
+  spread = Math.min(0.5, Math.ceil(spread * 20) / 20);
+  const y = (share) => top + (0.5 + spread - share) / (2 * spread) * (bottom - top);
+  const maxGames = Math.max(2, points.at(-1)?.games ?? 2);
+  const x = (games) => left + games / maxGames * (right - left);
+  ctx.font = "11px system-ui"; ctx.fillStyle = "#6b7280"; ctx.strokeStyle = "#e3e5ea";
+  for (const share of [0.5 - spread, 0.5, 0.5 + spread]) {
+    ctx.beginPath(); ctx.moveTo(left, y(share)); ctx.lineTo(right, y(share)); ctx.stroke();
+    ctx.fillText(pct(share).replace(".0", ""), 2, y(share) + 4);
+  }
+  ctx.fillText(`${maxGames} games`, right - 70, height - 4);
+  if (points.length < 2) return;
+  ctx.fillStyle = "rgba(47,111,214,0.15)";
+  ctx.beginPath();
+  points.forEach((p, i) => { const s = (1 + p.score) / 2 + p.error; i ? ctx.lineTo(x(p.games), y(s)) : ctx.moveTo(x(p.games), y(s)); });
+  [...points].reverse().forEach((p) => ctx.lineTo(x(p.games), y((1 + p.score) / 2 - p.error)));
+  ctx.fill();
+  ctx.strokeStyle = "#2f6fd6"; ctx.lineWidth = 2;
+  ctx.beginPath();
+  points.forEach((p, i) => { const s = (1 + p.score) / 2; i ? ctx.lineTo(x(p.games), y(s)) : ctx.moveTo(x(p.games), y(s)); });
+  ctx.stroke();
+}
+
+init();
+</script>
+</body>
+</html>

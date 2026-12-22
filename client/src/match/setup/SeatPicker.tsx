@@ -1,10 +1,13 @@
 import { useEffect, useRef, useState } from "react";
-import { botForDraftSlot, isMatchBot, matchConfig, type MatchPlayer } from "../../../../shared/match";
+import {
+  botForDraftSlot, defaultBotDifficulty, harderBotDifficulty, isMatchBot, matchConfig, type BotDifficulty, type MatchPlayer,
+} from "../../../../shared/match";
 import { PlayerAvatar } from "../../players/PlayerAvatar";
-import { SettingsSlider } from "./SettingsSlider";
 import { useSeatTileMotion } from "./useSeatTileMotion";
 import { useSeatTouchDrag } from "./useSeatTouchDrag";
 import { scrollSeatRow } from "./seatDragScrolling";
+
+const difficultyLabels: Record<BotDifficulty, string> = { easy: "Easy", normal: "Normal", hard: "Hard" };
 
 type SeatDrag = { id: string; to: number };
 
@@ -17,16 +20,28 @@ function insert<T>(lineup: T[], id: T, to: number) {
   return next;
 }
 
-export function SeatPicker({ players, lineup, seats, viewerId, apiRoot, editable, changeSeats, changeLineup }: {
+function SpectateIcon() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12Z" />
+      <circle cx="12" cy="12" r="3" />
+    </svg>
+  );
+}
+
+export function SeatPicker({ players, hostId, readyIds, viewerId, apiRoot, editable, changeLineup, changeDifficulty, setReady, spectate }: {
   players: readonly MatchPlayer[];
-  lineup: (string | null)[];
-  seats: number;
+  hostId?: string;
+  readyIds: readonly string[];
   viewerId?: string;
   apiRoot: string;
   editable: boolean;
-  changeSeats: (seats: number) => void;
-  changeLineup: (lineup: (string | null)[]) => void;
+  changeLineup: (lineup: string[]) => void;
+  changeDifficulty: (botId: string, difficulty: BotDifficulty) => void;
+  setReady: (ready: boolean) => void;
+  spectate: (playerId: string) => void;
 }) {
+  const lineup: (string | null)[] = Array.from({ length: matchConfig.maxSeatCount }, (_, index) => players[index]?.id ?? null);
   const [preview, setPreview] = useState<SeatDrag>();
   const dragged = useRef<SeatDrag>();
   const scroller = useRef<HTMLDivElement>(null);
@@ -77,22 +92,19 @@ export function SeatPicker({ players, lineup, seats, viewerId, apiRoot, editable
     },
     move: pointDrag,
     finish(commit) {
-      if (commit && dragged.current) changeLineup(insert(lineup, dragged.current.id, dragged.current.to));
+      if (commit && dragged.current) moveSeat(dragged.current.id, dragged.current.to);
       finishDrag();
     },
   });
 
-  function addBot(index: number) {
-    const occupants = lineup.flatMap((id) => {
-      const player = id && (people.get(id) ?? botForDraftSlot(id));
-      return player ? [player] : [];
-    });
-    const bot = Array.from({ length: matchConfig.maxSeatCount }, (_, seat) => `bot:${seat + 1}`)
-      .find((id) => {
-        const candidate = botForDraftSlot(id);
-        return candidate && !occupants.some((player) => player.id === candidate.id || player.name === candidate.name);
-      });
-    if (bot) changeLineup(lineup.map((id, seat) => seat === index ? bot : id));
+  function moveSeat(id: string, to: number) {
+    changeLineup(insert(lineup, id, to).filter((seat) => seat !== null));
+  }
+
+  function addBot() {
+    const bot = Array.from({ length: matchConfig.maxSeatCount }, (_, seat) => botForDraftSlot(`bot:${seat + 1}`))
+      .find((candidate) => candidate && !players.some(({ id, name }) => id === candidate.id || name === candidate.name));
+    if (bot) changeLineup([...players.map(({ id }) => id), bot.id]);
   }
 
   function finishDrag() {
@@ -104,10 +116,8 @@ export function SeatPicker({ players, lineup, seats, viewerId, apiRoot, editable
   return (
     <div ref={scroller} className="seat-picker-scroll">
       <div className="seat-picker">
-        <SettingsSlider name="seatCount" label="Seats" min={matchConfig.minSeatCount} max={matchConfig.maxSeatCount}
-          value={seats} unit={seats === 1 ? "player" : "players"} change={changeSeats} />
         <div className="seat-tile-row">
-          <ul ref={track} className="player-seat-track" aria-label="Seat preview"
+          <ul ref={track} className="player-seat-track" aria-label="Players"
             onPointerDownCapture={() => { touch.suppressClick.current = false; }}
             onDragOver={(event) => {
               const drag = dragged.current;
@@ -124,36 +134,39 @@ export function SeatPicker({ players, lineup, seats, viewerId, apiRoot, editable
               const drag = dragged.current;
               if (!drag) return;
               event.preventDefault();
-              changeLineup(insert(lineup, drag.id, drag.to));
+              moveSeat(drag.id, drag.to);
               finishDrag();
             }}>
             {lineup.map((id, originalIndex) => {
               const index = visualOrder.indexOf(originalIndex);
-              const occupant = id ? people.get(id) ?? botForDraftSlot(id) : undefined;
-              const label = occupant ? occupant.id === viewerId ? "You" : occupant.name : "Empty seat";
+              const occupant = id ? people.get(id) : undefined;
+              const you = !!occupant && occupant.id === viewerId;
+              const label = occupant ? you ? "You" : occupant.name : editable ? "Add bot" : "Empty";
               const bot = occupant && isMatchBot(occupant.id);
-              const status = index < seats ? `Player ${index + 1}` : "Spectator";
+              const host = !!occupant && occupant.id === hostId;
+              const ready = !!occupant && readyIds.includes(occupant.id);
+              const difficulty = occupant?.difficulty ?? defaultBotDifficulty;
+              const status = host ? "Host" : ready ? "Ready" : "Not ready";
               return (
                 <li key={id ?? `empty-${originalIndex}`} className="player-seat-slot" data-seat-tile={id ?? ""}
                   style={{ gridColumnStart: index + 1 }}
-                  data-selected={index < seats} data-empty={!occupant} data-dragged={!!id && preview?.id === id || undefined}>
+                  data-ready={ready || undefined} data-empty={!occupant} data-dragged={!!id && preview?.id === id || undefined}>
                   <div className="player-seat-card">
                       <button type="button" className="player-seat-tile" draggable={editable && !!occupant}
-                      aria-label={occupant ? `${status}: ${label}`
-                        : `Add bot to seat ${index + 1}`}
+                      aria-label={occupant ? `Seat ${index + 1}: ${label}` : "Add bot"} disabled={!occupant && !editable}
                       aria-keyshortcuts={id ? "ArrowLeft ArrowRight" : undefined}
                       onClick={(event) => {
                         if (event.detail > 0 && touch.suppressClick.current) {
                           touch.suppressClick.current = false;
                           return;
                         }
-                          if (editable && !id) addBot(index);
+                          if (editable && !id) addBot();
                       }}
                         onKeyDown={editable && id ? (event) => {
                         if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
                         event.preventDefault();
                         const destination = Math.max(0, Math.min(lineup.length - 1, index + (event.key === "ArrowLeft" ? -1 : 1)));
-                        changeLineup(insert(lineup, id, destination));
+                        moveSeat(id, destination);
                       } : undefined}
                         onTouchStart={editable && id ? (event) => touch.hold(event, id, index) : undefined}
                       onDragStart={(event) => {
@@ -174,10 +187,20 @@ export function SeatPicker({ players, lineup, seats, viewerId, apiRoot, editable
                         : <span className="player-seat-plus" aria-hidden="true">+</span>}
                       <span className="player-seat-name" title={occupant?.name}>{label}</span>
                     </button>
-                    {bot && <button className="player-seat-remove" type="button" aria-label={`Remove ${occupant.name}`}
-                      onClick={() => changeLineup(lineup.filter((seat) => seat !== id))}>×</button>}
+                    {editable && bot && <button className="player-seat-corner" type="button"
+                      aria-label={`Remove ${occupant.name}`} title="Remove bot"
+                      onClick={() => changeLineup(players.map((player) => player.id).filter((seat) => seat !== id))}>×</button>}
+                    {editable && occupant && !bot && (you || viewerId === hostId) && <button className="player-seat-corner" type="button"
+                      aria-label={you ? "Become a spectator" : `Make ${occupant.name} a spectator`}
+                      title={you ? "Become a spectator" : "Make spectator"}
+                      onClick={() => spectate(occupant.id)}><SpectateIcon /></button>}
                   </div>
-                  <span className="player-seat-status" aria-hidden="true">{occupant && status}</span>
+                  {bot && editable ? <button type="button" className="player-seat-action" data-difficulty={difficulty}
+                    aria-label={`${occupant.name} difficulty: ${difficultyLabels[difficulty]}`} title="Change bot difficulty"
+                    onClick={() => changeDifficulty(occupant.id, harderBotDifficulty(difficulty))}>{difficultyLabels[difficulty]}</button>
+                    : you && !host && editable ? <button type="button" className="player-seat-action" aria-pressed={ready}
+                      onClick={() => setReady(!ready)}>{ready ? "Ready ✓" : "Ready?"}</button>
+                    : <span className="player-seat-status">{bot ? difficultyLabels[difficulty] : occupant && status}</span>}
                 </li>
               );
             })}

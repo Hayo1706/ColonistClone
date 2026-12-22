@@ -123,7 +123,7 @@ const ActivityRow = memo(function ActivityRow({ entry, players, turnEnded }: {
   players: MatchPlayer[];
   turnEnded: boolean;
 }) {
-  return <li data-turn-end={turnEnded || undefined}>{activityMessage(entry, players)}</li>;
+  return <li data-turn-end={turnEnded || undefined} data-round={entry.round}>{activityMessage(entry, players)}</li>;
 }, (before, after) => {
   if (before.turnEnded !== after.turnEnded || before.entry.message !== after.entry.message) return false;
   const mentions = before.entry.mentions ?? [];

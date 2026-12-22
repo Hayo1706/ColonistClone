@@ -1,11 +1,11 @@
 export const cheats = {
-  quietCity: { name: "Quiet City", detail: "Start with a city in your first placement.", exception: "You can never build or upgrade next to a 6 or 8, except during setup when no other site is left." },
+  quietCity: { name: "Quiet City", detail: "Start with a city in your first placement.", exception: "The city cannot touch a 6 or 8, unless no other site is left." },
   surpriseSettlement: { name: "Surprise Settlement", detail: "Build one free settlement." },
   surpriseCity: { name: "Surprise City", detail: "Build one free city directly on a settlement site.", exception: "The site cannot touch a 6 or 8." },
   crowdedCorner: { name: "Crowded Corner", detail: "Twice after setup, build a settlement adjacent to one building.", exception: "Normal cost and road connection apply." },
   roadSurvey: { name: "Road Survey", detail: "Place two free extra roads during setup, next to your second settlement or one of your roads." },
   deepPockets: { name: "Deep Pockets", detail: "Raise your discard threshold to the listed number for the entire match." },
-  developmentScout: { name: "Development Scout", detail: "Choose between two random development cards each time you buy one." },
+  developmentScout: { name: "Development Scout", detail: "Choose between three random development cards each time you buy one." },
   // Price: 2 brick, 1 grain and 3 ore. Upgrading a city to a castle adds what upgrading a settlement
   // to a city adds (1 point and 1 more card per tile per roll), so it costs a city's 5 cards plus one
   // for being a second upgrade on the same site. The brick keeps it from competing only for ore.
