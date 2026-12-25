@@ -1,10 +1,12 @@
 import { diceCombinations, resources, resourceTypes, samePosition, type BoardTile, type Resource } from "../../../../shared/board";
+import { cardTypes, isResource, type Card } from "../../../../shared/cards";
 import { boardGraph, tileVertices, type BoardGraph } from "../../../../shared/boardGraph";
 import { islandAt, seaGeometry } from "../../../../shared/seafarers";
-import { developmentDeckCounts, type Building, type ResourceCounts } from "../../../../shared/match";
+import { developmentDeckCounts, type Building, type CardCounts, type CornerPiece } from "../../../../shared/match";
 import { rulesForPlayer, type PlayerRules } from "../playerRules";
 import type { MatchPolicy } from "../matchPolicy";
 import type { MatchState } from "../turn/turns";
+import { cornerPieces } from "../cornerPieces";
 import { score } from "../scoring/scoring";
 import { resourceBank } from "../resources/resourceBank";
 import { seafarersEnabled } from "../seafarers/seafarersMatch";
@@ -29,17 +31,19 @@ export type BotContext = {
   shipLinks: ReadonlyMap<string, Link[]>;
   tilesByVertex: ReadonlyMap<string, BoardTile[]>;
   buildingAt: ReadonlyMap<string, Building>;
+  // Whatever stands on each corner, buildings included.
+  pieceAt: ReadonlyMap<string, CornerPiece>;
   // Sides that hold a road or a ship.
   occupiedEdges: ReadonlySet<string>;
   fogVertices: ReadonlySet<string>;
-  hand: ResourceCounts;
-  bank: Record<Resource, number>;
-  // How much rarer than average each resource is on this board.
-  scarcity: Record<Resource, number>;
-  // How much the bot wants each resource right now.
-  need: Record<Resource, number>;
-  // The bot's own production per resource, in pips, and its gold production.
-  income: Record<Resource, number>;
+  hand: CardCounts;
+  bank: Record<Card, number>;
+  // How much rarer than average each card is on this board.
+  scarcity: Record<Card, number>;
+  // How much the bot wants each card right now.
+  need: Record<Card, number>;
+  // The bot's own production per card, in pips, and its gold production.
+  income: Record<Card, number>;
   goldIncome: number;
   // Cards the bot expects to collect in one round of turns.
   cardsPerRound: number;
@@ -55,8 +59,8 @@ export type BotContext = {
   pointsOf: (playerId: string) => number;
   // The chance that a development card the bot has not seen is a Victory Point card.
   pointCardOdds: number;
-  // Best bank rate per resource, filled in on first use.
-  bankRates?: Record<Resource, number>;
+  // Best bank rate per card, filled in on first use.
+  bankRates?: Record<Card, number>;
   // Open sites by production, best first, filled in on first use during setup.
   rankedSites?: string[];
   // Open sites the leader can reach within two roads, with their production, filled in on first use.
@@ -97,33 +101,35 @@ export function createBotContext(policy: MatchPolicy, state: MatchState, playerI
     if (resource) boardPips[resource] += tilePips(tile);
   }
   const average = resourceTypes.reduce((total, type) => total + boardPips[type], 0) / resourceTypes.length || 1;
-  const scarcity = Object.fromEntries(resourceTypes.map((type) => [type,
-    boardPips[type] ? Math.min(1.6, Math.max(0.75, average / boardPips[type])) : 1.7])) as Record<Resource, number>;
+  const scarcity = Object.fromEntries(cardTypes.map((type) => [type,
+    isResource(type) && boardPips[type] ? Math.min(1.6, Math.max(0.75, average / boardPips[type])) : 1.7])) as Record<Card, number>;
 
   const buildingAt = new Map(state.buildings.map((building) => [building.vertex, building]));
-  const income = Object.fromEntries(resourceTypes.map((type) => [type, 0])) as Record<Resource, number>;
+  const income = Object.fromEntries(cardTypes.map((type) => [type, 0])) as Record<Card, number>;
   let goldIncome = 0;
   const own = state.buildings.filter(({ ownerId }) => ownerId === playerId);
   for (const building of own) {
     for (const tile of tilesByVertex.get(building.vertex) ?? []) {
-      const pips = tilePips(tile) * rules.production({ building, tile }) * (samePosition(tile, state.robber) ? 0.3 : 1);
+      const pips = tilePips(tile);
+      const reach = samePosition(tile, state.robber) ? 0.3 : 1;
       const resource = tileResource(tile);
-      if (resource) income[resource] += pips;
-      else if (tile.terrain === "gold") goldIncome += pips;
+      if (resource) {
+        for (const { card, count } of rules.producedCards({ building, tile, resource })) income[card] += pips * count * reach;
+      } else if (tile.terrain === "gold") goldIncome += pips * rules.production({ building, tile }) * reach;
     }
   }
-  const totalIncome = resourceTypes.reduce((total, type) => total + income[type], goldIncome);
+  const totalIncome = cardTypes.reduce((total, type) => total + income[type], goldIncome);
   const settlements = own.filter(({ kind }) => kind === "settlement").length;
   const cities = own.length - settlements;
   // Early on a bot wants wood and brick to spread out. Once it holds cities, grain and ore matter more.
   const expanding = cities === 0 || settlements + cities < 4;
-  const need = Object.fromEntries(resourceTypes.map((type) => {
+  const need = Object.fromEntries(cardTypes.map((type) => {
     // A resource the bot does not produce at all is worth more to it.
     let weight = income[type] > 0 || goldIncome > 0 ? 1 : weights.missingResource;
     if (expanding && (type === "lumber" || type === "brick")) weight *= weights.expandResource;
     if (!expanding && (type === "ore" || type === "grain")) weight *= weights.cityResource;
     return [type, weight];
-  })) as Record<Resource, number>;
+  })) as Record<Card, number>;
 
   // Other players' Victory Point cards are hidden, but how many development cards they hold is not. Every
   // point card the bot does not hold is in the deck or in another hand, which gives the odds for each card.
@@ -165,6 +171,7 @@ export function createBotContext(policy: MatchPolicy, state: MatchState, playerI
     landLinks: links(graph.edges.values()),
     shipLinks: seafarers ? links(seaGeometry(state.board).shipEdges.values()) : new Map(),
     tilesByVertex, buildingAt,
+    pieceAt: new Map(cornerPieces(state).map((piece) => [piece.vertex, piece])),
     occupiedEdges: new Set([...state.roads, ...state.ships ?? []].map(({ edge }) => edge)),
     fogVertices,
     hand: state.hands[playerId].resources,
@@ -193,22 +200,22 @@ export function bestBy<T>(ctx: Pick<BotContext, "profile" | "random">, items: re
   return best;
 }
 
-export function missingCards(hand: ResourceCounts, cost: ResourceCounts) {
-  return resourceTypes.reduce((total, type) => total + Math.max(0, (cost[type] ?? 0) - (hand[type] ?? 0)), 0);
+export function missingCards(hand: CardCounts, cost: CardCounts) {
+  return cardTypes.reduce((total, type) => total + Math.max(0, (cost[type] ?? 0) - (hand[type] ?? 0)), 0);
 }
 
-export function addCards(...piles: ResourceCounts[]) {
-  const total: ResourceCounts = {};
-  for (const pile of piles) for (const type of resourceTypes) if (pile[type]) total[type] = (total[type] ?? 0) + pile[type]!;
+export function addCards(...piles: CardCounts[]) {
+  const total: CardCounts = {};
+  for (const pile of piles) for (const type of cardTypes) if (pile[type]) total[type] = (total[type] ?? 0) + pile[type]!;
   return total;
 }
 
-export function removeCards(hand: ResourceCounts, cost: ResourceCounts) {
-  const rest: ResourceCounts = { ...hand };
-  for (const type of resourceTypes) if (cost[type]) rest[type] = (rest[type] ?? 0) - cost[type]!;
+export function removeCards(hand: CardCounts, cost: CardCounts) {
+  const rest: CardCounts = { ...hand };
+  for (const type of cardTypes) if (cost[type]) rest[type] = (rest[type] ?? 0) - cost[type]!;
   return rest;
 }
 
-export function cardTotal(cards: ResourceCounts) {
-  return resourceTypes.reduce((total, type) => total + (cards[type] ?? 0), 0);
+export function cardTotal(cards: CardCounts) {
+  return cardTypes.reduce((total, type) => total + (cards[type] ?? 0), 0);
 }

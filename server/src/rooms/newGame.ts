@@ -7,7 +7,8 @@ import { createMatch, emptyHand, type MatchState } from "../game/turn/turns";
 import { createMatchRandom, nextRandom } from "../game/random";
 import { botForDraftSlot, defaultMatchSettings, isBotDifficulty, isMatchBot, matchConfig, type GameSetupChange, type MatchAction, type MatchPlayer, type MatchSettings } from "../../../shared/match";
 
-export const matchLifetimeMs = 2 * 60 * 60 * 1000;
+// A room is deleted this long after its players last did something.
+export const matchLifetimeMs = 6 * 60 * 60 * 1000;
 
 function validLineup(value: unknown): value is (string | null)[] {
   return Array.isArray(value) && value.length <= matchConfig.maxSeatCount &&
@@ -80,12 +81,16 @@ export function updateGameSetup(state: MatchState, change: GameSetupChange, rost
   return true;
 }
 
-export function createRoomLobby(godMode = false, playtestBots = false): MatchState {
+// Only a Worker with LOCAL_MATCHES can set these.
+export type DevelopmentOptions = { godMode?: boolean; playtestBots?: boolean; instantBots?: boolean };
+
+export function createRoomLobby({ godMode, playtestBots, instantBots }: DevelopmentOptions = {}): MatchState {
   return {
     ...createMatch(createBoard(getDefaultBoardLayout())),
     awaitingNewGame: true,
     godMode: godMode || undefined,
     playtestBots: playtestBots || undefined,
+    instantBots: instantBots || undefined,
     expiresAt: Date.now() + matchLifetimeMs,
   };
 }
@@ -100,6 +105,7 @@ export function restartMatch(state: MatchState, settings: MatchSettings, seatCou
   const next = createMatch(createBoard(selectedLayout, () => nextRandom(random)), settings, seatCount, random);
   next.godMode = state.godMode;
   next.playtestBots = state.playtestBots;
+  next.instantBots = state.instantBots;
   next.expiresAt = Date.now() + matchLifetimeMs;
   next.revision = state.revision + 1;
   next.gameStartRevision = next.revision;

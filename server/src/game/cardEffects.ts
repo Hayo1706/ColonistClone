@@ -1,8 +1,8 @@
 import type {
-  CardMovement, DevelopmentCard, ResourceCounts, ResourcePayout, ResourceTheft, ResourceTransfer, TradeMovement,
+  CardCounts, CardMovement, DevelopmentCard, ResourceCounts, ResourcePayout, ResourceTheft, ResourceTransfer, TradeMovement,
 } from "../../../shared/match";
 
-export type DiscardEffect = { rollId: number; players: Record<string, ResourceCounts>; automatic: boolean };
+export type DiscardEffect = { rollId: number; players: Record<string, CardCounts>; automatic: boolean };
 export type CardEffects = {
   gameStarted?: true;
   theft?: ResourceTheft;

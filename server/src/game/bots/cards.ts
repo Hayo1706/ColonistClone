@@ -1,9 +1,10 @@
-import { copiesPerResource, resourceTypes, type Resource } from "../../../../shared/board";
-import type { ResourceCounts } from "../../../../shared/match";
+import { copiesPerResource, resourceTypes } from "../../../../shared/board";
+import { cardTypes, type Card } from "../../../../shared/cards";
+import type { CardCounts } from "../../../../shared/match";
 import { bestBy, type BotContext } from "./botContext";
 import { bankRate, type Plan } from "./plans";
 
-type Wants = { now: ResourceCounts; goal: ResourceCounts; next: ResourceCounts };
+type Wants = { now: CardCounts; goal: CardCounts; next: CardCounts };
 
 // What the bot's best goals still ask for: the next move, the rest of that goal, and the runner-up.
 export function wantsFor(plans: readonly Plan[]): Wants {
@@ -11,19 +12,19 @@ export function wantsFor(plans: readonly Plan[]): Wants {
   return { now: first?.cost ?? {}, goal: first?.total ?? {}, next: second?.total ?? {} };
 }
 
-function desire(ctx: BotContext, wants: Wants, held: number, type: Resource) {
+function desire(ctx: BotContext, wants: Wants, held: number, type: Card) {
   return (held < (wants.now[type] ?? 0) ? 12 : 0) + (held < (wants.goal[type] ?? 0) ? 5 : 0) +
     (held < (wants.next[type] ?? 0) ? 2.5 : 0) + ctx.scarcity[type] * ctx.need[type] - held * 0.45;
 }
 
 // Cards to take from what is available, such as gold, Take Two, or a port reward.
-export function chooseTakenCards(ctx: BotContext, wants: Wants, count: number, available: ResourceCounts): ResourceCounts {
+export function chooseTakenCards(ctx: BotContext, wants: Wants, count: number, available: CardCounts): CardCounts {
   const remaining = { ...available };
   const planned = { ...ctx.hand };
-  const cards: ResourceCounts = {};
+  const cards: CardCounts = {};
   for (let i = 0; i < count; i += 1) {
     const type = bestBy({ ...ctx, profile: { ...ctx.profile, noise: 0 } },
-      resourceTypes.filter((type) => (remaining[type] ?? 0) > 0), (type) => desire(ctx, wants, planned[type] ?? 0, type));
+      cardTypes.filter((type) => (remaining[type] ?? 0) > 0), (type) => desire(ctx, wants, planned[type] ?? 0, type));
     if (!type) break;
     remaining[type] = (remaining[type] ?? 0) - 1;
     planned[type] = (planned[type] ?? 0) + 1;
@@ -33,12 +34,12 @@ export function chooseTakenCards(ctx: BotContext, wants: Wants, count: number, a
 }
 
 // Cards to give up to the robber: the ones furthest from any goal, from the bot's largest piles.
-export function chooseDiscards(ctx: BotContext, wants: Wants, count: number): ResourceCounts {
+export function chooseDiscards(ctx: BotContext, wants: Wants, count: number): CardCounts {
   const planned = { ...ctx.hand };
-  const cards: ResourceCounts = {};
+  const cards: CardCounts = {};
   for (let i = 0; i < count; i += 1) {
     const type = bestBy({ ...ctx, profile: { ...ctx.profile, noise: 0 } },
-      resourceTypes.filter((type) => (planned[type] ?? 0) > 0), (type) => {
+      cardTypes.filter((type) => (planned[type] ?? 0) > 0), (type) => {
         const held = planned[type] ?? 0;
         return held - 2.2 * Math.min(held, wants.now[type] ?? 0) - Math.min(held, wants.goal[type] ?? 0) -
           0.6 * Math.min(held, wants.next[type] ?? 0) - ctx.scarcity[type] * 0.4;

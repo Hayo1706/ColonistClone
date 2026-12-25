@@ -1,5 +1,6 @@
 import { seaGeometry, tileEdges } from "../../../../shared/seafarers";
 import type { Building, MatchAction } from "../../../../shared/match";
+import { cornerPieces } from "../cornerPieces";
 import type { CardEffects } from "../cardEffects";
 import type { MatchPolicy } from "../matchPolicy";
 import type { PlayerRules } from "../playerRules";
@@ -20,21 +21,19 @@ function occupiedSides(state: MatchState, ignore?: string) {
   return occupied;
 }
 
-// Ships extend from the player's own buildings or ships. Another player's building closes the route.
+// Ships extend from the player's own buildings or ships. Another player's piece on a corner closes the route.
 export function shipTargets(state: MatchState, ownerId: string, ignore?: string) {
   const { shipEdges } = seaGeometry(state.board);
   const occupied = occupiedSides(state, ignore);
   const blocked = pirateSides(state);
-  const buildings = new Map(state.buildings.map((building) => [building.vertex, building]));
+  const buildings = new Set(state.buildings.map(({ vertex }) => vertex));
+  const closed = new Set(cornerPieces(state).filter((piece) => piece.ownerId !== ownerId).map(({ vertex }) => vertex));
   const shipEnds = new Set<string>();
   for (const { ownerId: owner, edge } of state.ships ?? []) {
     const side = owner === ownerId && edge !== ignore ? shipEdges.get(edge) : undefined;
     if (side) shipEnds.add(side.from.id).add(side.to.id);
   }
-  const connected = (vertex: string) => {
-    const building = buildings.get(vertex);
-    return building ? building.ownerId === ownerId : shipEnds.has(vertex);
-  };
+  const connected = (vertex: string) => !closed.has(vertex) && (buildings.has(vertex) || shipEnds.has(vertex));
   return [...shipEdges.values()].filter(({ id, from, to }) =>
     !occupied.has(id) && !blocked.has(id) && (connected(from.id) || connected(to.id))).map(({ id }) => id);
 }

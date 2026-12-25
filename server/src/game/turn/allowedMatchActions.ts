@@ -4,13 +4,13 @@ import type { buildOptions } from "../building";
 import { canOpenTradeOffer, tradingOpen } from "../trading";
 import { canRoll, turnClockOpen, type MatchState } from "./turns";
 
-type Choices = Pick<MatchSnapshot, "robberStep" | "developmentStep" | "developmentAvailability" | "resourceChoice" | "shipMoves"> & {
+type Choices = Pick<MatchSnapshot, "robberStep" | "developmentStep" | "developmentAvailability" | "resourceChoice" | "modeChoice" | "shipMoves"> & {
   build: ReturnType<typeof buildOptions>;
 };
 
 export function allowedMatchActions(
   policy: MatchPolicy, state: MatchState, playerId: string, ready: boolean, now: number,
-  { build, robberStep, developmentStep, developmentAvailability, resourceChoice, shipMoves }: Choices,
+  { build, robberStep, developmentStep, developmentAvailability, resourceChoice, modeChoice, shipMoves }: Choices,
 ): MatchActionAvailability {
   const actions: MatchActionAvailability = { newGame: true, updateGameSetup: true };
   if (state.awaitingNewGame || state.winnerId) return actions;
@@ -20,6 +20,9 @@ export function allowedMatchActions(
     return actions;
   }
   if (resourceChoice?.required) actions.chooseResources = true;
+  if (modeChoice?.playerIds.includes(playerId)) actions.answerChoice = true;
+  // Its deadline keeps running while another player is offline.
+  if (developmentStep?.type === "choose") actions.chooseDevelopment = true;
   if (!ready) return actions;
   if (robberStep?.type === "discard" && robberStep.required > 0) actions.discard = true;
 
@@ -35,8 +38,7 @@ export function allowedMatchActions(
     if (robberStep?.type === "move") actions.moveRobber = true;
     if (robberStep?.type === "victim") actions.chooseRobberVictim = true;
   }
-  if (state.resourceChoicePhase || state.robberPhase || state.rollDeadline !== undefined) return actions;
-  if (developmentStep?.type === "choose") actions.chooseDevelopment = true;
+  if (state.resourceChoicePhase || state.modeChoices?.length || state.robberPhase || state.rollDeadline !== undefined) return actions;
   if (state.developmentChoice || (!state.setup && !clockOpen)) return actions;
 
   if (Object.values(build.options).some((targets) => targets.length > 0)) actions.build = true;

@@ -1,4 +1,4 @@
-import { castleRounds, cheatIds, type CheatId, type CheatOffer } from "../../../shared/cheats";
+import { cheatIds, type CheatId, type CheatOffer } from "../../../shared/cheats";
 import { isMatchBot, type BuildKind, type MatchSettings, type MatchSnapshot } from "../../../shared/match";
 import type { Board, BoardTile, ProductionNumber } from "../../../shared/board";
 import { setupSettlementTargets, setupTargetsWithRestrictions } from "./turn/setupSpace";
@@ -15,10 +15,10 @@ import { chooseBotCheat } from "./bots/cheats";
 // uses counts spent placements of a cheat that allows more than one. used marks the cheat spent.
 type SelectedCheat = CheatOffer & { used?: true; uses?: number };
 // With separate offers, each player draws their own three choices into playerOffers and offers stays empty.
-// extraSetupRoads counts the Road Survey roads still owed. Older saves mark one owed road with extraSetupRoad.
+// extraSetupRoads counts the Road Survey roads still owed.
 export type CheatState = {
   offers: CheatOffer[]; playerOffers?: Record<string, CheatOffer[]>; picks: Record<string, SelectedCheat>; deadline?: number;
-  extraSetupRoads?: number; extraSetupRoad?: true;
+  extraSetupRoads?: number;
 };
 
 const surveyRoads = 2;
@@ -51,7 +51,6 @@ export function startCheatDraft(state: MatchState, now = Date.now()) {
       const offer: CheatOffer = { id };
       if (id === "surpriseSettlement") offer.round = randomInt(2, 4);
       if (id === "surpriseCity") offer.round = randomInt(9, 11);
-      if (id === "tijssensCastle") offer.round = randomInt(castleRounds.first, castleRounds.last);
       if (id === "deepPockets") offer.discardLimit = state.settings.maxCards + randomInt(4, 6);
       offers.push(offer);
     }
@@ -186,7 +185,7 @@ export function settledTileNumber(state: MatchState, playerId: string, vertex: s
 }
 
 function owedSurveyRoads(state: MatchState) {
-  return state.cheats?.extraSetupRoads ?? (state.cheats?.extraSetupRoad ? 1 : 0);
+  return state.cheats?.extraSetupRoads ?? 0;
 }
 
 // After a setup road, Road Survey asks for its extra roads one at a time before setup moves on.
@@ -194,7 +193,6 @@ export function awaitSurveyRoad(state: MatchState, playerId: string) {
   const draft = state.cheats;
   if (!draft) return false;
   const owed = owedSurveyRoads(state);
-  delete draft.extraSetupRoad;
   const remaining = owed ? owed - 1 : surveyRoadDue(state, playerId) ? surveyRoads : 0;
   if (remaining > 0) draft.extraSetupRoads = remaining;
   else delete draft.extraSetupRoads;
@@ -239,7 +237,7 @@ export function surpriseAvailable(state: MatchState, playerId: string, kind: Bui
 // Tijssens' Castle may upgrade cities once its drawn round is complete, for the rest of the match.
 export function castleUnlocked(state: MatchState, playerId: string) {
   const cheat = cheatFor(state, playerId);
-  return cheat?.id === "tijssensCastle" && !state.setup && completedRollRounds(state) >= (cheat.round ?? castleRounds.first);
+  return cheat?.id === "tijssensCastle" && !state.setup;
 }
 
 // Rising Numbers moves a number one step toward 7, which is always the more likely roll. 7 is skipped,
@@ -277,7 +275,7 @@ export function cheatSnapshotFor(state: MatchState, playerId: string, rules: Pla
   );
   return {
     yourCheat: cheat,
-    completedRollRounds: freeKind || cheat?.id === "tijssensCastle" ? completedRollRounds(state) : undefined,
+    completedRollRounds: freeKind ? completedRollRounds(state) : undefined,
     cheatReady: cheatReady || undefined,
     cheatDraft: waitingForCheats(state) ? {
       offers: cheatOffersFor(state, playerId),
@@ -289,13 +287,13 @@ export function cheatSnapshotFor(state: MatchState, playerId: string, rules: Pla
 }
 
 // Cheat Mode's changes to the default game, selected by the match policy.
-export const cheatModeHooks: MatchHooks = {
+export const cheatModeHooks: Partial<MatchHooks> = {
   start: (state, now) => startCheatDraft(state, now) !== false,
   holdsPlay: waitingForCheats,
   heldActions: (state, playerId) => waitingForCheats(state) && !cheatFor(state, playerId) ? { chooseCheat: true } : {},
   applyAction: (policy, state, playerId, action, now, ready) =>
     action.type === "chooseCheat" ? applyCheatPick(policy, state, playerId, action.cheat, now, ready) : undefined,
-  setupPiece: setupBuildingKind,
+  setupPiece: (state, playerId, piece) => setupBuildingKind(state, playerId) === "city" ? "city" : piece,
   setupSites: (state, { rules, graph, candidates, spaced, freeRoadsAt }) =>
     cheatSetupTargets(state, rules, graph, candidates, spaced, freeRoadsAt),
   setupRoadsClaimEnds: true,

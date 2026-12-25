@@ -15,7 +15,7 @@ const routeLength = { road: 4, ship: 7 } as const;
 
 // Whether a settlement could stand at the vertex once a route reaches it.
 export function openSite(ctx: BotContext, vertex: string) {
-  if (ctx.buildingAt.has(vertex) || ctx.fogVertices.has(vertex) || !ctx.graph.vertices.has(vertex)) return false;
+  if (ctx.pieceAt.has(vertex) || ctx.fogVertices.has(vertex) || !ctx.graph.vertices.has(vertex)) return false;
   return !(ctx.landLinks.get(vertex) ?? []).some(({ vertex: next }) => ctx.buildingAt.has(next));
 }
 
@@ -32,8 +32,8 @@ function routeValue(ctx: BotContext, piece: RoutePiece, edge: string, ends: stri
   let distance = 1;
   const seen = new Set<string>(ends);
   let frontier = ends.filter((vertex) => {
-    const building = ctx.buildingAt.get(vertex);
-    return !building || building.ownerId === ctx.playerId;
+    const piece = ctx.pieceAt.get(vertex);
+    return !piece || piece.ownerId === ctx.playerId;
   });
   const seenFog = new Set<string>();
   // Each further piece makes the goal less certain and slower to reach.
@@ -61,8 +61,8 @@ function routeValue(ctx: BotContext, piece: RoutePiece, edge: string, ends: stri
         }
       }
       if (depth === routeLength[piece]) continue;
-      const building = ctx.buildingAt.get(vertex);
-      if (building && building.ownerId !== ctx.playerId) continue;
+      const standing = ctx.pieceAt.get(vertex);
+      if (standing && standing.ownerId !== ctx.playerId) continue;
       for (const link of linksFor.get(vertex) ?? []) {
         if (link.edge === edge || ctx.occupiedEdges.has(link.edge) || blockedEdges.has(link.edge) || seen.has(link.vertex)) continue;
         seen.add(link.vertex);
@@ -108,13 +108,14 @@ export function longestRoadRoute(ctx: BotContext, roadOptions: readonly string[]
   if (!points || !roadOptions.length) return;
   const { state, playerId } = ctx;
   const edges = state.ships ? seaGeometry(state.board).routeEdges : ctx.graph.edges;
-  const length = (roads = state.roads) => playerLongestRoadPath(playerId, roads, state.buildings, edges, undefined, state.ships).length;
+  const pieces = [...ctx.pieceAt.values()];
+  const length = (roads = state.roads) => playerLongestRoadPath(playerId, roads, state.buildings, edges, undefined, state.ships, pieces).length;
   const mine = length();
   const holder = state.awardHolders.longestRoad;
   let rival = awardMinimums.longestRoad - 1;
   for (const { id } of state.players) {
     if (id === playerId) continue;
-    const theirs = playerLongestRoadPath(id, state.roads, state.buildings, edges, undefined, state.ships).length;
+    const theirs = playerLongestRoadPath(id, state.roads, state.buildings, edges, undefined, state.ships, pieces).length;
     rival = Math.max(rival, theirs);
   }
   const held = holder === playerId;

@@ -1,3 +1,3 @@
-import type { BoardLayout } from "./createBoard";
+import type { BoardLayout } from "./boardLayout";
 
 export const mapCatalog: ReadonlyMap<string, BoardLayout>;

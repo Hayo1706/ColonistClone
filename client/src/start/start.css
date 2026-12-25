@@ -1,0 +1,228 @@
+.start-backdrop {
+  position: fixed;
+  z-index: -1;
+  inset: 0;
+  overflow: clip;
+  background: #06507f;
+}
+
+/* Leaving for the match: fade out above the real board, which is already drawn below. */
+.start-backdrop:not([data-open]) {
+  z-index: calc(var(--tooltip-layer) + 1);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.start-backdrop::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse at 50% 30%, #1d3c44a6, #07151abf 85%);
+}
+
+/* Sized to cover the window at the map's own proportions, a little past the edges, whatever the window's shape. */
+.start-backdrop-board {
+  --map-proportions: 1.62;
+  position: absolute;
+  inset: 50% auto auto 50%;
+  inline-size: max(114vw, 114dvh * var(--map-proportions));
+  block-size: max(114dvh, 114vw / var(--map-proportions));
+  translate: -50% -50%;
+  opacity: 0;
+}
+
+.start-backdrop-board[data-drawn] {
+  opacity: 1;
+}
+
+.start-backdrop-board .board-frame {
+  inset: 0;
+}
+
+.start-screen {
+  display: grid;
+  grid-template: minmax(100dvh, auto) / minmax(0, 1fr);
+}
+
+/* The match takes over the page once its lobby is open. The steps fade out above it. */
+.start-screen:has(+ main) {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+}
+
+.start-step {
+  grid-area: 1 / 1;
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 1rem;
+  padding: max(1rem, var(--safe-area-top)) max(1rem, var(--safe-area-right))
+    max(1rem, var(--safe-area-bottom)) max(1rem, var(--safe-area-left));
+  color: #fff2d6;
+  text-align: center;
+  opacity: 0;
+  visibility: hidden;
+}
+
+.start-step[data-open] {
+  opacity: 1;
+  visibility: visible;
+}
+
+.start-step h1 {
+  margin: 0 0 0.6rem;
+  color: #fff1c8;
+  font-size: clamp(1.65rem, 5vw, 3rem);
+  line-height: 1.15;
+  text-shadow: 0 2px 3px #102127, 0 0 1.25rem #ddad5066;
+}
+
+.start-card {
+  inline-size: min(100%, 20rem);
+  min-block-size: 0;
+  font: inherit;
+  cursor: pointer;
+}
+
+.start-card-art {
+  display: flex;
+  align-items: end;
+  justify-content: center;
+  margin-block: 0.35rem 0.55rem;
+}
+
+.start-card-art > span {
+  inline-size: clamp(3.75rem, 11vw, 5.25rem);
+}
+
+.start-card-art .building-icon {
+  display: block;
+  inline-size: 100%;
+  color: inherit;
+}
+
+.start-code,
+.start-name {
+  display: grid;
+  gap: 0.6rem;
+  inline-size: min(100%, 20rem);
+}
+
+.start-code {
+  grid-template-columns: minmax(0, 1fr) auto;
+  margin-block-start: 0.4rem;
+}
+
+.start-screen input {
+  min-inline-size: 0;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid #ad8b53;
+  border-radius: 0.55rem;
+  background: #14262df5;
+  color: #fff2d6;
+  /* Smaller text makes iPhones zoom in when the field is tapped. */
+  font: inherit;
+  font-size: 1rem;
+  user-select: text;
+}
+
+.start-screen input::placeholder {
+  color: #cad7d8;
+}
+
+.start-screen input::selection {
+  background: #ad8b53;
+}
+
+.start-screen input:focus-visible {
+  outline: 2px solid var(--accent-gold);
+  outline-offset: 1px;
+}
+
+.start-name input {
+  padding-block: 0.7rem;
+  font-size: 1.25rem;
+  text-align: center;
+}
+
+.start-code button {
+  padding: 0.45rem 1rem;
+  border: 1px solid #ad8b53;
+  border-radius: 0.55rem;
+  background: #192f37;
+  color: #ffedc3;
+  font: inherit;
+  font-weight: 650;
+}
+
+.start-code button:disabled {
+  opacity: 0.6;
+}
+
+.start-name-actions {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0.6rem;
+}
+
+.start-name-actions button {
+  inline-size: auto;
+  padding: 0.55rem 1rem;
+  font: inherit;
+  font-weight: 650;
+}
+
+.start-message {
+  min-block-size: 1.5em;
+  margin: 0;
+  color: var(--accent-gold);
+}
+
+.start-screen .policy-links {
+  color: #cad7d8;
+}
+
+@media (max-height: 520px) {
+  .start-step { gap: 0.45rem; }
+
+  .start-step h1 {
+    margin: 0;
+    font-size: 1.5rem;
+  }
+
+  .start-card {
+    gap: 0.3rem;
+    padding: 0.5rem 0.8rem;
+  }
+
+  .start-card-art { margin-block: 0; }
+  .start-card-art > span { inline-size: 3.5rem; }
+  .start-code { margin: 0; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .start-backdrop {
+    transition: opacity 450ms ease-out;
+  }
+
+  .start-backdrop-board {
+    transition: opacity 500ms ease-out;
+  }
+
+  .start-step {
+    translate: 0 -0.75rem;
+    transition: opacity 240ms ease, translate 240ms ease, visibility 240ms;
+  }
+
+  .start-step[data-open] {
+    translate: 0 0;
+    /* Visible at once, so the name field can take the focus. */
+    transition: opacity 240ms ease 90ms, translate 240ms ease 90ms;
+  }
+
+  /* The step that has not been reached yet waits below, so moving on always travels upwards. */
+  .start-step[data-open] ~ .start-step {
+    translate: 0 0.75rem;
+  }
+}

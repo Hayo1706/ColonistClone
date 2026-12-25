@@ -1,5 +1,5 @@
 import { activity, mention } from "../game/turn/activityLog";
-import { matchInstanceForRequest, verifyMatchJoin, type MatchAdmission, type MatchAdmissionBindings } from "../auth/matchAdmission";
+import { isPrivateRoom, matchInstanceForRequest, verifyMatchJoin, type MatchAdmission, type MatchAdmissionBindings } from "../auth/matchAdmission";
 import { applyLobbyAction, projectLobby, settleHost } from "./lobby";
 import { createRoomLobby, matchLifetimeMs, restartMatch, updateGameSetup } from "./newGame";
 import { resolveDefaultGame } from "../game/modes/defaultGame";
@@ -8,8 +8,7 @@ import type { MatchState } from "../game/turn/turns";
 import { matchConfig, type MatchMessage, type MatchPlayer } from "../../../shared/match";
 import { parseMatchAction } from "./parseMatchAction";
 
-type Bindings = MatchAdmissionBindings & { LOCAL_DEV?: string };
-// The verifiedActivity field also marks admitted local sockets in existing hibernation attachments.
+// The verifiedActivity field also marks admitted local sockets.
 type Attachment =
   | { playerId: string; verifiedActivity: true; joinedAt?: number }
   | { spectator: true; verifiedActivity: true; identity?: MatchPlayer; joinedAt?: number }
@@ -32,13 +31,11 @@ function socketPlayerId(socket: WebSocket) {
 export class MatchRoom {
   private readonly cancelSignInDeadline = new Map<WebSocket, () => void>();
 
-  constructor(private readonly ctx: DurableObjectState, private readonly env: Bindings) {}
-
-  private get localDevelopment() {
-    return this.env.LOCAL_DEV === "true" || this.env.LOCAL_MATCHES === "true";
-  }
+  constructor(private readonly ctx: DurableObjectState, private readonly env: MatchAdmissionBindings) {}
 
   async fetch(request: Request) {
+    // Only the Worker's own room route sends a POST here. Players always arrive over a WebSocket.
+    if (request.method === "POST") return this.open(request);
     if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") {
       return new Response("Expected WebSocket", { status: 426 });
     }
@@ -69,7 +66,7 @@ export class MatchRoom {
       this.ctx.waitUntil(new Promise<void>((resolve) => {
         const timer = setTimeout(() => {
           this.cancelSignInDeadline.delete(server);
-          this.reject(server, "Match sign-in timed out. Relaunch the Activity.");
+          this.reject(server, "Joining the match timed out. Reopen the game to try again.");
           resolve();
         }, authWindowMs);
         this.cancelSignInDeadline.set(server, () => {
@@ -78,6 +75,16 @@ export class MatchRoom {
         });
       }));
       return new Response(null, { status: 101, webSocket: client });
+    });
+  }
+
+  private async open(request: Request) {
+    const instance = matchInstanceForRequest(request, this.env);
+    if (!instance || !isPrivateRoom(instance)) return new Response("Match not found", { status: 404 });
+    return this.ctx.blockConcurrencyWhile(async () => {
+      if (await this.load()) return new Response("Room already open", { status: 409 });
+      await this.save(createRoomLobby({ godMode: new URL(request.url).searchParams.has("god") }));
+      return new Response(null, { status: 201 });
     });
   }
 
@@ -91,22 +98,23 @@ export class MatchRoom {
     if (!attachment) return;
     if ("instance" in attachment) {
       if (Date.now() >= attachment.authDeadline) {
-        this.reject(socket, "Match sign-in timed out. Relaunch the Activity.");
+        this.reject(socket, "Joining the match timed out. Reopen the game to try again.");
         return;
       }
       if (command.type !== "join" || attachment.joining || !("token" in command) || typeof command.token !== "string") return;
       socket.serializeAttachment({ ...attachment, joining: true } satisfies Attachment);
-      const admission = await verifyMatchJoin(this.env, attachment.instance, command.token).catch(() => undefined);
+      const name = "name" in command && typeof command.name === "string" ? command.name : undefined;
+      const admission = await verifyMatchJoin(this.env, attachment.instance, command.token, name).catch(() => undefined);
       if (!admission || Date.now() >= attachment.authDeadline) {
-        this.reject(socket, "Could not verify access to this Discord Activity.");
+        this.reject(socket, "Could not verify your access to this match.");
         return;
       }
       await this.ctx.blockConcurrencyWhile(async () => {
         if (Date.now() >= attachment.authDeadline) {
-          this.reject(socket, "Match sign-in timed out. Relaunch the Activity.");
+          this.reject(socket, "Joining the match timed out. Reopen the game to try again.");
           return;
         }
-        return this.join(socket, admission);
+        return this.join(socket, admission, attachment.instance);
       });
       return;
     }
@@ -136,6 +144,7 @@ export class MatchRoom {
           this.send(socket, { type: "error", message: refusal });
           return;
         }
+        this.extendLifetime(state);
         await this.ctx.storage.put(stateKey, state);
         this.broadcast(state);
         return;
@@ -147,6 +156,7 @@ export class MatchRoom {
           this.send(socket, { type: "error", message: "The settings could not be updated. Review the current setup and try again." });
           return;
         }
+        this.extendLifetime(state);
         await this.ctx.storage.put(stateKey, state);
         this.broadcast(state);
         return;
@@ -216,6 +226,7 @@ export class MatchRoom {
         this.send(socket, { type: "error", message: "That action is unavailable this turn." });
         return;
       }
+      this.extendLifetime(state);
       await this.save(state);
       this.broadcast(state, undefined, effects);
     });
@@ -256,17 +267,22 @@ export class MatchRoom {
       const state = await this.load();
       if (!state) return;
       const ready = this.allSeatedOnline(state);
-      const result = resolveDefaultGame(state.settings).lifecycle.alarm(state, now, ready, this.localDevelopment);
+      const result = resolveDefaultGame(state.settings).lifecycle.alarm(state, now, ready);
       await this.save(state);
       if (result.broadcast) this.broadcast(state, undefined, result.effects);
     });
   }
 
-  private async join(socket: WebSocket, admission: MatchAdmission) {
+  private async join(socket: WebSocket, admission: MatchAdmission, instance: string) {
     if (socket.readyState !== WebSocket.OPEN) return;
-    const { godMode, playtestBots } = admission;
     let { identity } = admission;
-    const state = await this.load() ?? createRoomLobby(godMode, playtestBots);
+    const saved = await this.load();
+    // A mistyped or expired code must not quietly open a new, empty lobby.
+    if (!saved && isPrivateRoom(instance)) {
+      this.reject(socket, "This lobby doesn't exist or has closed.");
+      return;
+    }
+    const state = saved ?? createRoomLobby(admission.development);
     const seat = state.players.findIndex(({ id }) => id === identity.id);
     if (!identity.name) {
       const { roster } = this.roomRoster(state);
@@ -276,6 +292,8 @@ export class MatchRoom {
       let number = 1;
       while (occupied.has(`Player ${number}`)) number += 1;
       identity = { ...identity, name: existing?.name ?? `Player ${number}` };
+    } else if (isPrivateRoom(instance)) {
+      identity = { ...identity, name: this.freeName(state, identity) };
     }
     if (seat === -1) {
       const seatLimit = state.playtestBots ? 1 : state.awaitingNewGame ? matchConfig.maxSeatCount : state.seatCount;
@@ -308,8 +326,19 @@ export class MatchRoom {
     settleHost(state, this.roomRoster(state).roster);
     const now = Date.now();
     const expired = resolveDefaultGame(state.settings).lifecycle.connected(state, now, this.allSeatedOnline(state));
+    this.extendLifetime(state);
     await this.save(state);
     this.broadcast(state, undefined, expired);
+  }
+
+  // Guests type their own names, so number the second one to pick the same name.
+  private freeName(state: MatchState, { id, name }: MatchPlayer) {
+    const taken = new Set([...state.players, ...this.roomRoster(state).roster]
+      .filter((player) => player.id !== id).map((player) => player.name.toLowerCase()));
+    if (!taken.has(name.toLowerCase())) return name;
+    let number = 2;
+    while (taken.has(`${name} ${number}`.toLowerCase())) number += 1;
+    return `${name} ${number}`;
   }
 
   private connectedPlayerIds(excluded?: WebSocket) {
@@ -323,10 +352,16 @@ export class MatchRoom {
     return resolveDefaultGame(state.settings).lifecycle.isReady(state, connected);
   }
 
+  // Only people keep a room alive. Alarms and bots do not, so an abandoned room still expires. The alarm
+  // may still be set for an earlier time, and it then reschedules itself.
+  private extendLifetime(state: MatchState) {
+    state.expiresAt = Date.now() + matchLifetimeMs;
+  }
+
   private async save(state: MatchState, ready = this.allSeatedOnline(state)) {
     const expiresAt = state.expiresAt ??= Date.now() + matchLifetimeMs;
     const now = Date.now();
-    const gameDeadline = resolveDefaultGame(state.settings).lifecycle.prepareSave(state, now, ready, this.localDevelopment);
+    const gameDeadline = resolveDefaultGame(state.settings).lifecycle.prepareSave(state, now, ready);
     const deadline = Math.min(gameDeadline, expiresAt);
     await this.ctx.storage.transaction(async (storage) => {
       await storage.put(stateKey, state);

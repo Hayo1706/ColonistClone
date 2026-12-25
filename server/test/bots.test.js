@@ -7,7 +7,7 @@ import { chooseBotCheat } from "../src/game/bots/cheats";
 import { applyMatchAction } from "../src/game/turn/applyMatchAction";
 import { advanceExpiredDeadlines, nextDeadline } from "../src/game/turn/turns";
 import { defaultMatchSettings } from "../../shared/match";
-import legacy from "./fixtures/legacy-match.json";
+import savedMatch from "./fixtures/match.json";
 
 // Plays a whole match between bots on a virtual clock. Every move a bot picks must be legal.
 function playBotMatch(settings, seats) {
@@ -36,8 +36,10 @@ function playBotMatch(settings, seats) {
 for (const [label, settings, seats] of [
   ["Standard", { ...defaultMatchSettings, expansionId: "standard", mapId: "classic" }, 4],
   ["Cheat Mode", { ...defaultMatchSettings, expansionId: "standard", mapId: "classic", cheatMode: true }, 3],
-  ["Port Priority", { ...defaultMatchSettings, expansionId: "port-priority", mapId: "twin-peaks" }, 2],
+  ["Port Priority", { ...defaultMatchSettings, expansionId: "standard", portPriority: true, mapId: "twin-peaks" }, 2],
   ["Seafarers", { ...defaultMatchSettings, expansionId: "seafarers", mapId: "five-isles", winningPoints: 13 }, 3],
+  ["Seafarers with every addition", { ...defaultMatchSettings, expansionId: "seafarers", mapId: "sunset-isles", winningPoints: 13,
+    portPriority: true, dryStreakRolls: 3, cheatMode: true }, 3],
 ]) {
   test(`bots finish a ${label} match with legal moves`, () => {
     const state = playBotMatch(settings, seats);
@@ -48,7 +50,7 @@ for (const [label, settings, seats] of [
 
 test("bots draft the strongest cheat on offer", () => {
   const state = { players: [], settings: { ...defaultMatchSettings, cheatMode: true }, board: { tiles: [], traders: [] }, random: { seed: 1, draws: 0 } };
-  const offers = [{ id: "crowdedCorner" }, { id: "roadSurvey" }, { id: "tijssensCastle", round: 12 }];
+  const offers = [{ id: "crowdedCorner" }, { id: "roadSurvey" }, { id: "tijssensCastle" }];
   assert.equal(chooseBotCheat(state, "playtest-bot-1", offers), "roadSurvey");
 });
 
@@ -62,11 +64,31 @@ test("bots pause briefly before moves", () => {
   }
 });
 
+test("players without the cards an offer asks for decline automatically, also when they lose them later", () => {
+  const { policy } = resolveDefaultGame(savedMatch.settings);
+  const state = structuredClone(savedMatch);
+  state.players.push({ id: "c", name: "Third" });
+  state.seatCount = state.players.length;
+  state.hands.a = { resources: { ore: 2 }, development: { tradeControl: 1 } };
+  state.hands.b.resources = { brick: 2 };
+  state.hands.c = { resources: { brick: 1 }, development: {} };
+  const act = (id, action) => assert.ok(applyMatchAction(policy, state, id, action, 1000));
+  act("a", { type: "offerTrade", give: { ore: 1 }, receive: { brick: 2 } });
+  const [offer] = state.tradeOffers;
+  assert.deepEqual(offer.responses, { c: "declined" });
+  assert.equal(state.deadline, null);
+  act("b", { type: "replyTrade", offerId: offer.id, reply: "accept" });
+  act("a", { type: "playDevelopment", card: "tradeControl" });
+  act("a", { type: "chooseDevelopment", cards: { brick: 1 } });
+  assert.deepEqual(offer.responses, { b: "declined", c: "declined" });
+  assert.notEqual(state.deadline, null);
+});
+
 test("a trade offer nobody can cover is rejected at once", () => {
-  const { policy } = resolveDefaultGame(legacy.settings);
+  const { policy } = resolveDefaultGame(savedMatch.settings);
   const offer = { type: "offerTrade", give: { ore: 1 }, receive: { brick: 2 } };
   for (const [brick, rejected] of [[1, true], [2, false]]) {
-    const state = structuredClone(legacy);
+    const state = structuredClone(savedMatch);
     state.hands.b.resources = { brick };
     assert.ok(applyMatchAction(policy, state, "a", offer, 1000));
     const made = state.tradeOffers.at(-1);

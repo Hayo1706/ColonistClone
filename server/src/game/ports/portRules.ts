@@ -1,6 +1,7 @@
-import { resourceTypes, type Board, type TradeBoat } from "../../../../shared/board";
+import type { Board, TradeBoat } from "../../../../shared/board";
+import { cardTypes } from "../../../../shared/cards";
 import { boatVertices } from "../../../../shared/boardGraph";
-import { portCityOneToOneEnabled, type MatchSettings, type BankTradeRate, type BankTradeRates, type Building, type PortUpgrade, type ResourceChoiceSource } from "../../../../shared/match";
+import { isCity, portCityOneToOneEnabled, portPriorityEnabled, type MatchSettings, type BankTradeRate, type BankTradeRates, type Building, type PortUpgrade, type ResourceChoiceSource } from "../../../../shared/match";
 
 export type PortRules = {
   settlementReward: number;
@@ -17,7 +18,7 @@ const priorityPorts: PortRules = {
 const priorityPortsWithoutSpecializedUpgrade: PortRules = { ...priorityPorts, specializedCityRate: undefined };
 
 export function resolvePortRules(settings: MatchSettings) {
-  if (settings.expansionId !== "port-priority") return standardPorts;
+  if (!portPriorityEnabled(settings)) return standardPorts;
   // The stored flag controls whether specialized cities get the upgrade.
   return portCityOneToOneEnabled(settings) ? priorityPorts : priorityPortsWithoutSpecializedUpgrade;
 }
@@ -50,11 +51,11 @@ function portBenefitsFor(rules: PortRules, state: { board: Board; buildings: Bui
   for (const boat of state.board.boats ?? []) {
     const buildings = boatVertices(boat).map(({ id }) => owned.get(id));
     if (!buildings.some(Boolean)) continue;
-    const upgrade = buildings.includes("city") || buildings.includes("castle") ? cityUpgrade(rules, boat) : undefined;
+    const upgrade = buildings.some((kind) => kind && isCity({ kind })) ? cityUpgrade(rules, boat) : undefined;
     if (upgrade) upgrades.push({ q: boat.q, r: boat.r, rate: upgrade });
 
     const rate = upgrade ?? baseRate(boat);
-    const resources = boat.resource === "any" ? resourceTypes : [boat.resource];
+    const resources = boat.resource === "any" ? cardTypes : [boat.resource];
     for (const resource of resources) {
       const available = rates[resource];
       if (!available.some(({ give, receive }) => give === rate.give && receive === rate.receive)) available.push(rate);

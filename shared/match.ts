@@ -1,6 +1,7 @@
 import { isCheatId, type CheatId, type CheatOffer } from "./cheats";
 import type { ExpansionId } from "./expansions";
-import { resourceTypes, type Board, type BoardPosition, type Resource } from "./board";
+import type { Board, BoardPosition, Resource } from "./board";
+import { cardTypes, type Card } from "./cards";
 
 const matchSeatCounts: readonly number[] = [1, 2, 3, 4, 5, 6, 7, 8];
 export const matchConfig = {
@@ -16,6 +17,25 @@ export const localGodMatchPrefix = "local-god~";
 export const localBotMatchPrefix = "local-bots~";
 export const localGodBotMatchPrefix = localGodMatchPrefix + "bots~";
 
+// Private lobbies opened from a browser. The code in the link names the room.
+export const privateRoomPrefix = "web-";
+// No 0, 1, I, L or O, which are easy to mix up when a code is read aloud.
+export const roomCodeAlphabet = "23456789ABCDEFGHJKMNPQRSTUVWXYZ";
+export const roomCodeLength = 8;
+
+export function validRoomCode(code: string) {
+  return code.length === roomCodeLength && [...code].every((letter) => roomCodeAlphabet.includes(letter));
+}
+
+export const maxPlayerNameLength = 20;
+
+/** Tidies a typed name. Returns an empty string when nothing readable is left. */
+export function cleanPlayerName(name: string) {
+  // Control and format characters could hide a name or reverse the text around it.
+  const visible = name.normalize("NFKC").replace(/[\p{C}\p{Z}\s]+/gu, " ").trim();
+  return [...visible].slice(0, maxPlayerNameLength).join("").trim();
+}
+
 export function validMatchInstance(instance: string) {
   return /^[\w-]{1,128}$/.test(instance) ||
     [localGodMatchPrefix, localBotMatchPrefix, localGodBotMatchPrefix].some((prefix) =>
@@ -24,7 +44,7 @@ export function validMatchInstance(instance: string) {
 export const minTurnSeconds = 10;
 export const minSetupTurnSeconds = 30;
 export const defaultMapId = "classic";
-export type MatchSettings = { cheatMode?: boolean; enabledCheats?: CheatId[]; separateCheatOffers?: boolean; expansionId?: ExpansionId; portCityOneToOne?: boolean; maxCards: number; winningPoints: number; turnSeconds: number; balancedDice?: boolean; friendlyRobber?: boolean; mapId?: string; dryStreakBonus?: boolean; dryStreakRolls?: number; maxSettlements?: number; maxCities?: number; maxRoads?: number; longestRoadPoints?: number; largestArmyPoints?: number };
+export type MatchSettings = { cheatMode?: boolean; enabledCheats?: CheatId[]; separateCheatOffers?: boolean; expansionId?: ExpansionId; portPriority?: boolean; portCityOneToOne?: boolean; maxCards: number; winningPoints: number; turnSeconds: number; balancedDice?: boolean; friendlyRobber?: boolean; mapId?: string; dryStreakRolls?: number; maxSettlements?: number; maxCities?: number; maxRoads?: number; longestRoadPoints?: number; largestArmyPoints?: number };
 export type GameSetupDraft = {
   revision?: number;
   settings?: MatchSettings;
@@ -41,7 +61,7 @@ export type GameSetupChange = Omit<GameSetupDraft, "revision" | "settings" | "bo
   | { settings: MatchSettings; replaceSettings: true }
 );
 export function dryStreakThreshold(settings: MatchSettings) {
-  return settings.dryStreakRolls ?? (settings.dryStreakBonus ? 3 : 0);
+  return settings.dryStreakRolls ?? 0;
 }
 export const defaultMatchSettings: MatchSettings = {
   maxCards: 7, winningPoints: 10, turnSeconds: 60, balancedDice: false, friendlyRobber: false,
@@ -71,6 +91,10 @@ export const matchSettingsBounds = {
 
 export const minEnabledDryStreakRolls = matchSettingsBounds.dryStreakRolls.min + 1;
 
+export function portPriorityEnabled(settings: MatchSettings) {
+  return settings.portPriority ?? false;
+}
+
 export function portCityOneToOneEnabled(settings: MatchSettings) {
   return settings.portCityOneToOne ?? true;
 }
@@ -88,9 +112,9 @@ export function validMatchSettings(value: unknown): value is MatchSettings {
     && validSettingNumber(turnSeconds, matchSettingsBounds.turnSeconds)
     && (!("balancedDice" in value) || typeof value.balancedDice === "boolean")
     && (!("mapId" in value) || value.mapId === undefined || typeof value.mapId === "string")
-    && (!("dryStreakBonus" in value) || value.dryStreakBonus === undefined || typeof value.dryStreakBonus === "boolean")
     && (!("dryStreakRolls" in value) || value.dryStreakRolls === undefined ||
       validSettingNumber(value.dryStreakRolls, matchSettingsBounds.dryStreakRolls))
+    && (!("portPriority" in value) || value.portPriority === undefined || typeof value.portPriority === "boolean")
     && (!("portCityOneToOne" in value) || value.portCityOneToOne === undefined || typeof value.portCityOneToOne === "boolean")
     && (!("maxSettlements" in value) || value.maxSettlements === undefined ||
       validSettingNumber(value.maxSettlements, matchSettingsBounds.maxSettlements))
@@ -120,27 +144,29 @@ export type DevelopmentStatus = "ready" | "new" | "used" | "turn" | "waiting" | 
 export type DevelopmentAvailability = Partial<Record<PlayableDevelopmentCard, DevelopmentStatus>>;
 export type ResourceDevelopmentCard = Exclude<PlayableDevelopmentCard, "guard" | "roadCrew">;
 export type DevelopmentStep =
-  | { type: "choose"; card: ResourceDevelopmentCard; required: number }
+  | { type: "choose"; card: ResourceDevelopmentCard; required: number; deadline?: number }
   | { type: "roads"; remaining: number }
-  | { type: "waiting" };
+  | { type: "waiting"; deadline?: number };
+// Prices, gold and free choices count resources. Hands, trades and discards count any card.
 export type ResourceCounts = Partial<Record<Resource, number>>;
-export function resourceCount(cards: ResourceCounts) {
-  return resourceTypes.reduce((total, resource) => total + (cards[resource] ?? 0), 0);
+export type CardCounts = Partial<Record<Card, number>>;
+export function resourceCount(cards: CardCounts) {
+  return cardTypes.reduce((total, resource) => total + (cards[resource] ?? 0), 0);
 }
-export function canCoverResources(hand: ResourceCounts, cards: ResourceCounts) {
-  return resourceTypes.every((resource) => (hand[resource] ?? 0) >= (cards[resource] ?? 0));
+export function canCoverResources(hand: CardCounts, cards: CardCounts) {
+  return cardTypes.every((resource) => (hand[resource] ?? 0) >= (cards[resource] ?? 0));
 }
-export function validResourceCounts(value: unknown): value is ResourceCounts {
+export function validResourceCounts(value: unknown): value is CardCounts {
   return !!value && typeof value === "object" && !Array.isArray(value) &&
     Object.entries(value).every(([key, count]) =>
-      resourceTypes.some((resource) => resource === key) &&
+      cardTypes.some((card) => card === key) &&
       typeof count === "number" && Number.isSafeInteger(count) && count >= 0);
 }
 
-export type PrivateHand = { resources: ResourceCounts; development: Partial<Record<DevelopmentCard, number>> };
+export type PrivateHand = { resources: CardCounts; development: Partial<Record<DevelopmentCard, number>> };
 export const bankTradeRate = 4;
 export type BankTradeRate = { give: number; receive: number };
-export type BankTradeRates = Record<Resource, BankTradeRate[]>;
+export type BankTradeRates = Record<Card, BankTradeRate[]>;
 export type PortUpgrade = BoardPosition & { rate: BankTradeRate };
 export const defaultBankTradeRate: BankTradeRate = { give: bankTradeRate, receive: 1 };
 
@@ -152,14 +178,14 @@ export type TradeOffer = {
   id: number;
   fromPlayerId: string;
   toPlayerId?: string;
-  give: ResourceCounts;
-  receive: ResourceCounts;
+  give: CardCounts;
+  receive: CardCounts;
   responses: Partial<Record<string, "accepted" | "declined">>;
-  expiresAt?: number;
+  expiresAt: number;
 };
 export type TradeAction =
-  | { type: "bankTrade"; give: ResourceCounts; receive: ResourceCounts }
-  | { type: "offerTrade"; give: ResourceCounts; receive: ResourceCounts }
+  | { type: "bankTrade"; give: CardCounts; receive: CardCounts }
+  | { type: "offerTrade"; give: CardCounts; receive: CardCounts }
   | { type: "replyTrade"; offerId: number; reply: TradeReply; partnerId?: string };
 
 export const buildKinds = ["settlement", "city", "castle", "road", "ship"] as const;
@@ -177,6 +203,13 @@ export const costs: Record<BuildKind | "development", ResourceCounts> = {
 
 // A castle is a city upgraded by Tijssens' Castle. It scores 3 points and produces 3 per roll.
 export type Building = { ownerId: string; vertex: string; kind: "settlement" | "city" | "castle" };
+// A castle stays a city piece.
+export function isCity({ kind }: Pick<Building, "kind">) {
+  return kind === "city" || kind === "castle";
+}
+
+// Anything that stands on a corner and belongs to a player.
+export type CornerPiece = { ownerId: string; vertex: string };
 export type Road = { ownerId: string; edge: string };
 export type BuildOptions = Record<BuildKind, string[]>;
 type Setup = { index: number; total: number; piece: BuildKind };
@@ -239,20 +272,21 @@ export const scoreCategories: [keyof ScoreBreakdown, string][] = [
   ["settlements", "Settlements"], ["cities", "Cities"], ["castles", "Castles"], ["longestRoad", "Longest Road"],
   ["largestArmy", "Largest Army"], ["islands", "Island bonuses"], ["freePoints", "Free Point cards"],
 ];
-export type ResourcePayout = { tile: BoardPosition; playerId: string; count: number };
+export type ResourcePayout = { tile: BoardPosition; playerId: string; card: Card; count: number };
 export type DiceRoll = { dice: [number, number]; total: number; turn: number; payouts?: ResourcePayout[] };
 export type RobberStep =
   | { type: "discard"; rollId: number; required: number; playersRemaining: number; deadline: number }
   // Targets on sea hexes move the pirate in Seafarers games. The rest move the robber.
   | { type: "move"; targets: BoardPosition[] }
-  | { type: "victim"; playerIds: string[] };
-export type ResourceTheft = { fromPlayerId: string; toPlayerId: string; resource: Resource };
+  // The hex the robber or pirate just moved to, and the players beside it who can be robbed.
+  | { type: "victim"; tile: BoardPosition; playerIds: string[] };
+export type ResourceTheft = { fromPlayerId: string; toPlayerId: string; resource: Card };
 export type ResourceTransfer = ResourceTheft & { count: number };
-export type TradeMovement = { type: "trade"; otherPlayerId?: string; give: ResourceCounts; receive: ResourceCounts };
+export type TradeMovement = { type: "trade"; otherPlayerId?: string; give: CardCounts; receive: CardCounts };
 export type CardMovement =
-  | { type: "theft"; fromPlayerId: string; toPlayerId: string; resource?: Resource }
+  | { type: "theft"; fromPlayerId: string; toPlayerId: string; resource?: Card }
   | { type: "purchase"; card: DevelopmentCard }
-  | { type: "discard"; rollId: number; cards: ResourceCounts; automatic: boolean };
+  | { type: "discard"; rollId: number; cards: CardCounts; automatic: boolean };
 export type MatchActionAvailability = Partial<Record<MatchAction["type"], true>>;
 
 export type ResourceChoiceSource = "dryStreak" | "portPriority" | "portAndGold";
@@ -274,9 +308,12 @@ export type PlayerStatistics = {
 export type MatchStatistics = {
   startedAt?: number;
   finishedAt?: number;
-  turnTimeMs?: Record<string, number>;
+  turnTimeMs: Record<string, number>;
   players: Record<string, PlayerStatistics>;
 };
+
+// options is only sent to a player who still has to answer. Its shape belongs to the kind of choice.
+export type ModeChoiceSnapshot = { id: number; kind: string; playerIds: string[]; deadline: number | null; options?: unknown };
 
 export type MatchSnapshot = {
   spectator?: true;
@@ -290,7 +327,7 @@ export type MatchSnapshot = {
   allowedActions: MatchActionAvailability;
   tradeReplyTargets: TradeReplyTargets;
   // While the viewer may offer a trade: the most of each resource any one other player holds.
-  tradeLimits?: ResourceCounts;
+  tradeLimits?: CardCounts;
   type: "snapshot";
   board: Board;
   players: PublicPlayer[];
@@ -310,7 +347,7 @@ export type MatchSnapshot = {
   robberStep: RobberStep | null;
   developmentStep: DevelopmentStep | null;
   developmentAvailability: DevelopmentAvailability;
-  resourceBank: Record<Resource, number>;
+  resourceBank: Record<Card, number>;
   tradeOffers: TradeOffer[];
   cardMovement?: CardMovement;
   tradeMovement?: TradeMovement;
@@ -322,6 +359,8 @@ export type MatchSnapshot = {
   portUpgrades?: PortUpgrade[];
   activityLog?: ActivityLogEntry[];
   resourceChoice?: { id: number; required: number; playerIds: string[]; deadline: number; source?: ResourceChoiceSource };
+  // The open question from a mode, such as a card that asks other players to choose.
+  modeChoice?: ModeChoiceSnapshot;
   setupPayouts?: ResourcePayout[];
   discoveryPayouts?: ResourcePayout[];
   gameStarted?: true;
@@ -364,13 +403,15 @@ export type MatchAction = { type: "end" } | { type: "roll" } | { type: "build"; 
   | { type: "updateGameSetup"; change: GameSetupChange }
   | { type: "playDevelopment"; card: PlayableDevelopmentCard } | { type: "chooseDevelopment"; cards: ResourceCounts }
   | { type: "chooseResources"; id: number; cards: ResourceCounts }
-  | { type: "discard"; rollId: number; cards: ResourceCounts } | { type: "moveRobber"; target: BoardPosition }
+  | { type: "discard"; rollId: number; cards: CardCounts } | { type: "moveRobber"; target: BoardPosition }
   | { type: "chooseRobberVictim"; playerId: string }
   | { type: "moveShip"; from: string; to: string }
+  | { type: "answerChoice"; id: number; answer: unknown }
   | TradeAction;
 
 export type MatchCommand =
-  | { type: "join"; token: string }
+  // Browser guests send the name they picked. Discord players use their verified one.
+  | { type: "join"; token: string; name?: string }
   | (MatchAction & { revision: number });
 
 export type MatchMessage = MatchSnapshot | { type: "error"; message: string };

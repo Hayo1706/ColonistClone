@@ -95,13 +95,13 @@ export function ActivityLog({ entries, players, currentTurn, tradeDock = false }
 
   return (
     <section className="activity-log" aria-label="Match activity">
-      <button ref={toggle} type="button" aria-expanded={open} aria-controls="match-activity-entries"
+      <button ref={toggle} type="button" aria-label="Activity log" aria-expanded={open} aria-controls="match-activity-entries"
         disabled={temporarilyCollapsed} title={temporarilyCollapsed ? "Trade offers are using the available space" : undefined}
         onClick={() => {
           setExpanded(!expanded);
           writeLocalPreference(activityLogKey, !expanded);
         }}>
-        Activity log
+        {tradeDock ? "Activity log" : "Log"}
         <span aria-hidden="true">{open ? "-" : "+"}</span>
       </button>
       <div ref={body} className="activity-log-body" aria-hidden={!open} data-collapsed={!open || undefined}>

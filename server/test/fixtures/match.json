@@ -129,6 +129,16 @@
     "maxCards": 7,
     "winningPoints": 10,
     "turnSeconds": 60,
-    "dryStreakBonus": true
+    "expansionId": "standard",
+    "mapId": "classic",
+    "dryStreakRolls": 3
+  },
+  "random": {
+    "seed": 1,
+    "draws": 0
+  },
+  "statistics": {
+    "players": {},
+    "turnTimeMs": {}
   }
 }

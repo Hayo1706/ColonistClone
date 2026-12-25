@@ -3,18 +3,15 @@ import { localBotMatchPrefix, localGodBotMatchPrefix, localGodMatchPrefix } from
 import { apiRootFor } from "../apiUrls";
 import { webSocketMatchConnection, type MatchConnectionOptions, type OpenMatchConnection } from "../match/matchConnection";
 import { randomId } from "../match/randomId";
+import { devTag } from "./devTag";
 import { connectLocalMatchHttp } from "./localMatchHttp";
 
 let localGuestToken: string | undefined;
 
 function localSession() {
-  const params = new URLSearchParams(location.search);
-  const room = params.get("match") ?? (location.pathname === "/phone" ? "phone-test" : "preview");
-  const god = params.get("god");
-  const godMode = god === "" || god === "1" || god === "true";
-  const botSetting = params.get("bots");
-  const bots = botSetting === "" || botSetting === "1" || botSetting === "true";
-  const prefix = godMode ? (bots ? localGodBotMatchPrefix : localGodMatchPrefix) : (bots ? localBotMatchPrefix : "local-");
+  const room = new URLSearchParams(location.search).get("match") ?? (location.pathname === "/phone" ? "phone-test" : "preview");
+  const bots = devTag("bots");
+  const prefix = devTag("god") ? (bots ? localGodBotMatchPrefix : localGodMatchPrefix) : (bots ? localBotMatchPrefix : "local-");
   const instance = prefix + (/^[\w-]{1,110}$/.test(room) ? room : "preview");
   const key = "colonist-guest";
   if (!localGuestToken) {

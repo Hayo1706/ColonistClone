@@ -24,10 +24,6 @@
   --player-rail-space: calc(var(--player-rail-width) + var(--sidebar-inset) + var(--window-inset));
   --track-width: 0.48rem;
   --rail-settings-height: calc(var(--match-action-height) + 0.84rem + 2px);
-  --rail-top: 0px;
-  --rail-visible-height: 100dvh;
-  --rail-seat-height: 3.55rem;
-  --compact-controls-center: 50dvw;
 }
 
 @media (min-width: 960px) and (pointer: fine), (min-width: 960px) and (pointer: none), (min-width: 960px) and (height > 600px) {
@@ -113,7 +109,6 @@
 }
 
 .activity[data-player-rail] .scoreboard-rail {
-  --seat-count: 1;
   position: absolute;
   inset: 0 auto auto var(--sidebar-offset);
   grid-area: auto;
@@ -277,7 +272,6 @@
   --card-width: min(var(--rail-card-width),
     (100cqi - 1.4rem - 2 * var(--rail-card-group-gap) - 2 * var(--rail-card-gap)) / 6.25);
   --seat-avatar-width: calc(var(--card-width) / (var(--card-aspect-ratio)));
-  --stack-depth-limit: 3px;
   --seat-padding: min(0.45rem, 0.12rem + (var(--seat-height) - var(--rail-min-seat)) * 0.22);
   position: relative;
   direction: ltr;
@@ -366,54 +360,8 @@
   line-height: 1.08;
 }
 
-.player-rail-dice {
-  --dice-dock-duration: 500ms;
-  --active-seat: 0;
-  --rail-scroll: 0px;
-  --seat-height: var(--rail-seat-height, 3.55rem);
-  position: absolute;
-  grid-area: auto;
-  z-index: 1;
-  inset-block-start: calc(var(--rail-top) + clamp(var(--seat-height) / 2,
-    (var(--active-seat) + 0.5) * var(--seat-height) - var(--rail-scroll, 0px),
-    var(--rail-visible-height, 100dvh) - var(--seat-height) / 2));
-  inset-inline-start: calc(var(--player-rail-width) + var(--sidebar-offset) + 0.55rem);
-  transform: translateY(-50%);
-  transition: inset-block-start var(--dice-dock-duration) cubic-bezier(0.35, 0, 0.2, 1),
-    inset-inline-start var(--dice-dock-duration) cubic-bezier(0.35, 0, 0.2, 1),
-    transform var(--dice-dock-duration) cubic-bezier(0.35, 0, 0.2, 1);
-}
-
-.dice-layer {
-  position: fixed;
-  inset: var(--window-block-inset) var(--window-right-inset) 0 var(--window-left-inset);
-  z-index: var(--dice-layer);
-  pointer-events: none;
-}
-
-.player-rail-dice[data-center] {
-  z-index: 3;
-  inset-block-start: calc(50dvh - var(--window-block-inset));
-  inset-inline-start: calc(50dvw - var(--window-left-inset));
-  transform: translate(-50%, -50%) scale(3.25);
-}
-
-.player-rail-dice .dice-display {
-  --dice-size: 2.95rem;
-}
-
-.player-rail-dice .dice-display > .turn-roll {
-  gap: 0.22rem;
-  padding: 0.18rem;
-  filter: none;
-}
-
-.player-rail-dice .die {
-  padding: 0.22rem;
-}
-
 @media (prefers-reduced-motion: no-preference) {
-  .player-rail-dice[data-center] .turn-roll--clickable,
+  .traveling-dice[data-center] .turn-roll--clickable,
   .match-end-turn:enabled,
   .victory-new-game:enabled,
   .new-game-start:enabled {
@@ -421,7 +369,7 @@
     animation: roll-button-pulse 1.4s ease-in-out infinite;
   }
 
-  .player-rail-dice[data-center] .turn-roll--clickable::after,
+  .traveling-dice[data-center] .turn-roll--clickable::after,
   .match-end-turn:enabled::after,
   .victory-new-game:enabled::after,
   .new-game-start:enabled::after {
@@ -464,12 +412,7 @@
   white-space: nowrap;
 }
 
-.activity[data-player-rail] .turn-status {
-  block-size: auto;
-  min-block-size: 2.35rem;
-}
-
-.activity[data-player-rail] :is(.turn-status, .match-turn-bar .match-end-turn) {
+.activity[data-player-rail] .match-turn-bar .match-end-turn {
   border-color: var(--rail-divider);
   border-radius: 0.55rem;
   background: var(--hud-surface);
@@ -479,23 +422,6 @@
   font-weight: 650;
 }
 
-.activity[data-player-rail] .turn-status-title {
-  font-weight: inherit;
-}
-
-.activity[data-player-rail] .turn-status .turn-timer {
-  border-inline-start-color: var(--rail-divider);
-  font-weight: 750;
-}
-
 .player-rail-clock .turn-timer::before {
   background: linear-gradient(#fff3a0, #fff3a0) var(--rail-fill-origin, top) / 100% calc(100% * var(--rail-progress)) no-repeat var(--wood);
-  transition: background-size 100ms linear;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .player-rail-dice,
-  .player-rail-clock .turn-timer::before {
-    transition: none;
-  }
 }

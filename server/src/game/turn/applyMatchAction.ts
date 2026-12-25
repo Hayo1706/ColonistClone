@@ -9,6 +9,8 @@ import { applyResourceChoice } from "../resources/resourceChoice";
 import { applyDiscard, applyRobberMove } from "../robber";
 import { applyTradeAction } from "../trading";
 import { applyShipMove } from "../seafarers/ships";
+import { applyModeChoice } from "./modeChoices";
+import { waitingForAnswer } from "./pendingSteps";
 import { applyEndTurn, applyRoll, turnClockOpen, type MatchState } from "./turns";
 
 export function applyMatchAction(
@@ -46,15 +48,16 @@ function applyAction(
   if (state.developmentPurchase) return false;
   if (action.type === "roll") return applyRoll(policy, state, ownerId, now, ready);
   if (action.type === "chooseResources") return applyResourceChoice(policy, state, ownerId, action, now, ready);
-  if (state.resourceChoicePhase) return false;
+  if (action.type === "answerChoice") return applyModeChoice(policy, state, ownerId, action, now, ready);
+  if (state.resourceChoicePhase || state.modeChoices?.length) return false;
   if (action.type === "bankTrade" || action.type === "offerTrade" || action.type === "replyTrade") {
     return applyTradeAction(policy, state, ownerId, action, now, revision, ready);
   }
   if (action.type === "discard") return applyDiscard(policy, state, ownerId, action, now);
   if (state.players[state.activeSeat]?.id !== ownerId) return false;
-  if (action.type === "chooseDevelopment") return applyDevelopmentChoice(policy, state, ownerId, action, now);
+  if (action.type === "chooseDevelopment") return applyDevelopmentChoice(policy, state, ownerId, action, now, ready);
   if (action.type === "moveRobber" || action.type === "chooseRobberVictim") return applyRobberMove(policy, state, ownerId, action, now);
-  if (state.robberPhase || state.developmentChoice || (!state.setup && !turnClockOpen(state, now))) return false;
+  if (waitingForAnswer(state) || (!state.setup && !turnClockOpen(state, now))) return false;
   if (state.roadBuildingRemaining && action.type !== "end" &&
       (action.type !== "build" || (action.kind !== "road" && action.kind !== "ship"))) return false;
 

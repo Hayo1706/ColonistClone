@@ -1,12 +1,12 @@
 import { defaultExpansionId, expansions, mapForExpansion, validExpansionId } from "../../../../shared/expansions";
-import { dryStreakThreshold, portCityOneToOneEnabled, validMatchSettings, type MatchPlayer, type MatchSettings } from "../../../../shared/match";
+import { dryStreakThreshold, portCityOneToOneEnabled, portPriorityEnabled, validMatchSettings, type MatchPlayer, type MatchSettings } from "../../../../shared/match";
+import { activeRules, rulesConflict } from "../../../../shared/gameModes";
 import { createDefaultGameLifecycle } from "../turn/defaultGameLifecycle";
 import type { CardEffects } from "../cardEffects";
 import type { MatchState } from "../turn/turns";
 import { projectDefaultGameSnapshot } from "./defaultGameSnapshot";
 import { resolveMatchPolicy } from "../matchPolicy";
 
-// Resolve stored settings as-is. Normalization is for new games and draft edits.
 export function resolveDefaultGame(settings: MatchSettings) {
   const policy = resolveMatchPolicy(settings);
   return {
@@ -19,15 +19,17 @@ export function resolveDefaultGame(settings: MatchSettings) {
   };
 }
 
+// For new games and draft edits. A match keeps the normalized settings it started with.
 export function normalizeDefaultGameSettings(settings: unknown): MatchSettings | undefined {
   if (!validMatchSettings(settings)) return;
-  const expansionId = settings.expansionId === undefined ? defaultExpansionId : settings.expansionId;
+  const { expansionId = defaultExpansionId } = settings;
   if (!validExpansionId(expansionId)) return;
   if (settings.mapId !== undefined && !expansions[expansionId].mapIds.includes(settings.mapId)) return;
+  if (rulesConflict(activeRules(settings))) return;
   const mapId = mapForExpansion(expansionId, settings.mapId);
   const { maxCards, winningPoints, turnSeconds, balancedDice, friendlyRobber, maxSettlements, maxCities, maxRoads, longestRoadPoints, largestArmyPoints } = settings;
   return {
-    expansionId, ...(expansionId === "port-priority" && { portCityOneToOne: portCityOneToOneEnabled(settings) }),
+    expansionId, ...(portPriorityEnabled(settings) && { portPriority: true, portCityOneToOne: portCityOneToOneEnabled(settings) }),
     maxCards, winningPoints, turnSeconds, mapId,
     ...(settings.cheatMode !== undefined && { cheatMode: settings.cheatMode }),
     ...(settings.enabledCheats !== undefined && { enabledCheats: settings.enabledCheats }),

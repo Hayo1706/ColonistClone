@@ -17,9 +17,6 @@ export type CheatId = keyof typeof cheats;
 export type CheatOffer = { id: CheatId; round?: number; discardLimit?: number };
 export const cheatIds = Object.keys(cheats) as CheatId[];
 
-// Tijssens' Castle unlocks after a random round in this range and stays open for the rest of the match.
-export const castleRounds = { first: 8, last: 12 } as const;
-
 export function cheatException(id: CheatId) {
   const cheat = cheats[id];
   return "exception" in cheat ? cheat.exception : undefined;

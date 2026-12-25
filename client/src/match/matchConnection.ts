@@ -9,10 +9,10 @@ export type MatchConnectionOptions = {
   fallback?: OpenMatchConnection;
 };
 
-export function webSocketMatchConnection(apiRoot: string, instance: string, token: string): OpenMatchConnection {
+export function webSocketMatchConnection(apiRoot: string, instance: string, token: string, name?: string): OpenMatchConnection {
   return (onMessage, onClose) => {
     const socket = new WebSocket(matchSocketUrl(apiRoot, instance).href);
-    socket.onopen = () => socket.send(JSON.stringify({ type: "join", token } satisfies MatchCommand));
+    socket.onopen = () => socket.send(JSON.stringify({ type: "join", token, name } satisfies MatchCommand));
     socket.onmessage = ({ data }) => {
       if (typeof data === "string") onMessage(data);
     };

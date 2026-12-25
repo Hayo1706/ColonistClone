@@ -13,7 +13,6 @@ function playerStatistics(state: NonNullable<MatchState["statistics"]>, id: stri
 
 export function recordActionStatistics(state: MatchState, { trade, purchase }: CardEffects) {
   const statistics = state.statistics;
-  if (!statistics) return;
   if (purchase) playerStatistics(statistics, purchase.playerId).developmentPurchases += 1;
   if (!trade) return;
 
@@ -35,16 +34,15 @@ export function recordActionStatistics(state: MatchState, { trade, purchase }: C
 }
 
 export function recordTurnTime(state: MatchState, now: number) {
-  const totals = state.statistics?.turnTimeMs;
+  const totals = state.statistics.turnTimeMs;
   const player = state.players[state.activeSeat];
-  if (!totals || !player || state.activeSeatSince === undefined) return;
+  if (!player || state.activeSeatSince === undefined) return;
   totals[player.id] = (totals[player.id] ?? 0) + Math.max(0, now - state.activeSeatSince);
   state.activeSeatSince = now;
 }
 
 export function recordRollStatistics(state: MatchState, actualTotal: number) {
   const statistics = state.statistics;
-  if (!statistics) return;
   for (const total of productionNumbers) {
     const weight = diceCombinations(total);
     for (const { playerId, count } of productionPayouts(state, total)) {

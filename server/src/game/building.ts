@@ -4,10 +4,12 @@ import { activity, mention } from "./turn/activityLog";
 import { payResources } from "./resources/resourceBank";
 import { boardGraph, tileVertices, type BoardEdge } from "../../../shared/boardGraph";
 import { type BoardTile } from "../../../shared/board";
-import { buildKinds, canCoverResources, type BuildKind, type BuildOptions, type MatchAction } from "../../../shared/match";
+import { buildKinds, canCoverResources, isCity, type BuildKind, type BuildOptions, type MatchAction } from "../../../shared/match";
 import { addActionTime, advanceSetup, recordSetupSettlement, setupPlacementCount, startOrResumeTurn, type MatchState } from "./turn/turns";
 import { setupSettlementTargets } from "./turn/setupSpace";
 import { checkVictory } from "./scoring/scoring";
+import { cornerPieces } from "./cornerPieces";
+import { waitingForAnswer } from "./turn/pendingSteps";
 import type { CardEffects } from "./cardEffects";
 import { grantStartingResources, grantTileResources } from "./resources/production";
 import type { MatchPolicy } from "./matchPolicy";
@@ -23,7 +25,7 @@ function touches(edge: BoardEdge, vertex: string) {
 export function buildSupply(state: MatchState, { playerId: ownerId, limits }: PlayerRules) {
   const settlements = state.buildings.filter((b) => b.ownerId === ownerId && b.kind === "settlement").length;
   // A castle stays a city piece, so upgrading one does not return a city to the supply.
-  const cities = state.buildings.filter((b) => b.ownerId === ownerId && (b.kind === "city" || b.kind === "castle")).length;
+  const cities = state.buildings.filter((b) => b.ownerId === ownerId && isCity(b)).length;
   const castles = state.buildings.filter((b) => b.ownerId === ownerId && b.kind === "castle").length;
   const roads = state.roads.filter((r) => r.ownerId === ownerId).length;
   const ships = state.ships?.filter((s) => s.ownerId === ownerId).length ?? 0;
@@ -40,8 +42,8 @@ const noPlacements = (): BuildOptions => ({ settlement: [], city: [], castle: []
 
 // Whether the player may place or move pieces now: their turn, after the roll, with nothing pending.
 export function mayPlaceNow(policy: MatchPolicy, state: MatchState, ownerId: string, ready: boolean) {
-  return ready && !policy.hooks.holdsPlay(state) && !state.developmentPurchase && !state.winnerId && !state.robberPhase &&
-    !state.developmentChoice && !state.resourceChoicePhase && state.rollDeadline === undefined &&
+  return ready && !policy.hooks.holdsPlay(state) && !state.winnerId && !waitingForAnswer(state) &&
+    state.rollDeadline === undefined &&
     !!state.hands[ownerId] && state.players[state.activeSeat]?.id === ownerId;
 }
 
@@ -83,7 +85,8 @@ export function placementOptions(policy: MatchPolicy, state: MatchState, rules: 
     if (buildings.has(from.id)) neighbors.set(to.id, (neighbors.get(to.id) ?? 0) + 1);
     if (buildings.has(to.id)) neighbors.set(from.id, (neighbors.get(from.id) ?? 0) + 1);
   }
-  for (const vertex of buildings.keys()) vacantVertices.delete(vertex);
+  const occupants = cornerPieces(state);
+  for (const { vertex } of occupants) vacantVertices.delete(vertex);
   const freeRoads = [...edges.values()].filter(({ id }) => !occupiedRoads.has(id));
   const supply = buildSupply(state, rules);
   const affordable = (kind: BuildKind, target: string) =>
@@ -100,7 +103,7 @@ export function placementOptions(policy: MatchPolicy, state: MatchState, rules: 
       }
     }
     const { index } = state.setup;
-    const kind = policy.hooks.setupPiece(state, ownerId);
+    const kind = policy.hooks.setupPiece(state, ownerId, "settlement");
     if (state.setup.vertex === null && (kind === "city" || supply.settlement > 0)) {
       const candidates = [...vacantVertices].filter(vertex => !neighbors.has(vertex) &&
         freeRoads.some(edge => touches(edge, vertex)) && mayStartAt(state, vertex));
@@ -154,10 +157,8 @@ export function placementOptions(policy: MatchPolicy, state: MatchState, rules: 
     }
   }
   if (supply.road > 0) {
-    const connected = (vertex: string) => {
-      const building = buildings.get(vertex);
-      return building ? building.ownerId === ownerId : ownRoadVertices.has(vertex);
-    };
+    const closed = new Set(occupants.filter((piece) => piece.ownerId !== ownerId).map(({ vertex }) => vertex));
+    const connected = (vertex: string) => !closed.has(vertex) && (buildings.has(vertex) || ownRoadVertices.has(vertex));
     options.road = freeRoads.filter(({ id, from, to }) =>
       (connected(from.id) || connected(to.id)) && (freeRoadsOnly || affordable("road", id))).map(({ id }) => id);
   }

@@ -73,16 +73,23 @@
 }
 
 .board-scene {
-  --board-zoom: 1;
+  /* Defaults. HexBoard.tsx sets the real values inline. */
+  --board-hex-radius: 0px;
+  --screen-px: 1px;
+  --board-px: calc(var(--board-hex-radius) * 0.03);
   position: absolute;
-  inset: 0;
+  inset-block: 0;
   pointer-events: none;
 }
 
-/* While the wheel zooms, the compositor scales the canvas and the pieces as one picture. Repainting
-   the pieces every frame snaps them to the pixel grid separately from the canvas. Panning leaves
+/* Everything in the scene is laid out fully zoomed in and scaled down. --board-px scales with the
+   board, for shadows and outlines. --screen-px is one pixel on screen once a zoom has settled, for buttons that
+   must stay large enough to tap.
+   While the wheel or a pinch zooms, the compositor scales the canvas and the pieces as one picture. Repainting
+   the pieces every frame snaps them to the pixel grid separately from the canvas, and on phones the
+   buildings can blink out until their images are ready at the new size. Panning leaves
    this off, because promoting the zoomed scene at the start of every drag costs a full repaint. */
-.board-viewport[data-wheel-zooming] .board-scene {
+.board-viewport[data-zooming] .board-scene {
   will-change: transform;
 }
 
@@ -121,7 +128,6 @@
 }
 
 .board-pieces {
-  --board-hex-radius: 0px;
   position: absolute;
   inset: 0;
   pointer-events: none;
@@ -130,20 +136,6 @@
 .board-deep-ocean {
   position: absolute;
   pointer-events: none;
-}
-
-.board-sea-lanes {
-  position: absolute;
-  inset: 0 auto auto 0;
-  overflow: visible;
-  pointer-events: none;
-}
-
-.board-sea-lanes path {
-  fill: none;
-  stroke: #e6f6ff;
-  stroke-opacity: 0.2;
-  stroke-linecap: round;
 }
 
 .board-placement-status {
@@ -290,11 +282,10 @@
   --road-thickness: 0px;
   --road-angle: 0rad;
   --road-drop: calc(var(--road-thickness) * 0.42);
-  --road-line: calc(var(--road-thickness) / 12);
+  --road-line: calc(var(--road-thickness) / 6);
   --road-wood: color-mix(in srgb, currentColor 76%, #7a4a2e);
   block-size: var(--road-thickness);
   border-radius: calc(var(--road-thickness) * 0.2);
-  filter: drop-shadow(0 1px 1.2px #251c2140);
 }
 
 .board-road::before,
@@ -308,6 +299,8 @@
 
 .board-road::before {
   background: color-mix(in srgb, var(--road-wood) 84%, #2a160e);
+  /* Not a drop shadow filter on the whole road, which blurs the plank and its outline when zoomed out. */
+  box-shadow: 0 0 calc(var(--board-px) * 2) #251c2159;
   transform: rotate(calc(-1 * var(--road-angle))) translateY(var(--road-drop)) rotate(var(--road-angle));
 }
 
@@ -324,8 +317,8 @@
 /* The hovered trade route: gold plank outlines and a soft gold glow. Buildings stay on top of it. */
 .board-road[data-route-highlight="true"] {
   box-shadow: none;
-  --road-line: calc(var(--road-thickness) / 8);
-  filter: drop-shadow(0 0 1.5px var(--accent-gold)) drop-shadow(0 0 3px var(--accent-gold));
+  --road-line: calc(var(--road-thickness) / 5);
+  filter: drop-shadow(0 0 calc(var(--board-px) * 1.5) var(--accent-gold)) drop-shadow(0 0 calc(var(--board-px) * 3) var(--accent-gold));
 }
 
 .board-road[data-route-highlight="true"]::before,
@@ -339,6 +332,10 @@
 
 .board-building {
   aspect-ratio: 1;
+}
+
+.building-icon.board-piece-art {
+  position: absolute;
 }
 
 /* A soft contact shadow grounds each building on the tile rim. */
@@ -361,13 +358,13 @@
   box-sizing: border-box;
   width: 1.9em;
   height: 1.9em;
-  border: 1px solid #6b3f12;
+  border: var(--board-px) solid #6b3f12;
   border-radius: 0.35em;
   background: #ffd75e;
   box-shadow: 0 0.08em 0 #6b3f12;
   color: #4a2a0a;
   font-family: "Luckiest Guy", system-ui, sans-serif;
-  font-size: max(6px, calc(var(--board-hex-radius) * 0.105));
+  font-size: calc(var(--board-hex-radius) * 0.15);
   line-height: 1;
   letter-spacing: -0.02em;
   white-space: nowrap;
@@ -386,7 +383,7 @@
 
 .board-target {
   --target-indicator-size: calc(var(--board-hex-radius) * 0.32);
-  --target-hit-size: max(calc(36px / var(--board-zoom, 1)), calc(var(--target-indicator-size) * 1.5));
+  --target-hit-size: max(calc(var(--screen-px) * 36), calc(var(--target-indicator-size) * 1.5));
   display: grid;
   place-items: center;
   inline-size: var(--target-hit-size);
@@ -414,12 +411,12 @@
   inset: 50% auto auto 50%;
   translate: -50% -50%;
   box-sizing: border-box;
-  width: max(14px, calc(var(--target-indicator-size) * 1.27));
+  width: calc(var(--target-indicator-size) * 1.27);
   aspect-ratio: 1;
-  border: 2px solid #ffdc65;
+  border: calc(var(--board-px) * 2) solid #ffdc65;
   border-radius: 50%;
   background: radial-gradient(circle, #fff5c9 20%, #f5b82b44 42%, transparent 58%);
-  box-shadow: 0 0 0 1px #704013, 0 0 0.4rem #ffba37, inset 0 0 0.2rem #ffd75e;
+  box-shadow: 0 0 0 var(--board-px) #704013, 0 0 calc(var(--board-px) * 6.4) #ffba37, inset 0 0 calc(var(--board-px) * 3.2) #ffd75e;
   pointer-events: none;
 }
 
@@ -427,8 +424,8 @@
   inline-size: var(--target-indicator-size);
   block-size: var(--target-indicator-size);
   mask-image: radial-gradient(circle closest-side,
-    transparent calc(81.818% - 0.5px), black calc(81.818% + 0.5px),
-    black calc(100% - 0.5px), transparent 100%);
+    transparent calc(81.818% - var(--board-px) / 2), black calc(81.818% + var(--board-px) / 2),
+    black calc(100% - var(--board-px) / 2), transparent 100%);
 }
 
 .board-target-ring::before {
@@ -439,12 +436,48 @@
   animation: placement-orbit 1.8s linear infinite;
 }
 
-.board-viewport:is([data-panning="true"], [data-wheel-zooming]) .board-target-ring::before {
+.board-viewport:is([data-panning="true"], [data-zooming]) .board-target-ring::before {
   animation-play-state: paused;
 }
 
 .board-target--road {
   --target-indicator-size: calc(var(--board-hex-radius) * 0.35);
+}
+
+/* Rings a building or ship whose owner can be robbed. It stays above the robber, which can stand
+   close enough to a corner to cover part of the building. */
+.board-target--victim {
+  --target-indicator-size: calc(var(--board-hex-radius) * 0.76);
+  --target-hit-size: max(calc(var(--screen-px) * 36), var(--target-indicator-size));
+  z-index: 2;
+}
+
+.board-target--victim .board-target-ring {
+  /* The free placement ring, large enough to leave the piece inside it visible. */
+  box-sizing: border-box;
+  border: calc(var(--board-px) * 2) solid #ffdc65;
+  border-radius: 50%;
+  box-shadow: 0 0 0 var(--board-px) #704013, 0 0 calc(var(--board-px) * 6.4) #ffba37, inset 0 0 calc(var(--board-px) * 3.2) #ffd75e;
+  mask-image: none;
+}
+
+.board-target--victim .board-target-ring::before,
+.board-target--victim::after {
+  display: none;
+}
+
+.board-target--victim:focus-visible {
+  outline: none;
+}
+
+.board-target--victim:focus-visible .board-target-ring {
+  border-color: white;
+}
+
+@media (hover: hover) {
+  .board-target--victim:hover .board-target-ring {
+    border-color: white;
+  }
 }
 
 @keyframes placement-orbit {
@@ -462,8 +495,8 @@
   inline-size: calc(var(--target-indicator-size) / 3 + var(--target-indicator-size) * 2 / 11);
   aspect-ratio: 1;
   background: radial-gradient(circle closest-side,
-    var(--target-dot-color) calc(64.706% - 0.5px), #153643 calc(64.706% + 0.5px),
-    #153643 calc(100% - 0.5px), transparent 100%);
+    var(--target-dot-color) calc(64.706% - var(--board-px) / 2), #153643 calc(64.706% + var(--board-px) / 2),
+    #153643 calc(100% - var(--board-px) / 2), transparent 100%);
 }
 
 .board-target[data-preview]::after, .board-target:focus-visible::after {
@@ -490,17 +523,17 @@
 }
 
 .board-build-choice {
-  --choice-size: max(calc(34px / var(--board-zoom, 1)), calc(var(--board-hex-radius) * 0.55));
+  --choice-size: max(calc(var(--screen-px) * 34), calc(var(--board-hex-radius) * 0.55));
   position: absolute;
   z-index: 3;
   translate: -50% calc(-100% - var(--board-hex-radius) * 0.22);
   display: flex;
   gap: calc(var(--choice-size) * 0.16);
   padding: calc(var(--choice-size) * 0.14);
-  border: 1px solid #d5b965;
-  border-radius: var(--panel-radius);
+  border: var(--screen-px) solid #d5b965;
+  border-radius: calc(var(--choice-size) * 0.24);
   background: var(--dark-surface);
-  box-shadow: 0 0.25rem 0.8rem #04172580;
+  box-shadow: 0 calc(var(--screen-px) * 4) calc(var(--screen-px) * 13) #04172580;
   pointer-events: auto;
 }
 
@@ -515,7 +548,7 @@
   inline-size: calc(var(--choice-size) * 0.22);
   aspect-ratio: 1;
   border: solid #d5b965;
-  border-width: 0 1px 1px 0;
+  border-width: 0 var(--screen-px) var(--screen-px) 0;
   background: var(--dark-surface);
 }
 
@@ -526,8 +559,8 @@
   inline-size: var(--choice-size);
   block-size: var(--choice-size);
   padding: calc(var(--choice-size) * 0.12);
-  border: 1px solid color-mix(in srgb, #d5b965 40%, transparent);
-  border-radius: calc(var(--panel-radius) * 0.8);
+  border: var(--screen-px) solid color-mix(in srgb, #d5b965 40%, transparent);
+  border-radius: calc(var(--choice-size) * 0.19);
   background: #ffffff0f;
   cursor: pointer;
 }

@@ -1,12 +1,12 @@
-import { resourceTypes } from "../../../../shared/board";
-import type { MatchSnapshot, PrivateHand, ResourceCounts } from "../../../../shared/match";
+import { cardTypes } from "../../../../shared/cards";
+import type { MatchSnapshot, PrivateHand, CardCounts } from "../../../../shared/match";
 
-export type CardFlight = MatchSnapshot & { animateRoll?: boolean; landed?: ResourceCounts };
+export type CardFlight = MatchSnapshot & { animateRoll?: boolean; landed?: CardCounts };
 
-export function arrivingResources(update: CardFlight): ResourceCounts {
-  const arriving: ResourceCounts = {};
-  function countArrival(cards?: ResourceCounts) {
-    for (const resource of resourceTypes) {
+export function arrivingResources(update: CardFlight): CardCounts {
+  const arriving: CardCounts = {};
+  function countArrival(cards?: CardCounts) {
+    for (const resource of cardTypes) {
       if (cards?.[resource]) arriving[resource] = (arriving[resource] ?? 0) + cards[resource];
     }
   }
@@ -14,10 +14,8 @@ export function arrivingResources(update: CardFlight): ResourceCounts {
     ...(update.animateRoll ? update.roll?.payouts ?? [] : []),
     ...(update.setupPayouts ?? []), ...(update.discoveryPayouts ?? []),
   ];
-  for (const { tile, playerId, count } of payouts) {
-    if (playerId !== update.yourId) continue;
-    const terrain = update.board.tiles.find(({ q, r }) => q === tile.q && r === tile.r)?.terrain;
-    if (terrain && terrain !== "desert" && terrain !== "gold") countArrival({ [terrain]: count });
+  for (const { playerId, card, count } of payouts) {
+    if (playerId === update.yourId) countArrival({ [card]: count });
   }
   countArrival(update.resourceChoiceCards ?? update.takeTwoCards);
   countArrival(update.tradeMovement?.receive);
@@ -35,7 +33,7 @@ export function handBeforeArrivals(hand: PrivateHand, pending: CardFlight[]): Pr
   const development = { ...hand.development };
   for (const update of pending) {
     const arriving = arrivingResources(update);
-    for (const resource of resourceTypes) {
+    for (const resource of cardTypes) {
       const inFlight = (arriving[resource] ?? 0) - (update.landed?.[resource] ?? 0);
       if (inFlight > 0) resources[resource] = Math.max(0, (resources[resource] ?? 0) - inFlight);
     }

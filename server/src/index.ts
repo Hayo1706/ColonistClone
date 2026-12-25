@@ -4,6 +4,7 @@ import { getDefaultBoardLayout } from "./board/findBoardLayout";
 import { createBoard } from "./board/createBoard";
 import { visibleBoard } from "../../shared/board";
 import { matchInstanceForRequest } from "./auth/matchAdmission";
+import { openPrivateRoom } from "./rooms/privateRooms";
 export { MatchRoom } from "./rooms/MatchRoom";
 
 const app = new Hono<{ Bindings: { MATCHES: DurableObjectNamespace; LOCAL_MATCHES?: string } }>();
@@ -32,6 +33,12 @@ app.get("/match/:instance", (c) => {
   }
   const id = c.env.MATCHES.idFromName(instance);
   return c.env.MATCHES.get(id).fetch(c.req.raw);
+});
+app.post("/rooms", async (c) => {
+  c.header("Cache-Control", "no-store");
+  const godMode = c.env.LOCAL_MATCHES === "true" && c.req.query("god") !== undefined;
+  const code = await openPrivateRoom(c.env.MATCHES, godMode);
+  return code ? c.json({ code }, 201) : c.json({ error: "Could not open a lobby" }, 503);
 });
 app.route("/", discordOAuth);
 

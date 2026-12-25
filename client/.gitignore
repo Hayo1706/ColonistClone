@@ -24,7 +24,6 @@ dist-ssr
 *.sw?
 
 .env
-wrangler.toml
 
 # TypeScript incremental build state
 *.tsbuildinfo

@@ -14,6 +14,7 @@ import { robberStepFor } from "../robber";
 import { islandBonusSites } from "../seafarers/islands";
 import { shipMoveOptions } from "../seafarers/ships";
 import { cardCounts, scoreBreakdown } from "../scoring/scoring";
+import { modeChoiceFor } from "../turn/modeChoices";
 import { emptyHand, setupStep, waitingForTrade, type MatchState } from "../turn/turns";
 
 export function projectDefaultGameSnapshot(state: MatchState, ready: boolean, serverNow: number,
@@ -33,11 +34,12 @@ export function projectDefaultGameSnapshot(state: MatchState, ready: boolean, se
     const bankTerms = rules.bankTerms(policy.ports);
     const prices = rules.costs;
     const resourceChoice = spectator ? undefined : resourceChoiceFor(state, playerId, bank);
+    const modeChoice = modeChoiceFor(policy, state, playerId);
     const shipMoves = spectator || !state.ships ? undefined : shipMoveOptions(policy, state, rules, ready && !state.awaitingNewGame);
 
     const tradeOffers = spectator ? [] : visibleTradeOffers(state, playerId);
     const allowedActions = spectator ? {} : allowedMatchActions(policy, state, playerId, ready, serverNow, {
-      build, robberStep, developmentStep, developmentAvailability, resourceChoice, shipMoves,
+      build, robberStep, developmentStep, developmentAvailability, resourceChoice, modeChoice, shipMoves,
     });
 
     const tradeReplyTargets = spectator || state.developmentPurchase ? {} : tradeReplyTargetsFor(state, playerId, ready, serverNow, tradeOffers);
@@ -91,6 +93,7 @@ export function projectDefaultGameSnapshot(state: MatchState, ready: boolean, se
       resourceChoiceCards: effects?.resourceChoicePayouts?.[playerId],
       dryStreak: policy.dryStreakFor(state, playerId),
       resourceChoice,
+      modeChoice,
       activityLog: state.activityLog ?? [],
       bankTradeRates: bankTerms.rates,
       portUpgrades: bankTerms.upgrades.length ? bankTerms.upgrades : undefined,

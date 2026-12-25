@@ -9,7 +9,8 @@ export function PlayerRailTimer({ snapshot }: { snapshot: MatchSnapshot }) {
   const rolling = snapshot.rollDeadline !== undefined;
   const pausedMs = rolling ? undefined : snapshot.pausedTurnRemainingMs ?? snapshot.tradePauseMs;
   if (deadline === null && pausedMs === undefined) return null;
-  const durationMs = snapshot.setup ? Math.max(minSetupTurnSeconds * 1000, turnMs) : turnMs + rollWindowMs;
+  // Setup and normal turns share one scale, so the bar moves at the same speed in both.
+  const durationMs = Math.max(snapshot.setup ? minSetupTurnSeconds * 1000 : 0, turnMs + rollWindowMs);
   return <Countdown deadline={deadline ?? snapshot.serverNow + (pausedMs ?? 0)} serverNow={snapshot.serverNow}
     label={rolling ? "Seconds until automatic roll" : deadline === null ? "Turn timer paused" : "Active turn seconds remaining"}
     paused={deadline === null} warn={!rolling && deadline !== null}

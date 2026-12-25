@@ -2,6 +2,7 @@ import { recordTurnTime } from "../statistics";
 import { rulesForPlayer } from "../playerRules";
 import { resourceCount, type PrivateHand, type ScoreBreakdown } from "../../../../shared/match";
 import { updateAwardHolders } from "./awards";
+import { clearPendingSteps } from "../turn/pendingSteps";
 import type { MatchState } from "../turn/turns";
 import { seafarersEnabled } from "../seafarers/seafarersMatch";
 import { islandBonusPoints } from "../seafarers/islands";
@@ -40,11 +41,8 @@ export function checkVictory(state: MatchState, now: number) {
   if (!winner) return;
   recordTurnTime(state, now);
   state.winnerId = winner.id;
-  if (state.statistics) state.statistics.finishedAt = now;
+  state.statistics.finishedAt = now;
   state.deadline = null;
-  state.robberPhase = null;
-  state.developmentChoice = null;
-  state.resourceChoicePhase = undefined;
-  state.roadBuildingRemaining = undefined;
+  clearPendingSteps(state);
   state.tradeOffers = [];
 }

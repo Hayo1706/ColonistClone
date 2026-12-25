@@ -1,3 +1,55 @@
+/* Shining border */
+.new-game-dialog:not(.new-game-confirmation) {
+  border: 2px solid transparent;
+  background:
+    linear-gradient(150deg, var(--setup-surface), var(--setup-surface-deep) 65%) padding-box,
+    var(--cheat-border-highlight) border-box;
+  box-shadow: 0 1.2rem 3.5rem #020d18a8, 0 0 1.4rem #f4d78159;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .new-game-dialog:not(.new-game-confirmation)[open] {
+    animation: cheat-border-shine 6s linear infinite;
+  }
+}
+
+/* Invite link */
+.invite-link {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.4rem;
+}
+
+.new-game-dialog .invite-link input {
+  inline-size: 100%;
+  padding: 0.35rem 0.6rem;
+  border: 1px solid var(--setup-border);
+  border-radius: 0.5rem;
+  background: var(--setup-surface-deep);
+  color: var(--dark-text);
+  font: inherit;
+  font-size: 0.9rem;
+  text-overflow: ellipsis;
+  user-select: text;
+}
+
+.invite-link input::selection {
+  background: var(--setup-border);
+}
+
+.invite-link button {
+  min-inline-size: 6.5rem;
+  padding: 0.35rem 0.75rem;
+  border: 1px solid var(--setup-border);
+  border-radius: 0.5rem;
+  background: var(--setup-surface-deep);
+  color: var(--accent-gold);
+  font: inherit;
+  font-size: 0.9rem;
+  font-weight: 650;
+  cursor: pointer;
+}
+
 /* Presets */
 .preset-grid,
 .map-picker-track {

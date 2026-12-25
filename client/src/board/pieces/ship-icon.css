@@ -5,7 +5,7 @@
   /* The hull's middle sits on the side's anchor point. */
   transform: translate(-50%, -52%);
   pointer-events: auto;
-  filter: drop-shadow(0 1px 1.5px #251c214d);
+  filter: drop-shadow(0 var(--board-px) calc(var(--board-px) * 1.5) #251c214d);
 }
 
 .board-ship::before {
@@ -29,18 +29,18 @@ button.board-ship {
 }
 
 .board-ship[data-route-highlight="true"] .building-icon {
-  filter: drop-shadow(0 0 2px var(--accent-gold)) drop-shadow(0 0 3px var(--accent-gold))
-    drop-shadow(0 0 7px var(--accent-gold));
+  filter: drop-shadow(0 0 calc(var(--board-px) * 2) var(--accent-gold)) drop-shadow(0 0 calc(var(--board-px) * 3) var(--accent-gold))
+    drop-shadow(0 0 calc(var(--board-px) * 7) var(--accent-gold));
 }
 
 .board-ship[data-sailing="true"] .building-icon,
 button.board-ship:focus-visible .building-icon {
-  filter: drop-shadow(0 0 3px white) drop-shadow(0 0 3px var(--accent-gold));
+  filter: drop-shadow(0 0 calc(var(--board-px) * 3) white) drop-shadow(0 0 calc(var(--board-px) * 3) var(--accent-gold));
 }
 
 @media (hover: hover) {
   button.board-ship:hover .building-icon {
-    filter: drop-shadow(0 0 2px white);
+    filter: drop-shadow(0 0 calc(var(--board-px) * 2) white);
   }
 }
 
@@ -48,7 +48,7 @@ button.board-ship:focus-visible .building-icon {
   position: absolute;
   inset: 0 auto auto 0;
   pointer-events: none;
-  filter: drop-shadow(0 2px 2px #1a0f1466);
+  filter: drop-shadow(0 calc(var(--board-px) * 2) calc(var(--board-px) * 2) #1a0f1466);
 }
 
 .board-pirate-shade {

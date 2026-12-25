@@ -1,6 +1,6 @@
 # Hex board Discord Activity
 
-An original hex-board game for two to eight players in Discord. Canvas draws the island, and the Worker generates a shared board for each match. Players see the same dice, matching tiles, and turn countdown.
+An original hex-board game for two to eight players in Discord or a web browser. Canvas draws the island, and the Worker generates a shared board for each match. Players see the same dice, matching tiles, and turn countdown.
 
 ## Run locally
 
@@ -13,56 +13,72 @@ if (!(Test-Path server/wrangler.toml)) { Copy-Item server/wrangler.example.toml 
 npm.cmd run dev:browser
 ```
 
-Open [http://127.0.0.1:5173/?match=playtest](http://127.0.0.1:5173/?match=playtest) in separately opened tabs. In **New Game**, choose the player count and start the game. Setup begins when all selected seats are online. You can reopen a local test room to resume the same seat until the game expires. Use a new `match` value to run a separate test. The browser preview uses local guest seats and the Worker on port `8787`, with no Discord credentials or tunnel.
+Open [http://127.0.0.1:5173](http://127.0.0.1:5173). The local game works like the published one. You open a private lobby first, and bots take a moment before each move. The browser preview uses the Worker on port `8787`, with no Discord credentials or tunnel.
+
+For quick tests, open [http://127.0.0.1:5173/?test](http://127.0.0.1:5173/?test), or add `&test` when the link already has a query. This skips the start screen, joins a shared test room, and makes bots move instantly. Every separately opened tab is another player. Add `&match=name` to use a separate room. You can reopen a test room to resume the same seat until the game expires.
 
 For local Discord integration, run `npm.cmd run dev` and follow the Discord setup below.
 
-To test from a phone, run `npm.cmd run dev:lan` and open Vite's **Network** URL on the phone while it is on the same local network. Add `?match=phone-test` to that URL and to the desktop URL to join the same room. The frontend proxies requests to the Worker on loopback. Set `MATCH_DEV_LAN_HOST` to your computer's LAN IP before starting if you want to bind only that interface.
+To test from a phone, run `npm.cmd run dev:lan` and open Vite's **Network** URL on the phone while it is on the same local network. Open the same **Network** URL on the desktop, so that **Copy invite** gives a link that works on the phone. The frontend proxies requests to the Worker on loopback. Set `MATCH_DEV_LAN_HOST` to your computer's LAN IP before starting if you want to bind only that interface.
 
-The local browser preview falls back to HTTP if a match WebSocket cannot open. Open `/phone` on the LAN address to join `phone-test` over HTTP immediately, or add `&transport=http` after a custom match name. Both transports can play together in the same local room.
+A test room falls back to HTTP if a match WebSocket cannot open. Open `/phone?test` on the LAN address to join the `phone-test` room over HTTP immediately, or add `&transport=http` to another test link. Both transports can play together in the same test room.
 
-Add `?god` to a local test URL, or `&god` when the URL already has a query. Both testers should use the flag to join the same separate test room. God mode keeps both hands stocked with ten of each resource and playable development card. Bonus Point cards are only available through normal draws.
+Add `?god` before opening a private lobby to give everyone in that lobby God mode. In a test link, add `&god` for every tester, because it joins a separate room. God mode keeps all hands stocked with ten of each resource and playable development card. Bonus Point cards are only available through normal draws. These link options only work in development. The published site and Worker ignore them.
+
+## Private lobbies in a browser
+
+**Private lobby** asks for a name and opens a lobby with a code, and **Copy invite** in New Game copies its link. Anyone with the link can join. The name and a secret guest key stay in the browser, so refreshing returns the player to their seat. Two tabs in one browser are the same player, so use a private window to test a second one.
+
+The board behind the start screen is a saved match in [showcaseMatch.json](client/src/start/showcaseMatch.json).
 
 ## Customize the board
 
-All map JSON files live in [layouts](server/src/board/layouts). The default is [classic.json](server/src/board/layouts/classic.json). In `tiles`, list rows from top to bottom and cells from left to right. The loader offsets the second, fourth, and subsequent even-numbered rows half a hex to the right. Use `null` to skip a slot, including at the start of a row. You can omit trailing empty slots.
+All map JSON files live in [layouts](server/src/board/layouts). The default is [classic.json](server/src/board/layouts/classic.json). To add another map to New Game, copy one of them to a new lowercase, hyphenated filename and change its `name`. The next client and Worker builds include it automatically.
 
-Add a JSON file with a lowercase, hyphenated filename to [layouts](server/src/board/layouts) to add another option to New Game. Use the same layout format and add a `name` for the map picker. The next client and Worker builds include it automatically.
-
-- `"type": "land"` draws a random resource unless you set `"resource"` to `"lumber"`, `"brick"`, `"wool"`, `"grain"`, `"ore"`, or `"desert"`. The optional map-level `"randomDeserts"` setting reserves some random land slots for deserts.
-- Use `"resource": "gold"` for a tile that lets adjacent settlement and city owners choose resources when its number rolls. Gold itself is terrain and has no resource card.
-- Give a land cell `"number": 6` to fix its production number instead of drawing one. A fixed number takes its token out of the random mix. Deserts can't have one.
-- Give a cell `"labels": ["interior", "hills"]` to include it in named groups. For example, `"labelModifiers": {"interior": {"minimum": {"gold": 1}}}` guarantees at least one gold tile in the interior. Fixed terrain counts toward a group's minimum, and the loader fills remaining requirements from its random land slots.
-- `"fog": true` hides a land cell. The first road to reach its corner, including a starting road, reveals it and gives its builder one matching resource if the bank has it.
-- `"type": "ship"` places a harbor on water. A specific resource gives a 2:1 trade. Use `"resource": "any"` for a 3:1 trade or omit `"resource"` to draw a random harbor.
-- `"type": "ocean"` includes a water hex in the board view. Unlisted coordinates are open water.
-- `"type": "trader"` places a labeled marker on the water.
-- `"type": "pirate"` marks the water hex where the Seafarers pirate starts, like a desert for the robber. Each map has one.
-- `"island": 1` puts a land cell on island 1. The main island is always `0`, which is also the default, and neighbouring land cells must share an island. In Seafarers, `"bonusPoints": 2` on an island's cells awards 2 points for a player's first settlement there, unless it's one of their starting islands. An island without the tag awards nothing.
-- In Seafarers, players place starting settlements on island 0 only. Set the map-level `"startIslands": [0, 1, 2, 3]` to allow starting on other islands. A starting island never pays its bonus to a player who started there.
-- A fixed `"resource": "desert"` tile may touch land of another island. It then works as a border, as in a desert crossing: corners between the desert and the far island belong to the far island, and the desert belongs to the island in its own tag.
-- The map-level `"fogSea": 5` turns that many random fogged land slots into hidden open sea. Revealing one adds it to the water instead of paying a resource.
-- Maps that use `rows` instead of `tiles` write a land slot as a resource name such as `"random"`, or as `{ "resource": "random", "island": 1, "bonusPoints": 2 }` to tag it, and write `"sea"` or `"pirate"` for water.
-
-Copy [moon-lagoon.json](server/src/board/layouts/moon-lagoon.json) to start with a playable map. A few example cells are shown below.
+`map` draws the board, with one list per row from top to bottom and one item per hex from left to right:
 
 ```json
 {
   "name": "Example Coast",
-  "tiles": [
-    [
-      null,
-      { "type": "land" },
-      { "type": "land", "resource": "ore", "fog": true }
-    ],
-    [
-      { "type": "trader" },
-      { "type": "ship", "resource": "any" },
-      { "type": "ocean" }
-    ]
+  "islandPoints": {"1": 2},
+  "map": [
+    ["",         "sea",      "port",     "sea",      "sea",      "sea"],
+          ["sea",      "random",   "ore",      "any port", "gold 1",   "sea"],
+    ["",         "sea",      "fog",      "sea",      "random 1", "sea"],
+          ["",         "sea",      "sea",      "pirate",   "sea",      ""]
   ]
 }
 ```
+
+Every second row sits half a hex to the right. The indentation only shows that in the file and has no effect on the board. All rows need the same number of items, so fill open spots with `""`. A wrong row length or a misspelled hex gives an error that names the row.
+
+| Hex | Meaning |
+| --- | --- |
+| `"lumber"`, `"brick"`, `"wool"`, `"grain"`, `"ore"` | Land with that resource. |
+| `"random"` | Land that draws a random resource. |
+| `"gold"` | Lets adjacent settlement and city owners choose resources when its number rolls. Gold is terrain and has no resource card. |
+| `"desert"` | Land that produces nothing. |
+| `"fog"`, `"fog ore"` | Hidden land, random or with a fixed resource. The first road to reach its corner, including a starting road, reveals it and gives its builder one matching resource if the bank has it. |
+| `"ore 1"`, `"random 1"`, `"fog 1"` | The same land on island 1. Land without an island number is on the main island, `0`. |
+| `"random hills"`, `"fog hills"` | Land in a group that you name yourself. See `groupMinimum` below. |
+| `"grain roll 6"`, `"grain 1 roll 6"` | Land with a fixed production number, which comes out of the random mix. Deserts can't have one. |
+| `"port"`, `"any port"`, `"lumber port"` | A random harbor, a 3:1 harbor, and a 2:1 harbor for one resource. |
+| `"sea"` | A water hex in the board view. A map without any treats every open hex beside the land as sea. |
+| `"pirate"` | The water hex where the Seafarers pirate starts, like a desert for the robber. Each map has one. |
+| `"trader"` | A labeled marker on the water. |
+| `""` | No hex. |
+
+Neighbouring land must be on the same island. The exception is a `"desert"`, which may touch another island and then works as a border, as in a desert crossing: corners between the desert and the far island belong to the far island, and the desert belongs to its own island.
+
+These optional settings go next to `map`:
+
+- `"randomDeserts": 1` turns that many random tiles into deserts.
+- `"minimum": {"ore": 3}` guarantees at least that many tiles of a terrain on the whole map. Fixed terrain counts, and random tiles fill the rest.
+- `"fogMinimum": {"gold": 1}` does the same among the fogged tiles only.
+- `"groupMinimum": {"hills": {"gold": 1}}` does the same among the tiles you mark with that name, such as `"random hills"`. A name is one lowercase word that has no other meaning on a map. A tile can be in several groups, as in `"random hills coast"`. The name comes before the island number, as in `"random hills 1"`.
+- `"fogSea": 5` turns that many random fogged tiles into hidden open sea. Revealing one adds it to the water instead of paying a resource. Tiles in a group never become sea.
+- `"islandPoints": {"1": 2}` awards 2 points in Seafarers for a player's first settlement on island 1, unless it's one of their starting islands. Other islands award nothing.
+- `"startIslands": [0, 1, 2]` lists the islands where players may place starting settlements in Seafarers. Without it, they start on island 0. A starting island never pays its points to a player who started there.
 
 ## Project layout
 
@@ -71,6 +87,8 @@ Copy [moon-lagoon.json](server/src/board/layouts/moon-lagoon.json) to start with
 | `client/src/ActivityApp.tsx` | Activity screen and connection status |
 | `client/src/board/` | Board viewport and camera, with Canvas drawing and geometry in `rendering/` and interactive overlays in `pieces/` |
 | `client/src/discord/useDiscordActivity.ts` | Embedded App SDK, sign-in, and participant updates |
+| `client/src/start/` | Start screen, private lobbies for browser players, and the darkened board behind them and New Game |
+| `client/functions/api/` | Forwards `/api` on the public website to the Worker |
 | `client/src/match/` | Match WebSocket client, with map and game setup in `setup/`, dice and timers in `turn/`, and animations and audio in `feedback/` |
 | `client/src/players/` | Card components, player hand, build panel, scoreboard, and trading, each in its own folder |
 | `server/src/index.ts` | Hono Worker entry point |
@@ -122,6 +140,8 @@ Pop-Location
 ```
 
 From the `main` branch, run `npm.cmd run deploy` to build the frontend and deploy the Worker and Pages site. Set `CLIENT_ID`, `CLIENT_SECRET`, and `DISCORD_BOT_TOKEN` under **Cloudflare → Workers & Pages → discord-activity-server → Settings → Variables and Secrets**. Use the Discord Application ID and save the client secret as a Secret.
+
+The website reaches the Worker through the `GAME_SERVER` service binding in [client/wrangler.toml](client/wrangler.toml). If your Pages project or Worker has another name, change it there.
 
 In **Discord → Activities → URL Mappings**, use the production hostnames from your Cloudflare dashboard without `https://`.
 

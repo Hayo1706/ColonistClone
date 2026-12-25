@@ -1,3 +1,4 @@
+/* Phones and narrow windows. Held upright, the players sit in a strip above the board. */
 @media (width < 960px), (pointer: coarse) and (height <= 600px) {
   .activity[data-player-rail] {
     --window-inset: 0.45rem;
@@ -5,34 +6,37 @@
     --window-bottom-inset: max(var(--window-inset), var(--safe-area-bottom));
     --window-left-inset: max(var(--window-inset), var(--safe-area-left));
     --window-right-inset: max(var(--window-inset), var(--safe-area-right));
-    --player-rail-space: calc(var(--player-rail-width) + var(--window-left-inset) + var(--window-inset));
-    --player-rail-width: max(6.1rem, 5 * var(--rail-card-width) + 2 * var(--rail-card-group-gap) + 2 * var(--rail-card-gap) + 0.74rem);
-    --rail-card-gap: clamp(0.14rem, 0.48vw, 0.28rem);
-    --rail-card-width: clamp(0.75rem, calc(3.9vw - 1px), 1.95rem);
-    --mobile-avatar-size: clamp(1.92rem, 8.16vw, 2.32rem);
-    --rail-min-seat: calc(var(--rail-card-height) + var(--mobile-avatar-size) + 0.77rem);
-    --mobile-hand-card-width: 2.6rem;
-    --mobile-hand-card-height: calc(var(--mobile-hand-card-width) / (var(--card-aspect-ratio)));
-    --rail-dock-height: calc(var(--mobile-hand-card-height) + 1.15rem);
-    --rail-settings-height: calc(var(--match-action-height) + 0.4rem + 2px);
-    --match-action-height: 2.55rem;
+    --mobile-gap: 0.3rem;
+    --mobile-top-row: 2.75rem;
+    --mobile-tile-height: 2.85rem;
+    --mobile-dice-lane: 2.7rem;
+    --mobile-build-height: 3.15rem;
+    --mobile-status-height: 2.1rem;
+    --mobile-hand-height: 3.6rem;
+    --mobile-log-width: 3.4rem;
     --mobile-touch-height: 2.75rem;
-    --track-width: 0.32rem;
-    --mobile-rail-gap: clamp(0.25rem, 0.8dvh, 0.55rem);
-    --mobile-log-width: clamp(5.5rem, 31vw, 15rem);
     --mobile-bank-padding: 6px;
+    --mobile-bank-room: calc(100dvw - var(--window-left-inset) - var(--window-right-inset)
+      - var(--mobile-top-row) - var(--mobile-log-width) - 2 * var(--mobile-gap));
     --mobile-menu-width: min(26rem, calc(100dvw - var(--window-left-inset) - var(--window-right-inset)));
     --mobile-menu-x: calc(50dvw + (var(--window-left-inset) - var(--window-right-inset)) / 2);
     --mobile-menu-y: calc(50dvh + (var(--window-block-inset) - var(--window-bottom-inset)) / 2);
+    --mobile-strip-height: calc(var(--seat-rows) * (var(--mobile-tile-height) + var(--mobile-gap)) + var(--mobile-dice-lane));
+    --board-room-top: calc(var(--window-block-inset) + var(--mobile-top-row) + var(--mobile-gap) + var(--mobile-strip-height));
+    --board-room-bottom: calc(var(--window-bottom-inset) + var(--mobile-hand-height) + var(--mobile-build-height)
+      + var(--mobile-status-height) + 3 * var(--mobile-gap));
+    --board-room-left: 0px;
+    --board-room-right: 0px;
     overflow: clip;
   }
 
-  .activity[data-player-rail] .scoreboard-rail {
-    display: grid;
-    grid-template-columns: var(--player-rail-width) minmax(0, 1fr) var(--mobile-log-width);
-    grid-template-rows: var(--rail-settings-height) minmax(0, 1fr) auto;
-    inline-size: calc(100dvw - var(--window-left-inset) - var(--window-right-inset));
-    gap: var(--mobile-rail-gap);
+  .activity[data-player-rail]:not(:has(.dice-line)) {
+    --mobile-dice-lane: 0px;
+  }
+
+  /* The board fills the room that the panels leave. */
+  .activity[data-player-rail]:not([data-board-preview]) .board-frame {
+    inset: var(--board-room-top) var(--board-room-right) var(--board-room-bottom) var(--board-room-left);
   }
 
   .activity[data-player-rail] .new-game-dialog:modal {
@@ -43,94 +47,104 @@
     max-block-size: calc(100dvh - var(--dialog-top-inset) - var(--window-bottom-inset));
   }
 
-  .activity[data-player-rail] .rail-section {
-    padding-inline: 0.2rem;
+  .activity[data-player-rail] .scoreboard-rail {
+    inset: 0 auto auto 0;
+    display: grid;
+    grid-template: "menu bank log" var(--mobile-top-row) "players players players" var(--mobile-strip-height)
+      / var(--mobile-top-row) minmax(0, 1fr) var(--mobile-log-width);
+    inline-size: calc(100dvw - var(--window-left-inset) - var(--window-right-inset));
+    block-size: auto;
+    gap: var(--mobile-gap);
   }
 
-  .activity[data-player-rail] .rail-settings {
-    grid-area: 1 / 1;
-    padding-block: 0.2rem;
+  /* Menu */
+
+  .activity[data-player-rail] .match-bars:has(.match-top-actions[data-open]) {
+    z-index: calc(var(--dice-layer) + 1);
   }
 
-  .activity[data-player-rail] .rail-settings .match-settings-trigger:not(.game-settings-trigger) {
-    inline-size: var(--match-action-height);
-  }
-
-  .activity[data-player-rail] .rail-settings .new-game {
-    flex: 1;
-    min-inline-size: 0;
-  }
-
-  .activity[data-player-rail] .rail-settings .game-settings-trigger {
-    inline-size: 100%;
-    padding-inline: 0.1rem;
-    font-size: 0.625rem;
-    line-height: 1.05;
-    white-space: normal;
-    overflow-wrap: anywhere;
-    text-align: center;
-  }
-
-  .activity[data-player-rail] .scoreboard-roster {
-    grid-area: 2 / 1;
-    align-self: start;
-    display: flex;
-    flex-direction: column;
-    max-block-size: 100%;
+  .activity[data-player-rail] .rail-section.rail-settings {
+    grid-area: menu;
+    z-index: 2;
+    block-size: auto;
     padding: 0;
-    container-type: normal;
+    border: 0;
+    background: none;
+    box-shadow: none;
   }
 
-  .activity[data-player-rail] .scoreboard .opponent-list {
-    --seat-height: var(--rail-min-seat);
-    flex: 0 1 auto;
+  .activity[data-player-rail] .match-top-actions .match-menu-trigger {
+    display: grid;
+    flex: none;
+    inline-size: var(--mobile-top-row);
+    block-size: var(--mobile-top-row);
+    border-radius: 0.55rem;
+    background: var(--hud-surface);
+    box-shadow: var(--panel-shading);
   }
 
-  .activity[data-player-rail] .scoreboard .opponent {
-    --card-width: min(var(--rail-card-width),
-      (100cqi - 0.75rem - 2 * var(--rail-card-group-gap) - 2 * var(--rail-card-gap)) / 5);
-    --seat-avatar-width: var(--mobile-avatar-size);
-    grid-template-areas: "avatar name clock" "cards cards cards";
-    grid-template-rows: max-content max-content;
-    align-content: center;
-    gap: 0.2rem 0.12rem;
-    padding: 0.08rem clamp(0.36rem, 1.65vw, 0.46rem) 0.12rem clamp(0.1rem, 0.55vw, 0.18rem);
+  .match-menu-icon {
+    inline-size: 1.2rem;
+    block-size: 0.95rem;
+    background: linear-gradient(currentColor 0 0) center / 100% 0.16rem no-repeat;
+    border-block: 0.16rem solid currentColor;
   }
 
-  .activity[data-player-rail] .scoreboard .opponent:has(+ .opponent)::after {
-    inset-inline: 0.26rem 0.55rem;
+  .match-top-actions[data-open] .match-menu-items {
+    position: absolute;
+    inset: calc(100% + var(--mobile-gap)) auto auto 0;
+    display: grid;
+    gap: 0.35rem;
+    inline-size: 11rem;
+    padding: 0.4rem;
+    border: 1px solid var(--hud-border);
+    border-radius: 0.55rem;
+    background: var(--hud-surface);
+    box-shadow: var(--panel-shading);
   }
 
-  .activity[data-player-rail] .player-rail-clock .turn-timer {
-    font-size: 0.74rem;
+  .activity[data-player-rail] .match-menu-items > * > .match-settings-trigger {
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 0.6rem;
+    inline-size: 100%;
+    block-size: var(--mobile-touch-height);
+    padding-inline: 0.7rem;
+    font-size: 0.95rem;
+    font-weight: 700;
   }
 
-  .activity[data-player-rail] .player-rail-clock {
-    margin-inline-end: 0.18rem;
+  .activity[data-player-rail] .match-top-actions:not([data-open]) .match-menu-items > * > .match-settings-trigger {
+    display: none;
   }
+
+  .match-menu-items > * > .match-settings-trigger > .match-menu-label {
+    display: inline;
+  }
+
+  /* Bank and log */
 
   .activity[data-player-rail] .scoreboard .scoreboard-center {
-    grid-area: 1 / 2;
-    position: relative;
-    align-self: stretch;
+    grid-area: bank;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--mobile-gap);
     min-inline-size: 0;
-    inline-size: auto;
+  }
+
+  .activity[data-player-rail] .scoreboard-center:has(.scoreboard-dice) {
+    --mobile-dry-streak-width: 4.2rem;
   }
 
   .activity[data-player-rail] .scoreboard-center .resource-bank {
-    --bank-room: calc(100dvw - var(--window-left-inset) - var(--window-right-inset)
-      - var(--player-rail-width) - var(--mobile-log-width) - 2 * var(--mobile-rail-gap));
-    --bank-chrome: calc(0.6rem + 2px + 2 * var(--mobile-bank-padding));
     --card-width: min(
-      (var(--bank-room) - var(--bank-chrome)) / 6,
-      (var(--rail-settings-height) - 2px - 2 * var(--mobile-bank-padding)) * (var(--card-aspect-ratio)));
-    --bank-center-slack: max(0px, (var(--bank-room) - var(--bank-chrome) - 6 * var(--card-width)) / 2);
+      (var(--mobile-bank-room) - var(--mobile-dry-streak-width, 0px) - 0.9rem - 2 * var(--mobile-bank-padding)) / 6,
+      (var(--mobile-top-row) - 2px - 2 * var(--mobile-bank-padding)) * (var(--card-aspect-ratio)));
     inline-size: max-content;
-    justify-self: center;
+    block-size: var(--mobile-top-row);
     grid-template-rows: 1fr;
-    translate: clamp(calc(-1 * var(--bank-center-slack)),
-      (var(--window-right-inset) + var(--mobile-log-width) - var(--window-left-inset) - var(--player-rail-width)) / 2,
-      var(--bank-center-slack));
   }
 
   .activity[data-player-rail] .scoreboard-center .resource-bank h2 {
@@ -138,17 +152,22 @@
   }
 
   .activity[data-player-rail] .scoreboard-center .resource-bank .card-row {
-    gap: 0.12rem;
+    gap: 0.16rem;
     padding: var(--mobile-bank-padding);
   }
 
-  .activity[data-player-rail] .scoreboard-center .scoreboard-dice {
-    position: absolute;
-    inset-block-start: calc(100% + 0.25rem);
+  .activity[data-player-rail] .dry-streak-counter {
+    display: block;
+    max-inline-size: 3.9rem;
+    padding: 0.2rem 0.1rem;
+    font-size: 0.68rem;
+    line-height: 1.15;
+    text-align: center;
+    white-space: normal;
   }
 
   .activity[data-player-rail] .scoreboard-rail > .scoreboard-side {
-    grid-area: 1 / 3;
+    grid-area: log;
     inline-size: 100%;
   }
 
@@ -157,24 +176,210 @@
   }
 
   .activity[data-player-rail] .scoreboard-rail > .scoreboard-side .activity-log button {
-    block-size: calc(var(--rail-settings-height) - 2px);
-    min-block-size: calc(var(--rail-settings-height) - 2px);
-    gap: 0.14rem;
-    padding-inline: 0.22rem;
+    justify-content: center;
+    gap: 0.25rem;
+    min-block-size: calc(var(--mobile-top-row) - 2px);
+    padding: 0;
     border-radius: inherit;
   }
 
+  /* The entries open under the strip, so the players stay in view. */
   .activity[data-player-rail] .scoreboard-rail .activity-log-body {
     position: absolute;
-    inset: 100% 0 auto;
-    background: var(--rail-section-surface);
+    inset: calc(100% + var(--mobile-gap) + var(--mobile-strip-height)) 0 auto auto;
+    inline-size: min(20rem, calc(100dvw - var(--window-left-inset) - var(--window-right-inset)));
     border: 1px solid var(--rail-divider);
     border-radius: var(--panel-radius);
+    background: var(--rail-section-surface);
+    box-shadow: var(--panel-shading);
   }
 
   .activity[data-player-rail] .scoreboard-side .activity-log ol {
-    max-block-size: min(17dvh, var(--activity-entries-limit, 17dvh));
+    max-block-size: min(26dvh, 15rem);
   }
+
+  /* Players */
+
+  .activity[data-player-rail] .scoreboard-roster {
+    grid-area: players;
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+    border: 0;
+    background: none;
+    box-shadow: none;
+    container-type: normal;
+  }
+
+  .activity[data-player-rail] .scoreboard .opponent-list {
+    display: grid;
+    /* A tile is never wider than a quarter of the strip, so two players sit on the outer edges. */
+    grid-template-columns: repeat(var(--seat-columns), calc((100% - 3 * var(--mobile-gap)) / 4));
+    justify-content: space-between;
+    grid-auto-rows: var(--mobile-tile-height);
+    gap: var(--mobile-gap);
+    overflow: visible;
+    direction: ltr;
+    container-type: normal;
+  }
+
+  .player-tile {
+    position: relative;
+    min-inline-size: 0;
+  }
+
+  .player-tile > button {
+    display: grid;
+    grid-template: "name points" 1.25rem "counts counts" 1fr / minmax(0, 1fr) auto;
+    align-items: center;
+    column-gap: 0.2rem;
+    inline-size: 100%;
+    block-size: 100%;
+    padding: 0.14rem 0.3rem 0.2rem;
+    border: 1px solid var(--hud-border);
+    border-radius: 0.45rem;
+    background: var(--hud-surface);
+    box-shadow: var(--panel-shading);
+    color: var(--hud-text);
+    font: inherit;
+    line-height: 1.1;
+    text-align: start;
+    cursor: pointer;
+  }
+
+  .player-tile > button:focus-visible {
+    outline: 2px solid #fff;
+    outline-offset: 1px;
+  }
+
+  .player-tile[data-seat-active] > button {
+    box-shadow: 0 0 0 2px #ffe15a, 0 0 0.9rem 0.2rem #ffe15ab8;
+  }
+
+  .player-tile-name {
+    grid-area: name;
+    overflow: hidden;
+    font-size: 0.8rem;
+    font-weight: 800;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .player-tile-points {
+    grid-area: points;
+    min-inline-size: 1.25rem;
+    padding-inline: 0.2rem;
+    border: 1px solid var(--hud-border);
+    border-radius: 0.25rem;
+    background: var(--hud-button);
+    font-size: 0.8rem;
+    font-variant-numeric: tabular-nums;
+    text-align: center;
+  }
+
+  .player-tile-counts {
+    grid-area: counts;
+    display: flex;
+    justify-content: space-between;
+  }
+
+  .player-tile-count {
+    display: flex;
+    align-items: center;
+    gap: 0.1rem;
+    font-size: 0.72rem;
+    font-weight: 750;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .player-tile-count .card-face {
+    --card-width: 0.56rem;
+    border-radius: 0.14rem;
+    overflow: hidden;
+  }
+
+  .player-tile-count[data-dim] .card-face {
+    filter: brightness(0.75);
+  }
+
+  .player-tile-count:not([data-dim])[data-card-target^="award-"] .card-face {
+    outline: 1.5px solid #fffbe0;
+  }
+
+  .player-tile-count .robber-pawn {
+    inline-size: 80%;
+  }
+
+  .player-tile-label {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  /* The border of the active player drains with the turn timer. */
+  .player-tile-timer .turn-timer {
+    position: absolute;
+    inset: 0;
+    color: transparent;
+    font-size: 0;
+    pointer-events: none;
+  }
+
+  .turn-timer-border {
+    display: block;
+    inline-size: 100%;
+    block-size: 100%;
+  }
+
+  .turn-timer-border rect {
+    x: 1.5px;
+    y: 1.5px;
+    width: calc(100% - 3px);
+    height: calc(100% - 3px);
+    rx: calc(0.45rem - 1.5px);
+    fill: none;
+    stroke: var(--hud-border);
+    stroke-width: 3px;
+  }
+
+  /* The dash follows the border itself, so it drains equally fast along the long and short sides. */
+  .turn-timer-border rect[pathLength] {
+    stroke: #fff;
+    stroke-dasharray: 1;
+    stroke-dashoffset: calc(var(--rail-progress) * 1px);
+  }
+
+  /* The dashed path the dice follow between the players. */
+  .activity[data-player-rail] .dice-line {
+    position: relative;
+    inline-size: 100%;
+    block-size: var(--mobile-dice-lane);
+    margin-block-start: var(--mobile-gap);
+    pointer-events: none;
+  }
+
+  .dice-line::before {
+    content: "";
+    position: absolute;
+    inset: calc(50% - 1px) 1rem auto;
+    border-block-start: 2px dashed #ffe9a08c;
+  }
+
+  .traveling-dice {
+    --dice-size: clamp(1.45rem, 5.2vw, 2.2rem);
+    --dice-growth: 2.7;
+  }
+
+  /* On the line the dice have no panel behind them. */
+  .traveling-dice:not([data-center]) .turn-roll {
+    border-color: transparent;
+    background: none;
+    box-shadow: none;
+  }
+
+  /* Trade offers */
 
   .activity[data-player-rail] .match-bars:has([data-trade-dock] .trade-offers) {
     z-index: calc(var(--hover-popup-layer) + 2);
@@ -194,52 +399,118 @@
     max-block-size: calc(100dvh - var(--window-block-inset) - var(--window-bottom-inset));
   }
 
+  /* Status, build pieces and End Turn above the hand */
+
   .activity[data-player-rail] > .match-bottom {
-    --footer-panel-padding: 0.16rem;
-    --hand-row-padding: 0.1rem;
-    --hand-card-gap: 0.18rem;
-    --hand-stack-depth: 4px;
-    --mobile-hand-room: calc(100dvw - var(--player-rail-space) - var(--window-right-inset));
-    --mobile-hand-width: min(var(--mobile-hand-room),
-      var(--hand-card-count) * (var(--mobile-hand-card-width) + var(--hand-stack-depth))
-      + (var(--hand-card-count) - 1) * var(--hand-card-gap)
-      + 2 * (var(--footer-panel-padding) + var(--hand-row-padding)) + 2px);
-    --mobile-hand-offset: clamp(0px,
-      (100dvw - var(--mobile-hand-width)) / 2 - var(--player-rail-space),
-      var(--mobile-hand-room) - var(--mobile-hand-width));
-    margin-inline-start: var(--player-rail-space);
-    column-gap: 0;
-    grid-template-columns: var(--mobile-hand-offset) minmax(0, var(--mobile-hand-width)) minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--mobile-gap);
   }
 
-  .activity[data-player-rail] > .match-bottom > .match-footer {
-    grid-column: 2;
+  .activity[data-player-rail] .match-bottom-controls {
+    display: grid;
+    grid-template: "status status" auto "build turn" var(--mobile-build-height) / max-content minmax(0, 9rem);
+    justify-content: space-between;
+    align-items: stretch;
+    gap: var(--mobile-gap);
   }
 
-  .activity[data-player-rail] > .match-bottom > .match-bottom-controls {
-    grid-column: 1 / -1;
-    inline-size: calc(100dvw - var(--window-left-inset) - var(--window-right-inset));
-    margin-inline-start: calc(var(--window-left-inset) - var(--player-rail-space));
+  .activity[data-player-rail] .match-bottom-controls > .turn-controls {
+    grid-area: status;
+    justify-self: center;
+    max-inline-size: 100%;
   }
+
+  .activity[data-player-rail] .match-turn-bar {
+    grid-area: turn;
+    grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+    justify-content: stretch;
+    align-items: stretch;
+  }
+
+  .activity[data-player-rail] .match-turn-bar .match-end-turn {
+    align-self: stretch;
+    justify-self: stretch;
+    padding-inline: 0.3rem;
+    font-size: 0.95rem;
+    --button-pulse-scale: 1.05;
+    --button-ring-scale: 1.25;
+  }
+
+  .activity[data-player-rail] .match-bottom .build-supply {
+    grid-area: build;
+    justify-self: start;
+    max-inline-size: none;
+    padding: 0.42rem 0.4rem 0.2rem;
+    border-color: var(--hud-border);
+    background: var(--hud-surface);
+    box-shadow: var(--panel-shading);
+    pointer-events: auto;
+  }
+
+  .activity[data-player-rail] .match-bottom .build-supply .card-row {
+    --card-width: 2.3rem;
+    flex-wrap: nowrap;
+    gap: 0.32rem;
+  }
+
+  .activity[data-player-rail] .match-bottom .build-supply .card-face {
+    block-size: 2.4rem;
+    aspect-ratio: auto;
+  }
+
+  .activity[data-player-rail] :is(.resource-bank, .build-supply) .build-symbol--development {
+    font-size: calc(var(--card-width) * 0.65);
+    line-height: 1;
+  }
+
+  /* Sits above the status instead of over the board, where the buildings can be pressed too. */
+  .activity[data-player-rail] .turn-controls:has(> .turn-victims) {
+    position: relative;
+  }
+
+  .activity[data-player-rail] .turn-victims {
+    position: absolute;
+    inset-block-end: calc(100% + 0.3rem);
+    inset-inline-start: 50%;
+    translate: -50%;
+    inline-size: max-content;
+    max-inline-size: calc(100dvw - var(--window-left-inset) - var(--window-right-inset));
+    padding: 0.4rem;
+    border: 1px solid var(--hud-border);
+    border-radius: var(--panel-radius);
+    background: var(--hud-bg);
+    pointer-events: auto;
+  }
+
+  /* Hand */
 
   .activity[data-player-rail] .match-footer {
-    --card-width: var(--mobile-hand-card-width);
+    --hand-card-gap: 0.3rem;
+    --card-width: clamp(1.85rem, (var(--mobile-hand-room, 100dvw - var(--window-left-inset) - var(--window-right-inset))
+      - 0.8rem - var(--hand-divider-count) * 0.7rem) / var(--hand-card-count) - var(--hand-card-gap), 2.28rem);
     grid-template-columns: minmax(0, 1fr);
   }
 
   .activity[data-player-rail] .match-footer .player-hand {
+    --footer-panel-padding: 0.16rem;
+    --hand-row-padding: 0.2rem;
     grid-column: 1;
+    block-size: var(--mobile-hand-height);
   }
 
   .activity[data-player-rail] .match-footer .player-hand > .card-row {
+    align-items: center;
     justify-content: safe center;
+    block-size: calc(var(--mobile-hand-height) - 4px);
+    padding-block: 0.35rem 0.1rem;
   }
 
   .activity[data-player-rail] .match-bottom:has(.discard-menu, .turn-victims) {
     z-index: calc(var(--hover-popup-layer) + 3);
   }
 
-  .activity[data-player-rail] :is(.match-footer .discard-menu, .turn-victims) {
+  .activity[data-player-rail] .match-footer .discard-menu {
+    --picker-width: var(--mobile-menu-width);
     position: fixed;
     inset: var(--mobile-menu-y) auto auto var(--mobile-menu-x);
     max-block-size: calc(100dvh - var(--window-block-inset) - var(--window-bottom-inset));
@@ -247,94 +518,132 @@
     transform: translate(-50%, -50%);
   }
 
-  .activity[data-player-rail] .match-footer .discard-menu {
-    --picker-width: var(--mobile-menu-width);
-  }
-
   .activity[data-player-rail] .match-footer .discard-menu .resource-pick-options {
     --hand-card-gap: 0.3rem;
     --card-width: min(3.75rem, var(--picker-card-width));
-  }
-
-  .activity[data-player-rail] .turn-victims {
-    inline-size: max-content;
-    max-inline-size: calc(100dvw - var(--window-left-inset) - var(--window-right-inset));
-    padding: 0.6rem;
-    border: 1px solid var(--hud-border);
-    border-radius: var(--panel-radius);
-    background: var(--hud-bg);
-    pointer-events: auto;
-  }
-
-  .activity[data-player-rail] .rail-section.rail-build {
-    grid-area: 3 / 1;
-    block-size: auto;
-    padding-block: 0.42rem 0.6rem;
-    container: mobile-build / inline-size;
-  }
-
-  .activity[data-player-rail] .rail-build .card-row {
-    display: grid;
-    grid-template-columns: repeat(2, var(--card-width));
-    justify-content: center;
-    gap: 0.28rem;
-  }
-
-  @container mobile-build (inline-size >= 12.4rem) {
-    .activity[data-player-rail] .rail-build .card-row {
-      grid-template-columns: repeat(4, var(--card-width));
-    }
-  }
-
-  .activity[data-player-rail] .rail-build .build-supply {
-    --card-width: var(--mobile-hand-card-width);
-  }
-
-  .activity[data-player-rail] .match-footer .player-hand > .card-row {
-    block-size: calc(var(--mobile-hand-card-height) + 0.75rem);
-  }
-
-  .activity[data-player-rail] .rail-build .build-supply > .card-row {
-    block-size: auto;
-    padding: 0;
-  }
-
-  .activity[data-player-rail] :is(.match-footer, .resource-bank, .rail-build) .build-symbol--development {
-    font-size: calc(var(--card-width) * 0.65);
-    line-height: 1;
-  }
-
-  .activity[data-player-rail] .match-bottom-controls {
-    gap: 0.22rem;
-  }
-
-  .activity[data-player-rail] :is(.turn-status, .match-turn-bar .match-end-turn) {
-    min-block-size: var(--mobile-touch-height);
-    font-size: 0.78rem;
-    padding-inline: 0.36rem;
   }
 
   .activity[data-player-rail] :is(.trade-offers button, .trade-composer button, .discard-menu .end-turn-button) {
     min-block-size: var(--mobile-touch-height);
   }
 
-  .activity[data-player-rail] .player-rail-dice .dice-display {
-    --dice-size: clamp(1.45rem, 5.2vw, 2.2rem);
+  .activity[data-player-rail] .trade-close {
+    min-inline-size: var(--mobile-touch-height);
+  }
+}
+
+/* A phone on its side: players in rows on the left, bank and controls on the right, hand below the board. */
+@media (width < 960px) and (orientation: landscape) and (height <= 600px),
+  (pointer: coarse) and (orientation: landscape) and (height <= 600px) {
+  .activity[data-player-rail] {
+    --mobile-side-width: 12.75rem;
+    --mobile-tile-height: min(2.35rem, (100dvh - var(--window-block-inset) - var(--window-bottom-inset)
+      - var(--mobile-top-row) - var(--mobile-gap)) / var(--seat-count) - var(--mobile-gap));
+    --mobile-bank-room: var(--mobile-side-width);
+    --mobile-hand-room: calc(100dvw - 2 * var(--mobile-side-width) - 2 * var(--mobile-gap)
+      - var(--window-left-inset) - var(--window-right-inset));
+    --board-room-top: var(--window-block-inset);
+    --board-room-bottom: calc(var(--window-bottom-inset) + var(--mobile-hand-height));
+    --board-room-left: calc(var(--window-left-inset) + var(--mobile-side-width) + var(--mobile-dice-lane));
+    --board-room-right: calc(var(--window-right-inset) + var(--mobile-side-width));
   }
 
-  .activity[data-player-rail] .player-rail-dice[data-center] {
-    inset-inline-start: var(--compact-controls-center, 50dvw);
-    transform: translate(-50%, -50%) scale(2.7);
+  .activity[data-player-rail] .scoreboard-rail {
+    grid-template: "menu log . bank" var(--mobile-top-row) "players players . ." auto
+      / var(--mobile-top-row) var(--mobile-log-width) minmax(0, 1fr) var(--mobile-side-width);
+  }
+
+  .activity[data-player-rail] .scoreboard .scoreboard-center {
+    flex-direction: column;
+    align-items: flex-end;
+    justify-content: flex-start;
+    --mobile-dry-streak-width: 0px;
+  }
+
+  .activity[data-player-rail] .scoreboard-center .resource-bank {
+    align-self: flex-end;
+  }
+
+  .activity[data-player-rail] .dry-streak-counter {
+    max-inline-size: none;
+    padding-inline: 0.4rem;
+  }
+
+  .activity[data-player-rail] .scoreboard-rail .activity-log-body {
+    inset: 0 auto auto calc(var(--mobile-side-width) + var(--mobile-dice-lane)
+      - var(--mobile-top-row) - var(--mobile-gap));
+    inline-size: 17rem;
+  }
+
+  .activity[data-player-rail] .scoreboard-side .activity-log ol {
+    max-block-size: 45dvh;
+  }
+
+  .activity[data-player-rail] .scoreboard-roster {
+    inline-size: var(--mobile-side-width);
+  }
+
+  .activity[data-player-rail] .scoreboard .opponent-list {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .player-tile > button {
+    grid-template: "name counts points" 1fr / 3.6rem minmax(0, 1fr) auto;
+    column-gap: 0.4rem;
+    padding-block: 0;
+  }
+
+  .activity[data-player-rail] .dice-line {
+    position: absolute;
+    inset: 0 auto 0 100%;
+    inline-size: var(--mobile-dice-lane);
+    block-size: auto;
+    margin: 0;
+  }
+
+  .dice-line::before {
+    inset: 0.5rem auto 0.5rem calc(50% - 1px);
+    border-block-start: 0;
+    border-inline-start: 2px dashed #ffe9a08c;
+  }
+
+  .traveling-dice {
+    --dice-size: 1.15rem;
+    --dice-growth: 3.6;
+  }
+
+  .activity[data-player-rail] > .match-bottom {
+    grid-template-columns: minmax(0, 1fr) var(--mobile-side-width);
+    align-items: end;
+    margin-inline-start: calc(var(--window-left-inset) + var(--mobile-side-width) + var(--mobile-gap));
+  }
+
+  .activity[data-player-rail] .match-footer {
+    grid-area: 1 / 1;
+  }
+
+  .activity[data-player-rail] .match-bottom-controls {
+    grid-area: 1 / 2;
+    grid-template: "status" auto "build" auto "turn" var(--mobile-touch-height) / minmax(0, 1fr);
+    justify-content: stretch;
+  }
+
+  .activity[data-player-rail] .match-bottom .build-supply {
+    justify-self: stretch;
+    inline-size: auto;
+  }
+
+  .activity[data-player-rail] .turn-victims {
+    max-inline-size: var(--mobile-side-width);
+  }
+
+  .activity[data-player-rail] .match-bottom .build-supply .card-row {
+    flex-wrap: wrap;
   }
 }
 
 @media (width < 960px) and (orientation: portrait) {
   .activity[data-discord] .new-game-dialog:modal {
     --dialog-top-inset: max(3.5rem, var(--window-block-inset));
-  }
-
-  .activity[data-player-rail] .match-bottom-controls {
-    flex-direction: column;
-    align-items: center;
   }
 }

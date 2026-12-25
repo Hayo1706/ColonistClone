@@ -8,22 +8,51 @@ import { SettingRow } from "./SettingRow";
 import "./gameRules.css";
 import "../cheats/cheats.css";
 
-export function GameRules({ portPriority, changePortPriority, seafarers, changeSeafarers, portCityOneToOne, changePortCityOneToOne,
-  dryStreakRolls, changeDryStreak, cheats, enabledCheats, separateCheatOffers, changeCheats, knights, changePreview }: {
-  portPriority: boolean;
-  changePortPriority: (enabled: boolean) => void;
+export function GameModes({ seafarers, changeSeafarers, knights, changePreview }: {
   seafarers: boolean;
   changeSeafarers: (enabled: boolean) => void;
+  knights: boolean;
+  changePreview: (change: GameSetupChange) => void;
+}) {
+  return (
+    <fieldset className="game-rules">
+      <legend>Game modes</legend>
+      <div className="game-rule-list">
+        <GameRule title="Seafarers" description="Sail ships between islands and claim gold fields."
+          checked={seafarers} change={changeSeafarers}>
+          <p>Build a ship for <InlineResourceCard resource="lumber" /> and <InlineResourceCard resource="wool" /> on a side of a sea hex next to your building or ship. A setup road may be a ship instead.</p>
+          <ul>
+            <li>Once a turn, sail a ship at the open end of a route to another free side. Ships built this turn wait.</li>
+            <li>Roads and ships join into one trade route at your own buildings.</li>
+            <li>Gold fields pay one resource of your choice.</li>
+            <li>Your first settlement on an island away from your setup settlements earns the points the map lists for that island.</li>
+            <li>Moving the robber onto a sea hex moves the pirate instead. Like the robber, it steals a card from a player with a ship or a building beside it, and it blocks ships there.</li>
+          </ul>
+        </GameRule>
+        <div hidden>
+          <GameRule title="Knights Mode" description="Play with knights on the board." preview
+            checked={knights} change={(enabled) => changePreview({ previewKnights: enabled })}>
+            <p>Spend <InlineResourceCard resource="grain" />, <InlineResourceCard resource="ore" />, and <InlineResourceCard resource="wool" /> to place a knight on a tile you border. Placing a knight on the robber’s tile drives the robber away.</p>
+            <p>Sacrifice a knight to remove a rival knight on an adjacent tile.</p>
+          </GameRule>
+        </div>
+      </div>
+    </fieldset>
+  );
+}
+
+export function Additions({ portPriority, changePortPriority, portCityOneToOne, changePortCityOneToOne,
+  dryStreakRolls, changeDryStreak, cheats, enabledCheats, separateCheatOffers, changeCheats }: {
+  portPriority: boolean;
+  changePortPriority: (enabled: boolean) => void;
   portCityOneToOne: boolean;
   changePortCityOneToOne: (enabled: boolean) => void;
   dryStreakRolls: number;
   changeDryStreak: (rolls: number) => void;
   cheats: boolean;
-  knights: boolean;
   enabledCheats: CheatId[];
   separateCheatOffers: boolean;
   changeCheats: (update: CheatChange) => void;
-  changePreview: (change: GameSetupChange) => void;
 }) {
   const [lastDryStreak, setLastDryStreak] = useState(3);
 
@@ -57,30 +86,12 @@ export function GameRules({ portPriority, changePortPriority, seafarers, changeS
             <li>Specialized port · Trade 1 of the port’s resource for 1 resource.</li>
           </ul>
         </GameRule>
-        <GameRule title="Seafarers" description="Sail ships between islands and claim gold fields."
-          checked={seafarers} change={changeSeafarers}>
-          <p>Build a ship for <InlineResourceCard resource="lumber" /> and <InlineResourceCard resource="wool" /> on a side of a sea hex next to your building or ship. A setup road may be a ship instead.</p>
-          <ul>
-            <li>Once a turn, sail a ship at the open end of a route to another free side. Ships built this turn wait.</li>
-            <li>Roads and ships join into one trade route at your own buildings.</li>
-            <li>Gold fields pay one resource of your choice.</li>
-            <li>Your first settlement on an island away from your setup settlements earns the points the map lists for that island.</li>
-            <li>Moving the robber onto a sea hex moves the pirate instead. Like the robber, it steals a card from a player with a ship or a building beside it, and it blocks ships there.</li>
-          </ul>
-        </GameRule>
         <GameRule title="Cheat Mode" description="Each player picks a cheat before setup."
           checked={cheats} change={(enabled) => changeCheats({ cheatMode: enabled })}
           settings={<CheatPicker enabledCheats={enabledCheats} separateCheatOffers={separateCheatOffers} changeCheats={changeCheats} />}>
           <p>Before setup, each player picks one of three random cheats from the ones you turn on. Turn on at least {minEnabledCheats}.</p>
           <CheatRuleList />
         </GameRule>
-        <div hidden>
-          <GameRule title="Knights Mode" description="Play with knights on the board." preview
-            checked={knights} change={(enabled) => changePreview({ previewKnights: enabled })}>
-            <p>Spend <InlineResourceCard resource="grain" />, <InlineResourceCard resource="ore" />, and <InlineResourceCard resource="wool" /> to place a knight on a tile you border. Placing a knight on the robber’s tile drives the robber away.</p>
-            <p>Sacrifice a knight to remove a rival knight on an adjacent tile.</p>
-          </GameRule>
-        </div>
       </div>
     </fieldset>
   );

@@ -7,6 +7,7 @@ import { parseBuildAction } from "../building";
 import { parseTradeAction } from "../trading";
 import { parseResourceChoiceAction } from "../resources/resourceChoice";
 import { parseRobberAction } from "../robber";
+import { parseModeChoiceAction } from "./modeChoices";
 import { parseShipAction } from "../seafarers/ships";
 
 export type GameplayAction = Exclude<MatchAction, { type: "newGame" | "updateGameSetup" | "setReady" | "setSpectating" }>;
@@ -24,6 +25,7 @@ export function parseGameplayAction(command: { type: unknown }): MatchAction | u
     case "roll": return parseTurnAction(command);
     case "build": return parseBuildAction(command);
     case "moveShip": return parseShipAction(command);
+    case "answerChoice": return parseModeChoiceAction(command);
     case "buyDevelopment":
     case "playDevelopment":
     case "chooseDevelopment": return parseDevelopmentAction(command);
@@ -33,7 +35,6 @@ export function parseGameplayAction(command: { type: unknown }): MatchAction | u
     case "discard":
     case "moveRobber":
     case "chooseRobberVictim": return parseRobberAction(command);
-    case "chooseGold":
     case "chooseResources": return parseResourceChoiceAction(command);
   }
 }

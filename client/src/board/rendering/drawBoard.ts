@@ -1,6 +1,7 @@
 import type { PortUpgrade } from "../../../../shared/match";
 import { resources, terrains, type Board, type BoardPosition, type BoardTile, type Terrain, type TradeBoat } from "../../../../shared/board";
-import { boatVertices } from "../../../../shared/boardGraph";
+import { boardGraph, boatVertices } from "../../../../shared/boardGraph";
+import { seaGeometry } from "../../../../shared/seafarers";
 import { drawProductionBadge } from "./drawProductionBadge";
 import { coastline, hexCenter, hexCorners, latticePoint, shorelineOffset } from "./hexGeometry";
 import { drawTileArtwork, sharpSprite, type TileSprites } from "./tileArtwork";
@@ -217,7 +218,6 @@ function drawTile(
   x: number,
   y: number,
   tile: BoardTile,
-  scale: number,
   sprites: TileSprites,
 ) {
   const { terrain, productionNumber } = tile;
@@ -236,7 +236,7 @@ function drawTile(
   border.addColorStop(0.89, lowerBevel ?? tint(base, -0.16));
   border.addColorStop(1, lowerBevel ?? tint(base, -0.34));
 
-  const pixelRatio = context.getTransform().a / scale;
+  const pixelScale = context.getTransform().a;
   const outerPath = hexPath(x, y, tileRadius);
   const bevelPath = hexPath(x, y, tileRadius - tileContourInset);
   const innerRadius = tileRadius - tileBorderInset;
@@ -245,9 +245,9 @@ function drawTile(
   context.save();
   // Canvas shadow lengths use backing-store pixels even under a transform.
   context.shadowColor = "rgba(46, 32, 16, 0.24)";
-  context.shadowBlur = Math.min(1.8, scale * 0.045) * pixelRatio;
-  context.shadowOffsetX = Math.min(0.85, scale * 0.018) * pixelRatio;
-  context.shadowOffsetY = Math.min(1.35, scale * 0.025) * pixelRatio;
+  context.shadowBlur = 0.045 * pixelScale;
+  context.shadowOffsetX = 0.018 * pixelScale;
+  context.shadowOffsetY = 0.025 * pixelScale;
   context.fillStyle = finish?.contourColor ?? tint(base, -0.58);
   context.fill(outerPath);
   context.restore();
@@ -285,9 +285,9 @@ function drawTile(
   context.save();
   context.clip(innerPath);
   context.shadowColor = "rgba(35, 22, 12, 0.32)";
-  context.shadowBlur = Math.min(1.3, scale * 0.028) * pixelRatio;
-  context.shadowOffsetX = Math.min(0.45, scale * 0.008) * pixelRatio;
-  context.shadowOffsetY = Math.min(0.7, scale * 0.012) * pixelRatio;
+  context.shadowBlur = 0.028 * pixelScale;
+  context.shadowOffsetX = 0.008 * pixelScale;
+  context.shadowOffsetY = 0.012 * pixelScale;
   context.fillStyle = border;
   context.fill(rim, "evenodd");
   context.restore();
@@ -485,6 +485,10 @@ function drawBoatLabel(context: CanvasRenderingContext2D, label: string, x: numb
 
 export type BoardCamera = { zoom: number; panX: number; panY: number };
 export const initialCamera: BoardCamera = { zoom: 1, panX: 0, panY: 0 };
+export const maxZoom = 3.5;
+/** The board and its pieces are always laid out and drawn fully zoomed in. Zooming only scales them down, so
+    nothing is redrawn and everything stays sharp. */
+export const layoutCamera: BoardCamera = { zoom: maxZoom, panX: 0, panY: 0 };
 
 const boardBounds = new WeakMap<Board, ReturnType<typeof measureBoard>>();
 
@@ -535,6 +539,25 @@ export function getBoardView(board: Board, width: number, height: number, camera
   };
 }
 
+// In Seafarers, faint lines on the open sea show the sides a ship can sail along. Coastal sides already
+// read as the shore, so only sides with water on both hexes get a line, stopping short of each corner.
+function drawSeaLanes(context: CanvasRenderingContext2D, board: Board, lineWidth: number) {
+  const { edges } = boardGraph(board);
+  const inset = 0.2;
+  context.beginPath();
+  for (const [id, { from, to }] of seaGeometry(board).shipEdges) {
+    if (edges.has(id)) continue;
+    const a = latticePoint(from);
+    const b = latticePoint(to);
+    context.moveTo(a.x + (b.x - a.x) * inset, a.y + (b.y - a.y) * inset);
+    context.lineTo(b.x + (a.x - b.x) * inset, b.y + (a.y - b.y) * inset);
+  }
+  context.strokeStyle = "rgba(230, 246, 255, 0.2)";
+  context.lineWidth = lineWidth;
+  context.lineCap = "round";
+  context.stroke();
+}
+
 export function drawBoard(
   context: CanvasRenderingContext2D,
   board: Board,
@@ -545,6 +568,7 @@ export function drawBoard(
   showNumbers = true,
   showFog = true,
   portUpgrades?: readonly PortUpgrade[],
+  showSeaLanes = false,
 ) {
   const { scale, originX, originY } = getBoardView(board, width, height, camera);
 
@@ -555,10 +579,11 @@ export function drawBoard(
   context.textBaseline = "middle";
   context.font = `700 ${Math.min(22 * camera.zoom / scale, 0.31)}px system-ui, sans-serif`;
   drawCoast(context, board.tiles);
+  if (showSeaLanes) drawSeaLanes(context, board, Math.max(camera.zoom / scale, 0.035));
   for (const tile of board.tiles) {
     if (tile.fogged) continue;
     const { x, y } = hexCenter(tile);
-    drawTile(context, x, y, showNumbers ? tile : { ...tile, productionNumber: undefined }, scale, sprites);
+    drawTile(context, x, y, showNumbers ? tile : { ...tile, productionNumber: undefined }, sprites);
   }
   if (showFog) {
     for (const tile of board.tiles) {

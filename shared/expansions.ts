@@ -1,7 +1,8 @@
 import { defaultMatchSettings, duelMatchSettings, pieterMatchSettings, type MatchSettings } from "./match";
 
-export type ExpansionId = "standard" | "port-priority" | "seafarers";
-type GameSetting = Exclude<keyof MatchSettings, "mapId" | "expansionId" | "dryStreakBonus" | "portCityOneToOne" |
+// The game mode a match is built on, which decides its maps.
+export type ExpansionId = "standard" | "seafarers";
+type GameSetting = Exclude<keyof MatchSettings, "mapId" | "expansionId" | "portPriority" | "portCityOneToOne" |
   "maxSettlements" | "maxCities" | "maxRoads" | "longestRoadPoints" | "largestArmyPoints">;
 
 type Expansion = {
@@ -29,13 +30,8 @@ export const expansions: Record<ExpansionId, Expansion> = {
       { label: "Standard settings", settings: { ...defaultMatchSettings, mapId: "classic" } },
       { label: "1v1 preset", settings: { ...duelMatchSettings, mapId: "classic" } },
       { label: "Pieter mode", settings: { ...pieterMatchSettings, mapId: "classic" } },
+      { label: "Port Priority defaults", settings: { ...defaultMatchSettings, portPriority: true, mapId: "twin-peaks" } },
     ],
-  },
-  "port-priority": {
-    label: "Port Priority",
-    mapIds: standardMaps.filter((id) => id !== "timber-lake"),
-    settings: standardSettings,
-    presets: [{ label: "Port Priority defaults", settings: { ...defaultMatchSettings, mapId: "twin-peaks" } }],
   },
   seafarers: {
     label: "Seafarers",

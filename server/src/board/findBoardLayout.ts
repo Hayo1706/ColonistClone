@@ -1,5 +1,5 @@
 import { defaultMapId } from "../../../shared/match";
-import type { BoardLayout } from "./createBoard";
+import type { BoardLayout } from "./boardLayout";
 import { mapCatalog } from "./mapCatalog.generated.js";
 
 export function findBoardLayout(id: string): BoardLayout | undefined {

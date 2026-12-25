@@ -3,12 +3,13 @@ import { PolicyLinks } from "../../PolicyLinks";
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type RefObject } from "react";
 import { defaultExpansionId, expansions, mapForExpansion, validExpansionId } from "../../../../shared/expansions";
 import {
-  botForDraftSlot, dryStreakThreshold, portCityOneToOneEnabled, validMatchSettings,
+  botForDraftSlot, dryStreakThreshold, portCityOneToOneEnabled, portPriorityEnabled, validMatchSettings,
   type GameSetupChange, type GameSetupDraft, type LobbySnapshot, type MatchSettings,
 } from "../../../../shared/match";
+import { InviteLink } from "./InviteLink";
 import { SeatPicker } from "./SeatPicker";
 import { LobbySpectators } from "./LobbySpectators";
-import { GameRules } from "./GameRules";
+import { Additions, GameModes } from "./GameRules";
 import { MapPicker } from "./MapPicker";
 import { useReorderMotion } from "./useReorderMotion";
 import { SettingRow } from "./SettingRow";
@@ -23,15 +24,18 @@ const gameSettingsKey = "colonist-game-settings";
 
 function savedGameSettings() {
   const saved = readLocalPreference(gameSettingsKey);
-  if (validMatchSettings(saved) && (saved.expansionId === undefined || validExpansionId(saved.expansionId))) return saved;
+  if (!validMatchSettings(saved)) return;
+  if (saved.expansionId === undefined || validExpansionId(saved.expansionId)) return saved;
 }
 
-export function NewGame({ settings, lobby, viewerId, apiRoot, connected, required, gameStartRevision, message,
+export function NewGame({ settings, lobby, viewerId, apiRoot, inviteUrl, connected, required, gameStartRevision, message,
   draft, resetRequired, change, setReady, setSpectating, start, triggerRef }: {
   settings: MatchSettings;
   lobby: LobbySnapshot;
   viewerId?: string;
   apiRoot: string;
+  // Only private browser lobbies have a link to share.
+  inviteUrl?: string;
   connected: boolean;
   required: boolean;
   gameStartRevision?: number;
@@ -52,7 +56,7 @@ export function NewGame({ settings, lobby, viewerId, apiRoot, connected, require
   const wasRequired = useRef(false);
   const previousGame = useRef(gameStartRevision);
   const [openCount, setOpenCount] = useState(0);
-  const [preferredSettings, setPreferredSettings] = useState(savedGameSettings);
+  const [preferredSettings, setPreferredSettings] = useState<MatchSettings | undefined>(savedGameSettings);
   const [presetSelection, setPresetSelection] = useState<{
     id: string;
     gameStartRevision: number | undefined;
@@ -145,7 +149,8 @@ export function NewGame({ settings, lobby, viewerId, apiRoot, connected, require
   function startGame(confirmReset?: true) {
     const next = { ...current, expansionId, mapId };
     if (!canStart || !validMatchSettings(next)) return;
-    if (start(next, confirmReset)) rememberSettings(next);
+    // Only save them. Changing the shared settings now would send an update for a game that has already started.
+    if (start(next, confirmReset)) writeLocalPreference(gameSettingsKey, next);
   }
 
   function submit(event: FormEvent<HTMLFormElement>) {
@@ -186,7 +191,7 @@ export function NewGame({ settings, lobby, viewerId, apiRoot, connected, require
         setOpenCount((count) => count + 1);
         dialog.current?.showModal();
       }}>
-        Game Settings
+        New Game
       </button>
       <dialog ref={dialog} className="new-game-dialog" aria-labelledby="new-game-title"
         onCancel={(event) => { if (required) event.preventDefault(); }}>
@@ -200,6 +205,7 @@ export function NewGame({ settings, lobby, viewerId, apiRoot, connected, require
           </header>
           <fieldset className="new-game-settings">
             <legend>Players</legend>
+            {inviteUrl && <InviteLink url={inviteUrl} />}
             <SeatPicker key={openCount} players={players} hostId={lobby.hostId} readyIds={lobby.readyIds}
               viewerId={viewerId} apiRoot={apiRoot} editable={editable} changeLineup={changeLineup}
               changeDifficulty={(botId, difficulty) => editSetup({ botDifficulty: { botId, difficulty } })}
@@ -222,25 +228,22 @@ export function NewGame({ settings, lobby, viewerId, apiRoot, connected, require
                 ))}
               </div>
             </fieldset>
-            <MapPicker mapIds={expansion.mapIds} playerCount={players.length} selected={mapId}
-              select={(id) => changeSettings({ mapId: id })} />
-            <GameRules key={openCount} portPriority={expansionId === "port-priority"}
-              seafarers={expansionId === "seafarers"}
+            <GameModes key={`modes-${openCount}`} seafarers={expansionId === "seafarers"}
               changeSeafarers={(enabled) => {
                 const nextId = enabled ? "seafarers" : defaultExpansionId;
                 changeSettings({ expansionId: nextId, mapId: mapForExpansion(nextId, mapId) });
               }}
+              knights={draft?.previewKnights ?? false} changePreview={editSetup} />
+            <MapPicker mapIds={expansion.mapIds} playerCount={players.length} selected={mapId}
+              select={(id) => changeSettings({ mapId: id })} />
+            <Additions key={`additions-${openCount}`} portPriority={portPriorityEnabled(current)}
+              changePortPriority={(enabled) => changeSettings({ portPriority: enabled })}
               cheats={current.cheatMode ?? false} enabledCheats={enabledCheats} changeCheats={changeSettings}
               separateCheatOffers={current.separateCheatOffers ?? false}
-              knights={draft?.previewKnights ?? false} changePreview={editSetup}
               portCityOneToOne={portCityOneToOneEnabled(current)}
               changePortCityOneToOne={(enabled) => changeSettings({ portCityOneToOne: enabled })}
               dryStreakRolls={dryStreakRolls}
-              changeDryStreak={(value) => changeSettings({ dryStreakRolls: value })}
-              changePortPriority={(enabled) => {
-                const nextId = enabled ? "port-priority" : defaultExpansionId;
-                changeSettings({ expansionId: nextId, mapId: mapForExpansion(nextId, mapId) });
-              }} />
+              changeDryStreak={(value) => changeSettings({ dryStreakRolls: value })} />
             <fieldset className="new-game-settings new-game-rules">
               <legend>Rules</legend>
               <div className="setting-group">

@@ -1,9 +1,13 @@
 import { CheatChoices } from "./match/cheats/CheatChoices";
-import { PolicyLinks } from "./PolicyLinks";
 import { apiRootFor } from "./apiUrls";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { HexBoard } from "./board/HexBoard";
 import { useDiscordActivity } from "./discord/useDiscordActivity";
+import { StartBackdrop } from "./start/StartBackdrop";
+import { StartScreen } from "./start/StartScreen";
+import { useLingering } from "./start/useLingering";
+import { inviteLink, usePrivateRoom } from "./start/usePrivateRoom";
+import { devTag } from "./browserTest/devTag";
 import { useBrowserTestMatch } from "./browserTest/useBrowserTestMatch";
 import { Scoreboard } from "./players/scoreboard/Scoreboard";
 import { PlayerRailTimer } from "./players/scoreboard/PlayerRailTimer";
@@ -12,11 +16,12 @@ import { BuildSupply, DevelopmentSupplyCard } from "./players/build/BuildSupply"
 import { TradeComposer } from "./players/trade/TradeComposer";
 import { TradeOffers } from "./players/trade/TradeOffers";
 import { createPlayerCardView } from "./players/playerPreview";
-import { resourceTypes, type Resource } from "../../shared/board";
-import { defaultMatchSettings, dryStreakThreshold, matchConfig, type BuildKind, type LobbySnapshot, type ResourceCounts } from "../../shared/match";
+import { cardTypes, type Card } from "../../shared/cards";
+import { defaultMatchSettings, dryStreakThreshold, matchConfig, type BuildKind, type LobbySnapshot, type CardCounts } from "../../shared/match";
 import { TurnControls } from "./match/turn/TurnControls";
 import { useMatch } from "./match/useMatch";
 import { NewGame } from "./match/setup/NewGame";
+import { MatchMenu } from "./match/settings/MatchMenu";
 import { MatchSettingsButton } from "./match/settings/MatchSettingsButton";
 import { TutorialBook } from "./match/tutorial/TutorialBook";
 import { DiceDisplay, DryStreakCounter } from "./match/turn/DiceDisplay";
@@ -28,6 +33,8 @@ import { handBeforeArrivals } from "./match/feedback/cardArrivals";
 import "./players/mobileActivity.css";
 
 const emptyLobby: LobbySnapshot = { players: [], readyIds: [], spectators: [] };
+// As long as the fade in start.css.
+const backdropFadeMs = 450;
 const compactRailQuery = "(width < 960px), (pointer: coarse) and (height <= 600px)";
 const boardPreviewQuery = "(max-width: 300px), (max-height: 200px), (max-width: 480px) and (max-height: 280px)";
 
@@ -55,9 +62,16 @@ export function ActivityApp() {
   }, [inDiscord]);
   const apiRoot = apiRootFor(inDiscord);
   const { authError, user, participants, matchConnection } = useDiscordActivity(inDiscord);
-  const browserTest = useBrowserTestMatch(!inDiscord);
-  const match = useMatch(inDiscord ? matchConnection : browserTest?.connection);
+  const [browserTesting] = useState(() => !inDiscord && devTag("test"));
+  const browserTest = useBrowserTestMatch(browserTesting);
+  const inBrowser = !inDiscord && !browserTesting;
+  const privateRoom = usePrivateRoom(inBrowser);
+  const match = useMatch(inDiscord ? matchConnection : browserTesting ? browserTest?.connection : privateRoom.connection);
   const { act, canEndTurn, canRoll } = match;
+  const { leave: leaveRoom } = privateRoom;
+  useEffect(() => {
+    if (inBrowser && match.refused) leaveRoom(match.message);
+  }, [inBrowser, leaveRoom, match.refused, match.message]);
   useEffect(() => {
     function endTurn(event: KeyboardEvent) {
       if (event.code !== "Space" || event.repeat || event.defaultPrevented || event.altKey || event.ctrlKey ||
@@ -72,8 +86,13 @@ export function ActivityApp() {
     return () => window.removeEventListener("keydown", endTurn);
   }, [act, boardPreview, canEndTurn, canRoll]);
   const { snapshot } = match;
-  const connecting = (inDiscord || import.meta.env.DEV) && !match.connected;
+  const chooseVictim = (playerId: string) => match.act({ type: "chooseRobberVictim", playerId });
+  const connecting = !match.connected;
   const lobby = snapshot?.awaitingNewGame === true;
+  // One board stays behind the start screen, the connection status and New Game, until a match is shown.
+  const beforeMatch = !boardPreview && (!snapshot || lobby);
+  const backdropPresent = useLingering(beforeMatch, backdropFadeMs);
+  const startOpen = inBrowser && !snapshot && !privateRoom.resuming;
   const spectator = snapshot?.spectator === true;
   const victoryDialog = useRef<HTMLDialogElement>(null);
   const gameSettingsTrigger = useRef<HTMLButtonElement>(null);
@@ -103,7 +122,7 @@ export function ActivityApp() {
   const [picked, setPicked] = useState<{ kind: BuildKind; revision: number }>();
   const [highlightedRoadOwner, setHighlightedRoadOwner] = useState<string>();
   const [diceLayer, setDiceLayer] = useState<HTMLDivElement | null>(null);
-  const [tradeDraft, setTradeDraft] = useState<{ turn: number; give: ResourceCounts }>();
+  const [tradeDraft, setTradeDraft] = useState<{ turn: number; give: CardCounts }>();
   const closeTrade = useCallback(() => setTradeDraft(undefined), []);
   const pendingDiscard = useRef<{ rollId: number; sources: DiscardSources }>();
   if (tradeDraft && snapshot && (tradeDraft.turn !== snapshot.turn || snapshot.setup || snapshot.winnerId)) {
@@ -140,57 +159,43 @@ export function ActivityApp() {
   const { centerDice, deferRollFeedback } = useCenteredDice(snapshot, yourTurn);
   const stackedScoreboard = compactRail ||
     Math.max(snapshot?.seatCount ?? matchConfig.seatCount, players.length) > 2;
+  // On a phone held upright the players sit in one row, or two when there are many.
+  const seatRows = players.length > 4 ? 2 : 1;
   const dryStreak = snapshot?.dryStreak === undefined ? undefined
     : { count: snapshot.dryStreak, limit: dryStreakThreshold(snapshot.settings) };
   const hasHand = !spectator && !!hand;
   useEffect(() => {
-    const root = activity.current;
-    const bottom = root?.querySelector<HTMLElement>(".match-bottom");
-    const handBar = bottom?.querySelector(".player-hand");
+    const bottom = activity.current?.querySelector<HTMLElement>(".match-bottom");
     const controls = bottom?.querySelector(".match-bottom-controls");
-    const playerList = root?.querySelector(".opponent-list");
-    const matchBars = root?.querySelector(".match-bars");
-    const settings = root?.querySelector(".match-top-actions");
-    if (!root || !bottom || !controls) return;
-    const update = () => {
-      const controlsBounds = controls.getBoundingClientRect();
-      const barsBounds = matchBars?.getBoundingClientRect();
-      if (compactRail && barsBounds) {
-        root.style.setProperty("--compact-controls-center", `${controlsBounds.left + controlsBounds.width / 2 - barsBounds.left}px`);
-      }
-      if (playerList && barsBounds) {
-        const listBounds = playerList.getBoundingClientRect();
-        root.style.setProperty("--rail-top", `${listBounds.top - barsBounds.top}px`);
-        root.style.setProperty("--rail-visible-height", `${listBounds.height}px`);
-        root.style.setProperty("--rail-seat-height", `${playerList.firstElementChild?.getBoundingClientRect().height ?? 0}px`);
-      }
-      bottom.style.setProperty("--resource-picker-clearance", `${controlsBounds.height}px`);
-    };
+    if (!bottom || !controls) return;
+    const update = () => bottom.style.setProperty("--resource-picker-clearance", `${controls.getBoundingClientRect().height}px`);
     update();
     const observer = new ResizeObserver(update);
-    for (const element of [root, bottom, controls, settings, handBar, playerList,
-      playerList?.firstElementChild, root.querySelector(".scoreboard-center")]) {
-      if (element) observer.observe(element);
-    }
+    observer.observe(controls);
     return () => {
       observer.disconnect();
       bottom.style.removeProperty("--resource-picker-clearance");
-      root.style.removeProperty("--rail-top");
-      root.style.removeProperty("--rail-visible-height");
-      root.style.removeProperty("--rail-seat-height");
-      root.style.removeProperty("--compact-controls-center");
     };
-  }, [boardPreview, connecting, hasHand, compactRail, players.length, stackedScoreboard]);
+  }, [boardPreview, connecting]);
+
+  // Both returns below keep these first, so React carries the same board and start screen across them.
+  const beforeMatchLayers = <>
+    {backdropPresent && <StartBackdrop open={beforeMatch} />}
+    {inBrowser && backdropPresent && <StartScreen open={startOpen} lobby={privateRoom} message={match.message} />}
+  </>;
 
   if (connecting) {
     return (
-      <main className="match-connection">
-        <div className="match-connection-status" role="status"><ConnectionStatus message={authError ?? browserTest?.error ?? match.message} /></div>
-      </main>
+      <>
+        {beforeMatchLayers}
+        {!startOpen && <main className="match-connection" data-over-board={backdropPresent || undefined}>
+          <div className="match-connection-status" role="status"><ConnectionStatus message={authError ?? browserTest?.error ?? match.message} /></div>
+        </main>}
+      </>
     );
   }
 
-  function changeTradeGive(resource: Resource, amount: number) {
+  function changeTradeGive(resource: Card, amount: number) {
     if (!snapshot) return;
     setTradeDraft((current) => {
       const count = (current?.give[resource] ?? 0) + amount;
@@ -211,17 +216,6 @@ export function ActivityApp() {
         ? { id: `development-${snapshot.turn}`, kind: development.card, required: development.required }
         : undefined;
 
-  if (!inDiscord && !import.meta.env.DEV) {
-    return (
-      <main className="activity-launch">
-        <div>
-          <p>Open this Activity from a Discord call to play.</p>
-          <PolicyLinks />
-        </div>
-      </main>
-    );
-  }
-
   const buildSupply = hasHand && (
     <BuildSupply snapshot={snapshot} selection={selection} canAct={match.canAct}
       select={(kind) => {
@@ -237,7 +231,8 @@ export function ActivityApp() {
       reply={(offerId, reply, partnerId) => match.act({ type: "replyTrade", offerId, reply, partnerId })} />
   );
 
-  return (
+  return (<>
+    {beforeMatchLayers}
     <main ref={activity} className="activity" data-your-turn={yourTurn && !snapshot?.setup}
       data-player-rail
       data-discord={inDiscord || undefined}
@@ -245,7 +240,12 @@ export function ActivityApp() {
       data-card-picker-open={(!!snapshot?.cheatDraft && !snapshot.yourCheat || !!snapshot?.developmentPurchaseOptions) || undefined}
       data-reverse-setup={snapshot?.setup && snapshot.setup.index >= snapshot.seatCount ? true : undefined}
       data-lobby={lobby || undefined}
-      data-stacked-scoreboard={stackedScoreboard || undefined}>
+      data-stacked-scoreboard={stackedScoreboard || undefined}
+      style={{
+        "--seat-count": Math.max(1, players.length),
+        "--seat-rows": seatRows,
+        "--seat-columns": Math.max(1, Math.ceil(players.length / seatRows)),
+      } as CSSProperties}>
       {!boardPreview && <div className="match-bars">
         <Scoreboard players={players} stacked={stackedScoreboard} compact={compactRail}
           centerDice={centerDice} diceLayer={diceLayer}
@@ -255,23 +255,23 @@ export function ActivityApp() {
             buy={() => match.act({ type: "buyDevelopment" })} />}
           dice={snapshot && !snapshot.setup && (snapshot.roll || snapshot.rollDeadline !== undefined) && (
             <DiceDisplay roll={snapshot.roll} pending={snapshot.rollDeadline !== undefined}
-              active={yourTurn}
               rollNow={match.canRoll ? () => match.act({ type: "roll" }) : undefined} />
           )}
           railDryStreak={dryStreak && <DryStreakCounter {...dryStreak} />}
           railTimer={snapshot && activePlayerId && <PlayerRailTimer snapshot={snapshot} />}
-          railBuildSupply={buildSupply}
+          railBuildSupply={!compactRail && buildSupply}
           railTrades={tradeOffers}
           highlightRoadOwner={setHighlightedRoadOwner}
           winningPoints={snapshot?.settings.winningPoints ?? defaultMatchSettings.winningPoints}
           live={match.connected && snapshot?.ready === true}
-          actions={<div className="match-top-actions">
+          actions={<MatchMenu>
             <MatchSettingsButton volume={soundVolume} changeVolume={changeSoundVolume} />
             {(spectator || hand) && (
               <NewGame triggerRef={gameSettingsTrigger} settings={snapshot?.settings ?? defaultMatchSettings} connected={match.connected}
                 lobby={snapshot?.lobby ?? emptyLobby}
                 viewerId={snapshot?.spectatorId ?? snapshot?.yourId}
                 apiRoot={apiRoot}
+                inviteUrl={privateRoom.room && inviteLink(privateRoom.room)}
                 required={snapshot?.awaitingNewGame === true} gameStartRevision={snapshot?.gameStartRevision} message={match.message}
                 draft={snapshot?.gameSetupDraft}
                 resetRequired={!!snapshot && !snapshot.awaitingNewGame && !snapshot.winnerId}
@@ -282,7 +282,7 @@ export function ActivityApp() {
                   setupRevision: snapshot?.gameSetupDraft?.revision ?? 0 })} />
             )}
             <TutorialBook />
-          </div>} />
+          </MatchMenu>} />
       </div>}
       {snapshot && (!lobby || boardPreview) ? (
         <section className="board-panel" aria-label="Match board">
@@ -301,6 +301,7 @@ export function ActivityApp() {
             routeChoice: !boardPreview && routeChoice,
             directBuild: !boardPreview && match.canEndTurn && !snapshot.setup,
             moveRobber: !boardPreview && match.canMoveRobber ? (target) => match.act({ type: "moveRobber", target }) : undefined,
+            chooseVictim: !boardPreview && match.connected && snapshot.allowedActions.chooseRobberVictim ? chooseVictim : undefined,
             selectTarget: (kind, target) => match.act({ type: "build", kind, target }),
             moveShip: !boardPreview ? (from, to) => match.act({ type: "moveShip", from, to }) : undefined,
           }} />
@@ -310,7 +311,7 @@ export function ActivityApp() {
         <section className="board-panel" aria-label="Waiting for match board" />
       )}
       {!boardPreview && <div className="match-bottom" style={hand ? {
-        "--hand-card-count": resourceTypes.length + Number(!!snapshot?.yourCheat) + developmentCardCount,
+        "--hand-card-count": cardTypes.length + Number(!!snapshot?.yourCheat) + developmentCardCount,
         "--hand-divider-count": handDividerCount,
       } as CSSProperties : undefined}>
         <div className="match-bottom-controls">
@@ -321,7 +322,8 @@ export function ActivityApp() {
             </button>}
           </div>
           <TurnControls {...match} countdownTick={countdownTick}
-            chooseVictim={(playerId) => match.act({ type: "chooseRobberVictim", playerId })} />
+            chooseVictim={chooseVictim} />
+          {compactRail && buildSupply}
         </div>
         {!spectator && hand && <div className="match-footer">
           <ResourcePicker hand={hand} request={resourcePick} bank={snapshot?.resourceBank}
@@ -360,12 +362,13 @@ export function ActivityApp() {
         cardLanded={cardLanded}
         consumeCardMovements={match.consumeCardMovements} pendingDiscard={pendingDiscard} />
       <div ref={setDiceLayer} className="dice-layer" />
-      {match.connected && <div className="match-connection match-connection-exit" aria-hidden="true">
+      {match.connected && !(inBrowser && !privateRoom.resuming) && <div className="match-connection match-connection-exit"
+        data-over-board={backdropPresent || undefined} aria-hidden="true">
         <div className="match-connection-status"><ConnectionStatus /></div>
       </div>}
       {!boardPreview && snapshot?.winnerId && <VictoryDialog winnerId={snapshot.winnerId} players={snapshot.players} apiRoot={apiRoot}
         statistics={snapshot.statistics} rollCounts={snapshot.rollCounts} lastRolledTurn={snapshot.roll?.turn ?? 0}
         dialog={victoryDialog} openNewGame={() => gameSettingsTrigger.current?.click()} />}
     </main>
-  );
+  </>);
 }

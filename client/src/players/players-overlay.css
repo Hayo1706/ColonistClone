@@ -133,7 +133,6 @@
 
   .scoreboard:not([data-stacked]) .opponent {
     --card-width: clamp(1.3rem, 2.5vw, 1.9rem);
-    --stack-depth-limit: 5px;
     gap: 0.15rem 0.4rem;
     padding: 0.25rem 0.5rem;
   }
@@ -188,7 +187,6 @@
 }
 
 .opponent {
-  --stack-depth-limit: clamp(7px, 1.35vw, 14px);
   display: grid;
   grid-template-areas:
     "avatar name points"
@@ -226,20 +224,14 @@
 .scoreboard[data-stacked] .opponent {
   --player-padding: clamp(0.45rem, 3cqi, 0.85rem);
   --player-card-gap: clamp(0.33rem, 2.4cqi, 0.7rem);
-  --stack-depth-limit: 5px;
   --card-width: min(clamp(1.05rem, 3.4vw, 2.25rem),
-    (100cqi - 2 * var(--player-padding) - 3 * var(--player-card-gap) - 2 * var(--stack-depth-limit) - 16px) / 4);
+    (100cqi - 2 * var(--player-padding) - 3 * var(--player-card-gap)) / 4);
   gap: 0.52rem clamp(0.4rem, 2.4cqi, 0.7rem);
   padding: 0.52rem var(--player-padding);
 }
 
 .scoreboard[data-stacked] .scoreboard-points-trigger {
   font-size: max(0.7rem, calc(var(--card-width) * 0.5));
-}
-
-.scoreboard[data-stacked] .opponent .card-row > .card-stack:nth-child(-n + 2) {
-  flex: 0 0 calc(var(--card-width) + var(--stack-depth-limit));
-  justify-items: start;
 }
 
 .opponent .card-row > :not([data-card-target^="award-"]) + [data-card-target^="award-"] {
@@ -358,6 +350,27 @@
   gap: 0.7rem;
 }
 
+.player-details-name {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  font-size: 0.95rem;
+  font-weight: 700;
+}
+
+.player-details-avatar {
+  inline-size: 1.7rem;
+  block-size: 1.7rem;
+  font-size: 0.9rem;
+}
+
+.scoreboard-points-breakdown > small {
+  max-inline-size: 11rem;
+  color: var(--dark-muted-text);
+  font-size: 0.7rem;
+}
+
 .card-stack[data-dim-face="true"] .card-face {
   filter: brightness(0.65);
 }
@@ -368,7 +381,6 @@
   --hand-card-gap: clamp(0.2rem, 0.7vw, 0.38rem);
   --hand-row-padding: 0.32rem;
   --footer-panel-padding: clamp(0.32rem, 1.2vw, 0.65rem);
-  --hand-stack-depth: clamp(5px, 1.5vw, 11px);
   --resource-picker-clearance: var(--turn-control-height);
   z-index: 1;
   grid-column: 1;
@@ -386,7 +398,7 @@
     + 2 * var(--footer-panel-padding) + 0.5rem + 2px);
   --hand-divider-width: clamp(0.2rem, 0.55vw, 0.38rem);
   --hand-extra-width: calc(var(--hand-divider-count) * (var(--hand-divider-width) + var(--hand-card-gap))
-    + var(--hand-card-count) * var(--hand-stack-depth) + (var(--hand-card-count) - 1) * var(--hand-card-gap)
+    + (var(--hand-card-count) - 1) * var(--hand-card-gap)
     + 2 * var(--footer-panel-padding) + 2 * var(--hand-row-padding) + 2px);
   --footer-room: calc(100dvw - 2 * var(--window-inset));
   --card-width: clamp(1.25rem, calc(0.65rem + 4.1vw), 3.3rem);
@@ -460,7 +472,6 @@
 }
 
 .match-footer .player-hand > .card-row {
-  --stack-depth-limit: var(--hand-stack-depth);
   overflow-x: auto;
   overflow-y: hidden;
   scrollbar-width: none;
@@ -500,17 +511,6 @@
   line-height: 1;
   min-inline-size: 1.15rem;
   block-size: 1.05rem;
-}
-
-/* Every hand card gets the same slot, whatever its count, so empty cards keep the same spacing.
-   The face sits at the start of its slot and any stacked cards fan into the rest of it. */
-.match-footer .player-hand > .card-row > .card-stack:not(.cheat-hand-card) {
-  flex-basis: calc(var(--card-width) + var(--hand-stack-depth));
-  justify-items: start;
-}
-
-.match-footer .player-hand > .card-row > .cheat-hand-card {
-  flex-basis: auto;
 }
 
 .discard-menu {
@@ -631,22 +631,6 @@
 }
 
 @media (max-width: 650px) {
-  .scoreboard {
-    --card-width: clamp(1.09rem, 4.65vw, 1.2rem);
-  }
-
-  .scoreboard[data-stacked] {
-    --card-width: clamp(0.78rem, 3.7vw, 1.12rem);
-  }
-
-  .scoreboard[data-stacked] .resource-bank {
-    gap: 0.12rem;
-  }
-
-  .scoreboard[data-stacked] .resource-bank .card-row {
-    gap: 0.18rem;
-  }
-
   .scoreboard .card-quantity {
     min-inline-size: 0.85rem;
     min-block-size: 0.85rem;
@@ -673,22 +657,19 @@
 }
 
 .card-stack {
-  --stack-depth: 0px;
   --card-color: #b9ccd8;
   -webkit-user-select: none;
   user-select: none;
   display: grid;
   justify-items: center;
-  padding-block-start: calc(var(--stack-depth) / 2);
 }
 
 .card-pile {
   position: relative;
-  inline-size: calc(var(--card-width) + var(--stack-depth));
+  inline-size: var(--card-width);
 }
 
-.card-face,
-.card-layer {
+.card-face {
   inline-size: var(--card-width);
   aspect-ratio: var(--card-aspect-ratio);
   border: 1px solid #172626b3;
@@ -702,12 +683,6 @@
   position: relative;
   display: grid;
   place-items: center;
-}
-
-.card-layer {
-  position: absolute;
-  inset: 0 auto auto 0;
-  filter: brightness(0.87);
 }
 
 .card-face img {

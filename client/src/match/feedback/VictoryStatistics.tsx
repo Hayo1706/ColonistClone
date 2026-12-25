@@ -3,7 +3,7 @@ import { PlayerName } from "../../players/PlayerName";
 import { formatDuration } from "./formatDuration";
 
 export function VictoryStatistics({ statistics, players }: { statistics?: MatchStatistics; players: PublicPlayer[] }) {
-  const { turnTimeMs, players: playerStats = {} } = statistics ?? {};
+  const { turnTimeMs = {}, players: playerStats = {} } = statistics ?? {};
   const rows = [
     { label: "Player trades", values: players.map(({ id }) => playerStats[id]?.trades ?? 0) },
     { label: "Cards traded away", values: players.map(({ id }) => playerStats[id]?.cardsSent ?? 0) },
@@ -31,7 +31,7 @@ export function VictoryStatistics({ statistics, players }: { statistics?: MatchS
           <tbody>
             <tr>
               <th scope="row">Total time spent</th>
-              {players.map(({ id }) => <td key={id}>{turnTimeMs ? formatDuration(turnTimeMs[id] ?? 0) : "Unavailable"}</td>)}
+              {players.map(({ id }) => <td key={id}>{formatDuration(turnTimeMs[id] ?? 0)}</td>)}
             </tr>
             {statistics && rows.map(({ label, values, decimals }) => {
               const highest = Math.max(0, ...values);
@@ -50,8 +50,7 @@ export function VictoryStatistics({ statistics, players }: { statistics?: MatchS
         </table>
       </div>
       <p className="victory-statistics-note">
-        {turnTimeMs ? "Turn time includes setup and waiting while the seat was active."
-          : "This match started before turn time was recorded."}
+        Turn time includes setup and waiting while the seat was active.
         {statistics && <> The largest positive shortfall marks the unluckiest player. Expected production uses fair
           two-dice odds, the robber, and the bank supply before each roll. Production counts standard resource hexes.</>}
       </p>

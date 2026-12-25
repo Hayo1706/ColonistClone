@@ -6,7 +6,7 @@ import { getDefaultBoardLayout } from "../src/board/findBoardLayout";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { rollWindowMs } from "../../shared/roll";
-import legacy from "./fixtures/legacy-match.json";
+import savedMatch from "./fixtures/match.json";
 import worker from "../src/index";
 import { matchInstanceForRequest, verifyMatchJoin } from "../src/auth/matchAdmission";
 import { MatchRoom } from "../src/rooms/MatchRoom";
@@ -71,25 +71,40 @@ function roomFor(initial, t) {
   };
 }
 
-test("new game settings and legacy draft have separate normalization and revision semantics", async (t) => {
+test("new game settings and a setup draft have separate normalization and revision semantics", async (t) => {
   const parse = (settings) => parseMatchAction({ type: "newGame", settings })?.settings;
-  const settings = { maxCards: 7, winningPoints: 10, dryStreakBonus: true };
+  const settings = { maxCards: 7, winningPoints: 10, turnSeconds: 60, dryStreakRolls: 3 };
   const standard = { maxCards: 7, winningPoints: 10, turnSeconds: 60, expansionId: "standard", mapId: "classic", dryStreakRolls: 3 };
   assert.deepEqual(parse({ ...settings, portCityOneToOne: true }), standard);
-  assert.deepEqual(parse({ ...settings, expansionId: "port-priority" }),
-    { ...standard, expansionId: "port-priority", portCityOneToOne: true });
+  const ports = { ...standard, portPriority: true, portCityOneToOne: true };
+  assert.deepEqual(parse({ ...settings, portPriority: true }), ports);
+  // Port Priority goes with every map of every mode.
+  assert.deepEqual(parse({ ...settings, portPriority: true, mapId: "timber-lake" }), { ...ports, mapId: "timber-lake" });
+  assert.deepEqual(parse({ ...settings, portPriority: true, expansionId: "seafarers", mapId: "five-isles" }),
+    { ...ports, expansionId: "seafarers", mapId: "five-isles" });
+  assert.deepEqual(parse({ ...settings, portPriority: false }), standard);
+  assert.equal(parse({ ...settings, portPriority: "yes" }), undefined);
   assert.equal(parse({ ...settings, expansionId: "unknown" }), undefined);
   assert.equal(parse({ ...settings, mapId: "unknown" }), undefined);
 
-  const room = roomFor(legacy, t);
+  const room = roomFor(savedMatch, t);
   await room.send("a", { type: "updateGameSetup", change: { settings: { portCityOneToOne: false } } });
   assert.deepEqual(room.state.gameSetupDraft, { revision: 1, settings: { ...standard, portCityOneToOne: false } });
-  assert.equal(room.state.revision, legacy.revision);
-  assert.deepEqual(room.state.settings, legacy.settings);
+  assert.equal(room.state.revision, savedMatch.revision);
+  assert.deepEqual(room.state.settings, savedMatch.settings);
+
+  // A draft keeps the addition through other changes, and can switch it off.
+  const portsRoom = roomFor({ ...structuredClone(savedMatch), gameSetupDraft: { revision: 1, settings: { ...ports, mapId: "twin-peaks" } } }, t);
+  await portsRoom.send("a", { type: "updateGameSetup", change: { settings: { winningPoints: 12 } } });
+  assert.equal(portsRoom.state.gameSetupDraft.settings.expansionId, "standard");
+  assert.equal(portsRoom.state.gameSetupDraft.settings.portPriority, true);
+  await portsRoom.send("a", { type: "updateGameSetup", change: { settings: { portPriority: false } } });
+  assert.equal(portsRoom.state.gameSetupDraft.settings.portPriority, undefined);
+  assert.equal(portsRoom.state.gameSetupDraft.settings.mapId, "twin-peaks");
 });
 
 test("applying any preset replaces the setup settings and drops previously enabled additions", async t => {
-  const state = structuredClone(legacy);
+  const state = structuredClone(savedMatch);
   const enabledCheats = ["deepPockets", "surpriseSettlement", "quietCity"];
   state.settings.cheatMode = true;
   state.settings.enabledCheats = enabledCheats;
@@ -119,9 +134,9 @@ test("applying any preset replaces the setup settings and drops previously enabl
 
 test("piece limits are validated, saved in the draft, and projected per player", async (t) => {
   const limits = { maxSettlements: 7, maxCities: 6, maxRoads: 20 };
-  const room = roomFor(legacy, t);
+  const room = roomFor(savedMatch, t);
   const parse = (overrides) => parseMatchAction({
-    type: "newGame", settings: { ...legacy.settings, ...limits, ...overrides },
+    type: "newGame", settings: { ...savedMatch.settings, ...limits, ...overrides },
   })?.settings;
   for (const [key, count] of Object.entries(limits)) assert.equal(parse({})[key], count);
   assert.equal(parse({ maxSettlements: -1 }), undefined);
@@ -159,7 +174,7 @@ test("piece limits are validated, saved in the draft, and projected per player",
 });
 
 test("award point settings preserve defaults and apply custom values to scoring", async (t) => {
-  const state = structuredClone(legacy);
+  const state = structuredClone(savedMatch);
   state.awardHolders = { longestRoad: "a", largestArmy: "a" };
   const room = roomFor(state, t);
   const project = (match) => resolveDefaultGame(match.settings)
@@ -178,13 +193,14 @@ test("award point settings preserve defaults and apply custom values to scoring"
 });
 
 for (const [label, settings, general, ore] of [
-  ["legacy Standard", {}, [3, 1], [2, 1]],
+  ["default Standard", {}, [3, 1], [2, 1]],
   ["explicit Standard", { expansionId: "standard", portCityOneToOne: true }, [3, 1], [2, 1]],
-  ["Port Priority default", { expansionId: "port-priority" }, [3, 2], [2, 2]],
-  ["Port Priority restricted cities", { expansionId: "port-priority", portCityOneToOne: false }, [3, 2], [2, 1]],
+  ["Port Priority addition", { portPriority: true }, [3, 2], [2, 2]],
+  ["Port Priority with Seafarers", { expansionId: "seafarers", portPriority: true }, [3, 2], [2, 2]],
+  ["Port Priority restricted cities", { portPriority: true, portCityOneToOne: false }, [3, 2], [2, 1]],
 ]) {
   test(label + " projects and charges the same port rates after loading a match", async (t) => {
-    const state = structuredClone(legacy);
+    const state = structuredClone(savedMatch);
     Object.assign(state.settings, settings);
     const room = roomFor(state, t);
     const view = resolveDefaultGame(state.settings).snapshotForPlayers(state, true, 1000, state.players);
@@ -223,13 +239,13 @@ for (const [label, settings, general, ore] of [
   });
 }
 
-for (const [expansionId, index, required, source] of [
-  ["standard", 0, 0, undefined], ["port-priority", 0, 1, "portPriority"],
-  ["standard", 3, 1, undefined], ["port-priority", 3, 2, "portAndGold"],
+for (const [portPriority, index, required, source] of [
+  [false, 0, 0, undefined], [true, 0, 1, "portPriority"],
+  [false, 3, 1, undefined], [true, 3, 2, "portAndGold"],
 ]) {
-  test(expansionId + " setup settlement at a gold port, placement " + index, async (t) => {
-    const state = structuredClone(legacy);
-    state.settings.expansionId = expansionId;
+  test((portPriority ? "Port Priority" : "Standard") + " setup settlement at a gold port, placement " + index, async (t) => {
+    const state = structuredClone(savedMatch);
+    state.settings.portPriority = portPriority;
     state.buildings = [];
     state.setup = { index, vertex: null };
     const room = roomFor(state, t);
@@ -252,10 +268,10 @@ for (const [expansionId, index, required, source] of [
   });
 }
 
-for (const expansionId of ["standard", "port-priority"]) {
-  test(expansionId + " uses its port reward when a setup deadline places a settlement", async (t) => {
-    const state = structuredClone(legacy);
-    state.settings.expansionId = expansionId;
+for (const portPriority of [false, true]) {
+  test((portPriority ? "Port Priority" : "Standard") + " uses its port reward when a setup deadline places a settlement", async (t) => {
+    const state = structuredClone(savedMatch);
+    state.settings.portPriority = portPriority;
     state.buildings = [];
     state.setup = { index: 0, vertex: null };
     state.deadline = 1000;
@@ -268,12 +284,12 @@ for (const expansionId of ["standard", "port-priority"]) {
     const room = roomFor(state, t);
     await room.alarmEvent();
     assert.ok(room.state.buildings.some(({ vertex, ownerId }) => vertex === "0,-2" && ownerId === "a"));
-    assert.equal(room.peers.a.last.resourceChoice?.required ?? 0, expansionId === "port-priority" ? 1 : 0);
+    assert.equal(room.peers.a.last.resourceChoice?.required ?? 0, portPriority ? 1 : 0);
   });
 }
 
 test("Road Building spends a free placement only after accepting the target", async (t) => {
-  const state = structuredClone(legacy);
+  const state = structuredClone(savedMatch);
   state.hands.a.resources = {};
   state.hands.a.development.roadCrew = 1;
   const room = roomFor(state, t);
@@ -298,7 +314,7 @@ test("Road Building spends a free placement only after accepting the target", as
 });
 
 test("city upgrades still require an owned settlement and use the pre-build price", async (t) => {
-  const state = structuredClone(legacy);
+  const state = structuredClone(savedMatch);
   state.buildings = [{ ownerId: "a", vertex: "0,-2", kind: "settlement" },
     { ownerId: "b", vertex: "2,-2", kind: "settlement" }];
   state.roads = [{ ownerId: "a", edge: "3,1|4,2" }];
@@ -314,7 +330,7 @@ test("city upgrades still require an owned settlement and use the pre-build pric
 });
 
 test("production uses the same building yield for gold and ordinary resources", () => {
-  const state = structuredClone(legacy);
+  const state = structuredClone(savedMatch);
   state.buildings = [{ ownerId: "a", vertex: "0,-2", kind: "city" },
     { ownerId: "b", vertex: "0,2", kind: "settlement" }];
   state.robber = null;
@@ -326,7 +342,7 @@ test("production uses the same building yield for gold and ordinary resources", 
 
 for (const expired of [false, true]) {
   test("private effect limits survive reload and advance on " + (expired ? "timeout" : "end turn"), async (t) => {
-    const state = structuredClone(legacy);
+    const state = structuredClone(savedMatch);
     state.playerEffects = [
       { playerId: "a", key: "limited", remainingUses: 2, usesPerTurn: 1 },
       { playerId: "b", key: "temporary", expiresAtTurn: state.turn + 1 },
@@ -359,7 +375,7 @@ for (const expired of [false, true]) {
 }
 
 test("a purchase retry after reloading the saved match cannot draw a second card", async (t) => {
-  const room = roomFor(legacy, t);
+  const room = roomFor(savedMatch, t);
   mockRandom(t, () => 0);
   const purchase = { type: "buyDevelopment", purchaseId: "12345678-1234-1234-1234-123456789abc" };
   const result = await room.send("a", purchase);
@@ -368,14 +384,14 @@ test("a purchase retry after reloading the saved match cannot draw a second card
   assert.equal(room.peers.viewer.last.cardMovement, undefined);
   const saved = structuredClone(room.state);
   assert.deepEqual(saved.developmentThisTurn.purchaseIds, [purchase.purchaseId]);
-  assert.equal((await room.send("a", purchase, legacy.revision)).type, "error");
+  assert.equal((await room.send("a", purchase, savedMatch.revision)).type, "error");
   assert.deepEqual(room.state, saved);
 });
 
-for (const expansionId of ["standard", "port-priority"]) {
-  test(expansionId + " builds and upgrades an ordinary port during play", async (t) => {
-    const state = structuredClone(legacy);
-    state.settings.expansionId = expansionId;
+for (const portPriority of [false, true]) {
+  test((portPriority ? "Port Priority" : "Standard") + " builds and upgrades an ordinary port during play", async (t) => {
+    const state = structuredClone(savedMatch);
+    state.settings.portPriority = portPriority;
     state.buildings = [];
     state.roads = [{ ownerId: "a", edge: "0,-2|1,-1" }];
     state.hands.a.resources = { lumber: 4, wool: 2, grain: 4, brick: 4, ore: 5 };
@@ -383,7 +399,7 @@ for (const expansionId of ["standard", "port-priority"]) {
     const placed = await room.send("a", { type: "build", kind: "settlement", target: "0,-2" });
     assert.equal(placed.type, "snapshot");
     assert.deepEqual(placed.bankTradeRates.lumber, [{ give: 4, receive: 1 }, { give: 3, receive: 1 }]);
-    if (expansionId === "port-priority") {
+    if (portPriority) {
       assert.equal(placed.resourceChoice.required, 1);
       assert.equal(placed.resourceChoice.source, "portPriority");
       await room.send("a", { type: "chooseResources", id: placed.resourceChoice.id, cards: { wool: 1 } });
@@ -391,7 +407,7 @@ for (const expansionId of ["standard", "port-priority"]) {
       assert.equal(placed.resourceChoice, undefined);
     }
     const upgraded = await room.send("a", { type: "build", kind: "city", target: "0,-2" });
-    const quantity = expansionId === "port-priority" ? 2 : 1;
+    const quantity = portPriority ? 2 : 1;
     assert.deepEqual(upgraded.bankTradeRates.lumber, [{ give: 4, receive: 1 }, { give: 3, receive: quantity }]);
     const traded = await room.send("a", { type: "bankTrade", give: { lumber: 3 }, receive: { grain: quantity } });
     assert.equal(traded.type, "snapshot");
@@ -400,9 +416,9 @@ for (const expansionId of ["standard", "port-priority"]) {
   });
 }
 
-test("parser keeps the legacy resource-choice alias and rejects malformed gameplay", () => {
-  assert.deepEqual(parseMatchAction({ type: "chooseGold", id: 12, cards: { brick: 1 } }),
-    { type: "chooseResources", id: 12, cards: { brick: 1 } });
+test("parser accepts a resource choice and rejects malformed gameplay", () => {
+  const choice = { type: "chooseResources", id: 12, cards: { brick: 1 } };
+  assert.deepEqual(parseMatchAction(choice), choice);
   for (const command of [{ type: "build", kind: "boat", target: "x" }, { type: "discard", cards: {} },
     { type: "moveRobber", target: { q: 0.5, r: 0 } }, { type: "unknown" }]) {
     assert.equal(parseMatchAction(command), undefined);
@@ -410,7 +426,7 @@ test("parser keeps the legacy resource-choice alias and rejects malformed gamepl
 });
 
 test("independent offers accept an older revision once, with a per-player watermark", async (t) => {
-  const room = roomFor(legacy, t);
+  const room = roomFor(savedMatch, t);
   const offer = { type: "offerTrade", give: { ore: 1 }, receive: { brick: 1 } };
   assert.equal((await room.send("a", offer, 11)).type, "snapshot");
   const saved = structuredClone(room.state);
@@ -420,7 +436,7 @@ test("independent offers accept an older revision once, with a per-player waterm
 });
 
 test("identified purchases accept distinct retries from the same turn and reject older turns", async (t) => {
-  const room = roomFor(legacy, t);
+  const room = roomFor(savedMatch, t);
   mockRandom(t, () => 0);
   const buy = (suffix) => ({ type: "buyDevelopment", purchaseId: "12345678-1234-1234-1234-123456789ab" + suffix });
   assert.equal((await room.send("a", buy("1"), 11)).type, "snapshot");
@@ -430,9 +446,9 @@ test("identified purchases accept distinct retries from the same turn and reject
   assert.deepEqual(room.state, saved);
 });
 
-for (const kind of ["roll", "discard", "chooseGold"]) {
+for (const kind of ["roll", "discard", "chooseResources"]) {
   test("an expired " + kind + " is saved and delivered before the arriving retry is consumed", async (t) => {
-    const state = structuredClone(legacy);
+    const state = structuredClone(savedMatch);
     let command;
     if (kind === "roll") {
       state.deadline = null;
@@ -458,7 +474,7 @@ for (const kind of ["roll", "discard", "chooseGold"]) {
 }
 
 test("a timeout commits before rejection of the old seat's arriving action", async (t) => {
-  const state = structuredClone(legacy);
+  const state = structuredClone(savedMatch);
   state.deadline = 900;
   const room = roomFor(state, t);
   assert.equal((await room.send("a", { type: "end" })).type, "error");
@@ -468,7 +484,7 @@ test("a timeout commits before rejection of the old seat's arriving action", asy
 });
 
 test("while a seat is offline, decline and resource choice retain their exceptions", async (t) => {
-  const state = structuredClone(legacy);
+  const state = structuredClone(savedMatch);
   state.tradeOffers = [{ id: 11, fromPlayerId: "b", give: { brick: 1 }, receive: { ore: 1 }, responses: {}, expiresAt: 2000 }];
   const room = roomFor(state, t);
   room.peers.b.readyState = WebSocket.CLOSED;
@@ -479,11 +495,11 @@ test("while a seat is offline, decline and resource choice retain their exceptio
   choiceState.resourceChoicePhase = { id: 11, deadline: 2000, claims: { a: 1 } };
   const choiceRoom = roomFor(choiceState, t);
   choiceRoom.peers.b.readyState = WebSocket.CLOSED;
-  assert.equal((await choiceRoom.send("a", { type: "chooseGold", id: 11, cards: { brick: 1 } })).type, "snapshot");
+  assert.equal((await choiceRoom.send("a", { type: "chooseResources", id: 11, cards: { brick: 1 } })).type, "snapshot");
 });
 
 test("spectators cannot submit commands and idle alarms retain the match expiry", async (t) => {
-  const state = structuredClone(legacy);
+  const state = structuredClone(savedMatch);
   state.deadline = null;
   const room = roomFor(state, t);
   await room.send("viewer", { type: "end" });
@@ -496,7 +512,7 @@ test("spectators cannot submit commands and idle alarms retain the match expiry"
 
 for (const dueRoll of [false, true]) {
   test("alarm " + (dueRoll ? "resolves a due deadline before a bot" : "applies a scheduled bot roll"), async (t) => {
-    const state = structuredClone(legacy);
+    const state = structuredClone(savedMatch);
     const botId = "playtest-bot-1";
     state.players[0].id = botId;
     state.hands[botId] = state.hands.a;
@@ -520,7 +536,7 @@ for (const dueRoll of [false, true]) {
 }
 
 test("alarm pauses an expired turn when a seat is offline", async (t) => {
-  const state = structuredClone(legacy);
+  const state = structuredClone(savedMatch);
   state.deadline = 900;
   const room = roomFor(state, t);
   room.peers.b.readyState = WebSocket.CLOSED;
@@ -533,7 +549,7 @@ test("alarm pauses an expired turn when a seat is offline", async (t) => {
 });
 
 test("two discards from the same revision each apply once", async (t) => {
-  const state = structuredClone(legacy);
+  const state = structuredClone(savedMatch);
   state.robberPhase = { rollId: 11, discards: { a: 2, b: 1 }, discardDeadline: 2000 };
   const room = roomFor(state, t);
   const a = { type: "discard", rollId: 11, cards: { ore: 2 } };
@@ -549,7 +565,7 @@ test("two discards from the same revision each apply once", async (t) => {
 });
 
 test("every expired deadline settles before an arriving command", (t) => {
-  const state = structuredClone(legacy);
+  const state = structuredClone(savedMatch);
   // The discard window and the turn both ran out while the room slept.
   state.robberPhase = { rollId: 11, discards: { b: 1 }, discardDeadline: 2000 };
   mockRandom(t, () => 0);
@@ -557,7 +573,7 @@ test("every expired deadline settles before an arriving command", (t) => {
   const prepared = game.prepareAction(state, "a", { type: "end" }, 70_000, true);
   assert.deepEqual(prepared.expired.discard.players, { b: { brick: 1 } });
   assert.equal(state.robberPhase, null);
-  assert.equal(state.turn, legacy.turn + 1);
+  assert.equal(state.turn, savedMatch.turn + 1);
   assert.equal(state.activeSeat, 1);
   assert.equal(game.applyAction(state, "a", { type: "end" }, 70_000, state.revision, true), false);
 });
@@ -572,7 +588,7 @@ test("one seed drives the board and every draw of a game, and stays out of snaps
     const game = resolveDefaultGame(state.settings);
     game.lifecycle.resume(state, 1000);
     for (let step = 0; step < 40 && state.setup; step += 1) {
-      game.lifecycle.alarm(state, state.deadline, true, false);
+      game.lifecycle.alarm(state, state.deadline, true);
     }
     return { state, game };
   };
@@ -592,7 +608,7 @@ test("one seed drives the board and every draw of a game, and stays out of snaps
 });
 
 test("dry-streak tracking uses each recipient's threshold and settles a roll once", () => {
-  const state = structuredClone(legacy);
+  const state = structuredClone(savedMatch);
   const bonus = createDryStreak((_, id) => id === "a" ? 1 : 0);
   bonus.recordRoll(state, []);
   assert.deepEqual(bonus.settleRoll(state), { claims: { a: 1 }, source: "dryStreak" });
@@ -603,8 +619,8 @@ test("dry-streak tracking uses each recipient's threshold and settles a roll onc
 });
 
 test("Port Priority and dry streaks resolve independently across saved rolls and choices", async (t) => {
-  const state = structuredClone(legacy);
-  state.settings.expansionId = "port-priority";
+  const state = structuredClone(savedMatch);
+  state.settings.portPriority = true;
   state.settings.dryStreakRolls = 1;
   state.buildings = [];
   mockRandom(t, () => 0);
@@ -623,10 +639,11 @@ test("Port Priority and dry streaks resolve independently across saved rolls and
   assert.deepEqual(room.state.dryStreaks, { a: 0, b: 0 });
 });
 
-test("saved gold choices count before legacy dry streaks settle", async (t) => {
-  const state = structuredClone(legacy);
+test("gold choices count before dry streaks settle", async (t) => {
+  const state = structuredClone(savedMatch);
   state.dryStreaks = { a: 2, b: 2 };
   state.dryRollRecipients = [];
+  state.rollSteps = ["dryStreak"];
   state.resourceChoicePhase = { id: 11, deadline: 2000, claims: { a: 1 } };
   const room = roomFor(state, t);
   await room.send("a", { type: "chooseResources", id: 11, cards: { brick: 1 } });
@@ -638,7 +655,7 @@ test("saved gold choices count before legacy dry streaks settle", async (t) => {
 
 for (const seatCount of [2, 8]) {
   test("normal turns rotate through " + seatCount + " seats and return to the first", (t) => {
-    const state = structuredClone(legacy);
+    const state = structuredClone(savedMatch);
     state.players = Array.from({ length: seatCount }, (_, index) => ({ id: "p" + index, name: "Seat " + index }));
     state.seatCount = seatCount;
     state.settings.dryStreakRolls = 0;
@@ -658,12 +675,12 @@ for (const seatCount of [2, 8]) {
       assert.equal(state.dryRollRecipients, undefined);
     }
     assert.equal(state.activeSeat, 0);
-    assert.equal(state.turn, legacy.turn + seatCount);
+    assert.equal(state.turn, savedMatch.turn + seatCount);
   });
 }
 
 test("default game projection keeps targeted offers and private effects scoped to their recipients", () => {
-  const state = structuredClone(legacy);
+  const state = structuredClone(savedMatch);
   state.players.push({ id: "c", name: "Observer in game" });
   state.seatCount = state.players.length;
   state.hands.c = { resources: {}, development: {} };
@@ -708,7 +725,7 @@ test("default game projection keeps targeted offers and private effects scoped t
 });
 
 test("roll, free builds, and purchases are projected separately from placement previews", () => {
-  const state = structuredClone(legacy);
+  const state = structuredClone(savedMatch);
   const game = resolveDefaultGame(state.settings);
   const view = (now = 1000, ready = true) => game.snapshotForPlayers(state, ready, now, state.players);
   state.deadline = null;
@@ -753,7 +770,7 @@ test("room lookup preserves instance keys and gates local browser rooms", async 
     idFromName(instance) { keys.push(instance); return instance; },
     get: (instance) => ({ fetch: () => new Response(instance) }),
   };
-  const env = { MATCHES, LOCAL_DEV: "true" };
+  const env = { MATCHES };
   assert.equal(await (await worker.request("/match/activity_123", {}, env)).text(), "activity_123");
   assert.equal((await worker.request("/match/local-test", {}, env)).status, 404);
   assert.equal((await worker.request("/match/bad%20instance", {}, env)).status, 404);
@@ -766,7 +783,7 @@ test("room lookup preserves instance keys and gates local browser rooms", async 
 });
 
 test("local admission keeps guest identity and flags behind LOCAL_MATCHES", async (t) => {
-  const env = { CLIENT_ID: "app", DISCORD_BOT_TOKEN: "bot-secret", LOCAL_DEV: "true" };
+  const env = { CLIENT_ID: "app", DISCORD_BOT_TOKEN: "bot-secret" };
   const fetch = t.mock.method(globalThis, "fetch", () => { throw new Error("Local joins must not call Discord"); });
   const guest = "guest:12345678-1234-1234-1234-123456789abc";
   assert.equal(await verifyMatchJoin(env, "local-test", guest), undefined);
@@ -779,7 +796,7 @@ test("local admission keeps guest identity and flags behind LOCAL_MATCHES", asyn
     ["local-god~bots~test", true, true],
   ]) {
     assert.deepEqual(await verifyMatchJoin(local, instance, guest), {
-      identity: { id: guest, name: "" }, godMode, playtestBots,
+      identity: { id: guest, name: "" }, development: { instantBots: true, godMode, playtestBots },
     });
   }
   assert.equal(fetch.mock.callCount(), 0);
@@ -801,7 +818,7 @@ test("Discord admission verifies the OAuth application and the requested Activit
     return Response.json(activity);
   });
   assert.deepEqual(await verifyMatchJoin(env, instance, "player-token"), {
-    identity: { id: "player", name: "Display Name", avatar: "avatar" }, godMode: false, playtestBots: false,
+    identity: { id: "player", name: "Display Name", avatar: "avatar" },
   });
   activity = { ...activity, users: [] };
   assert.equal(await verifyMatchJoin(env, instance, "player-token"), undefined);
@@ -816,7 +833,7 @@ test("Discord admission verifies the OAuth application and the requested Activit
 });
 
 test("Cheat Mode can draw separate offers for each player", async t => {
-  const state = structuredClone(legacy);
+  const state = structuredClone(savedMatch);
   const enabledCheats = ["roadSurvey", "crowdedCorner", "developmentScout", "risingNumbers"];
   const settings = { ...state.settings, cheatMode: true, enabledCheats, separateCheatOffers: true };
   assert.equal(parseMatchAction({ type: "newGame", settings }).settings.separateCheatOffers, true);
@@ -839,14 +856,14 @@ test("Cheat Mode can draw separate offers for each player", async t => {
 });
 
 function cheatFixture(id, data = {}) {
-  const state = structuredClone(legacy);
+  const state = structuredClone(savedMatch);
   state.settings.cheatMode = true;
   state.cheats = { offers: [], picks: { a: { id, ...data }, b: { id: "deepPockets", discardLimit: 10 } } };
   return state;
 }
 
 test("Cheat Mode draws three shared offers and accepts simultaneous picks before setup", async t => {
-  const state = structuredClone(legacy);
+  const state = structuredClone(savedMatch);
   const settings = { ...state.settings, cheatMode: true, enabledCheats: ["surpriseSettlement", "surpriseCity", "deepPockets"] };
   const parse = settings => parseMatchAction({ type: "newGame", settings });
   assert.equal(parse({ ...settings, enabledCheats: ["deepPockets"] }), undefined);
@@ -949,8 +966,8 @@ for (const [id, kind, round] of [["surpriseSettlement", "settlement", 2], ["surp
   });
 }
 
-test("Tijssens' Castle upgrades two cities after its drawn round for 3 points and 3 resources", async t => {
-  const state = cheatFixture("tijssensCastle", { round: 9 });
+test("Tijssens' Castle upgrades two cities from the first round for 3 points and 3 resources", async t => {
+  const state = cheatFixture("tijssensCastle");
   state.buildings = [{ ownerId: "a", vertex: "0,-2", kind: "city" }, { ownerId: "a", vertex: "3,1", kind: "city" },
     { ownerId: "a", vertex: "0,2", kind: "city" }, { ownerId: "b", vertex: "2,-2", kind: "city" }];
   state.hands.a.resources = { brick: 6, grain: 3, ore: 9 };
@@ -960,10 +977,9 @@ test("Tijssens' Castle upgrades two cities after its drawn round for 3 points an
     state.roll.turn = state.turn - 1;
     return project(state);
   };
-  assert.deepEqual(atRound(9).options.castle, []);
-  assert.equal(project(state).completedRollRounds, 8);
+  assert.deepEqual(project({ ...state, setup: { index: 0, vertex: null } }).options.castle, []);
   assert.equal(atRound(20).options.castle.length, 3);
-  const open = atRound(10);
+  const open = atRound(1);
   assert.deepEqual(open.options.castle.sort(), ["0,-2", "0,2", "3,1"]);
   assert.equal(open.cheatReady, true);
   assert.equal(open.supply.castle, 2);
@@ -1011,7 +1027,7 @@ test("the activity log marks each new round with the number cheats count", async
 });
 
 test("the activity log counts how often one player robs another", () => {
-  const state = structuredClone(legacy);
+  const state = structuredClone(savedMatch);
   const name = id => state.players.find(player => player.id === id).name;
   const rob = (toPlayerId, fromPlayerId) => {
     recordCardEffects(state, { theft: { fromPlayerId, toPlayerId, resource: "brick" } });
@@ -1175,7 +1191,7 @@ test("eight seats can finish setup with a mix of Quiet City and Road Survey", t 
     seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
     return seed / 2 ** 32;
   });
-  const state = structuredClone(legacy);
+  const state = structuredClone(savedMatch);
   state.board = createBoard(getDefaultBoardLayout());
   state.seatCount = 8;
   state.players = Array.from({ length: 8 }, (_, index) => ({ id: "p" + index, name: "Seat " + index }));
@@ -1237,7 +1253,7 @@ test("setup continues when a later Quiet City placement cannot avoid a 6 or 8", 
 
 test("Port Priority rewards a Quiet City setup city on a port", async t => {
   const state = cheatFixture("quietCity");
-  state.settings.expansionId = "port-priority";
+  state.settings.portPriority = true;
   for (const tile of state.board.tiles) {
     if (tileVertices(tile).some(({ id }) => id === "0,-2") && [6, 8].includes(tile.productionNumber)) tile.productionNumber = 5;
   }
@@ -1266,7 +1282,7 @@ test("new buildings cannot use the endpoints of another player's setup road", ()
 
 for (const [seconds, connected] of [[15, true], [65, false]]) {
   test("cheat deadline uses the configured turn time with a 30-second floor " + seconds, async t => {
-    const state = structuredClone(legacy);
+    const state = structuredClone(savedMatch);
     state.settings = { ...state.settings, turnSeconds: seconds, cheatMode: true,
       enabledCheats: ["surpriseSettlement", "surpriseCity", "deepPockets"] };
     state.setup = { index: 0, vertex: null };
@@ -1293,3 +1309,48 @@ for (const [seconds, connected] of [[15, true], [65, false]]) {
     assert.deepEqual(room.state, saved);
   });
 }
+
+test("Take Two and Take All pick at random when time runs out, and play goes on", async t => {
+  const open = (card, change = () => {}) => {
+    const state = structuredClone(savedMatch);
+    state.hands.a.development = { [card]: 1 };
+    change(state);
+    return roomFor(state, t);
+  };
+  const total = (hand) => Object.values(hand.resources).reduce((sum, count) => sum + count, 0);
+
+  const takeTwo = open("harvest");
+  const before = total(takeTwo.state.hands.a);
+  let view = await takeTwo.send("a", { type: "playDevelopment", card: "harvest" });
+  const { deadline } = view.developmentStep;
+  assert.equal(deadline, 1000 + 30_000);
+  assert.equal(takeTwo.alarm, deadline);
+  assert.deepEqual(takeTwo.peers.b.last.developmentStep, { type: "waiting", deadline });
+  const { remainingMs } = takeTwo.state;
+  Date.now.mock.mockImplementation(() => deadline);
+  await takeTwo.alarmEvent();
+  assert.equal(total(takeTwo.state.hands.a), before + 2);
+  assert.equal(takeTwo.state.developmentChoice, null);
+  assert.equal(takeTwo.state.developmentChoiceDeadline, undefined);
+  assert.equal(takeTwo.state.turn, savedMatch.turn);
+  assert.equal(takeTwo.state.deadline, deadline + remainingMs);
+
+  // Bob only holds brick, so that is the one resource worth taking. The late answer is not an error.
+  t.mock.restoreAll();
+  const takeAll = open("tradeControl");
+  await takeAll.send("a", { type: "playDevelopment", card: "tradeControl" });
+  Date.now.mock.mockImplementation(() => takeAll.state.developmentChoiceDeadline ?? deadline);
+  view = await takeAll.send("a", { type: "chooseDevelopment", cards: { ore: 1 } });
+  assert.equal(view.type, "snapshot");
+  assert.equal(takeAll.state.hands.a.resources.brick, 2);
+  assert.equal(total(takeAll.state.hands.b), 0);
+
+  // With a seat offline the player can still pick, and the turn stays paused.
+  t.mock.restoreAll();
+  const offline = open("tradeControl");
+  await offline.send("a", { type: "playDevelopment", card: "tradeControl" });
+  offline.peers.b.readyState = WebSocket.CLOSED;
+  await offline.send("a", { type: "chooseDevelopment", cards: { brick: 1 } });
+  assert.equal(offline.state.hands.a.resources.brick, 2);
+  assert.equal(offline.state.deadline, null);
+});

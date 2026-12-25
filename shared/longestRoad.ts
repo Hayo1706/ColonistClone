@@ -1,5 +1,5 @@
 import type { BoardEdge } from "./boardGraph";
-import type { Building, Road } from "./match";
+import type { Building, CornerPiece, Road } from "./match";
 
 type Segment = BoardEdge & { ship: boolean };
 
@@ -12,13 +12,15 @@ export function playerLongestRoadPath(
   edges: ReadonlyMap<string, BoardEdge>,
   through?: string,
   ships: readonly Road[] = [],
+  // Every piece that can close a corner. Only buildings let a route change between road and ship.
+  blockers: readonly CornerPiece[] = buildings,
 ): string[] {
   const segments = [...roads.map((road) => ({ road, ship: false })), ...ships.map((road) => ({ road, ship: true }))]
     .flatMap(({ road: { ownerId, edge }, ship }) => {
       const segment = ownerId === playerId ? edges.get(edge) : undefined;
       return segment ? [{ ...segment, ship }] : [];
     });
-  const blocked = new Set(buildings.filter(({ ownerId }) => ownerId !== playerId).map(({ vertex }) => vertex));
+  const blocked = new Set(blockers.filter(({ ownerId }) => ownerId !== playerId).map(({ vertex }) => vertex));
   const harbors = new Set(buildings.filter(({ ownerId }) => ownerId === playerId).map(({ vertex }) => vertex));
   return longestRoadPath(segments, blocked, harbors, through);
 }

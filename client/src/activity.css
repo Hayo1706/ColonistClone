@@ -117,16 +117,11 @@ body {
   margin: 0;
 }
 
-.activity-launch {
-  display: grid;
-  min-block-size: 100dvh;
-  place-items: center;
-  padding: 1rem;
-  background: var(--dark-surface);
-  text-align: center;
-}
-
 .activity {
+  /* Defaults. ActivityApp.tsx sets the real values inline. */
+  --seat-count: 1;
+  --seat-rows: 1;
+  --seat-columns: 1;
   --window-block-inset: var(--window-inset);
   --window-bottom-inset: var(--window-block-inset);
   --window-left-inset: var(--window-inset);
@@ -199,9 +194,23 @@ body {
   margin: 0;
 }
 
-.activity[data-lobby],
-.activity[data-lobby] .new-game-dialog::backdrop {
-  background: var(--match-connection-bg);
+/* The start backdrop is showing behind these, already darkened. */
+.match-connection[data-over-board],
+.activity[data-lobby] .new-game-dialog:not(.new-game-confirmation)::backdrop {
+  background: none;
+}
+
+.match-connection[data-over-board] p {
+  text-shadow: 0 1px 3px #07151a, 0 0 0.6rem #07151a;
+}
+
+/* New Game lives in these bars, so hide them and keep only the dialogs. */
+.activity[data-lobby] > :is(.match-bars, .match-bottom) {
+  visibility: hidden;
+}
+
+.activity[data-lobby] .new-game-dialog {
+  visibility: visible;
 }
 
 .activity[data-lobby]:not([data-board-preview]) > .board-panel {
@@ -266,19 +275,11 @@ body {
   }
 
   .activity[data-lobby] .new-game-dialog:not(.new-game-confirmation):modal {
-    animation: match-lobby-dialog-in var(--match-entry-fade-duration) ease-out both;
-  }
-
-  .activity[data-lobby]:has(.new-game-dialog:not(.new-game-confirmation):modal) .match-connection-exit {
-    animation-timing-function: steps(1, end);
+    animation: match-lobby-dialog-in 280ms ease-out 90ms both, cheat-border-shine 6s linear infinite;
   }
 
   .activity[data-lobby] .match-connection-exit .match-connection-status {
     animation: match-connection-fade var(--match-entry-fade-duration) ease-out both;
-  }
-
-  .activity[data-lobby] .new-game-dialog:not(.new-game-confirmation):modal::backdrop {
-    animation: match-lobby-backdrop-in var(--match-entry-fade-duration) steps(1, end) both;
   }
 }
 
@@ -287,11 +288,7 @@ body {
 }
 
 @keyframes match-lobby-dialog-in {
-  from { opacity: 0; }
-}
-
-@keyframes match-lobby-backdrop-in {
-  from { background: transparent; }
+  from { opacity: 0; translate: 0 0.75rem; }
 }
 
 .board-description {

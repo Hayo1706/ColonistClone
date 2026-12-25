@@ -32,35 +32,6 @@
   pointer-events: auto;
 }
 
-@media (width < 651px) {
-  .activity:has(.match-top-actions) {
-    --settings-space: 6.5rem;
-  }
-
-  .match-top-actions {
-    align-items: flex-start;
-  }
-
-  .match-top-actions .game-settings-trigger {
-    padding-inline: 0.25rem;
-    font-size: 0.65rem;
-  }
-}
-
-@media (width <= 420px) {
-  .match-top-actions {
-    gap: 0.2rem;
-  }
-
-  .match-top-actions .match-settings-trigger:not(.game-settings-trigger) {
-    inline-size: 1.55rem;
-  }
-
-  .match-top-actions .game-settings-trigger {
-    padding-inline: 0.18rem;
-  }
-}
-
 .match-turn-bar {
   display: grid;
   grid-template-columns: max-content;
@@ -85,36 +56,6 @@
   justify-self: center;
   min-inline-size: 0;
   max-inline-size: min(22rem, 100%);
-}
-
-.dice-display {
-  --dice-size: clamp(1.45rem, 5vw, 2.45rem);
-  display: grid;
-  justify-items: center;
-  gap: 0.18rem;
-}
-
-.dice-display:is([data-rolled], :not([data-active])) > .turn-roll {
-  filter: brightness(0.55);
-}
-
-.dry-streak-counter {
-  padding-inline: 0.38rem;
-  border: 1px solid var(--hud-border);
-  border-radius: 0.35rem;
-  background: var(--hud-bg);
-  color: var(--hud-text);
-  font-size: var(--hud-detail-font-size);
-  line-height: 1.15rem;
-  white-space: nowrap;
-}
-
-.dice-display > .turn-roll {
-  padding: 0.18rem 0.24rem;
-  border: 1px solid var(--hud-border);
-  border-radius: var(--panel-radius);
-  background: var(--hud-surface);
-  box-shadow: var(--panel-shading);
 }
 
 .match-end-turn {
@@ -298,51 +239,41 @@
   font-size: var(--hud-font-size);
 }
 
-.turn-roll {
-  display: flex;
-  align-items: center;
-  min-inline-size: 0;
-  gap: 0.3rem;
-}
-
-.turn-status, .match-turn-bar .match-end-turn {
-  box-sizing: border-box;
-  padding: 0.22rem;
-  align-content: center;
-  font: inherit;
-  font-size: 0.95rem;
-  font-weight: 700;
-  line-height: 1.2;
-  color: var(--hud-text);
-  border: 1px solid var(--hud-border);
-  border-radius: var(--panel-radius);
-  background: var(--hud-surface);
-  box-shadow: var(--panel-shading);
-}
-
 .match-turn-bar .match-end-turn {
   block-size: var(--turn-control-height);
-  padding-inline: 0.7rem;
+  padding: 0.22rem 0.7rem;
+  line-height: 1.2;
 }
 
+/* The game state on a dark label, so it reads over the board. */
 .turn-status {
   display: flex;
   order: 1;
   align-items: stretch;
-  gap: 0.5rem;
+  gap: 0.55rem;
   inline-size: fit-content;
-  block-size: var(--turn-control-height);
+  min-block-size: 2.1rem;
   max-inline-size: 100%;
-  padding-inline: 0.55rem;
-  font-size: var(--hud-font-size);
+  padding: 0.22rem 0.9rem;
+  border-radius: 1.05rem;
+  background: #0a3049eb;
+  box-shadow: 0 2px 8px #04233a80;
+  color: var(--dark-text);
+  font-size: 0.9rem;
+  font-weight: 650;
+  line-height: 1.2;
   pointer-events: auto;
+}
+
+.turn-status .player-name {
+  color: color-mix(in srgb, var(--name-seat-color) 50%, white);
 }
 
 .turn-status-title {
   flex: 1;
   min-inline-size: 0;
   align-content: safe center;
-  font-weight: 400;
+  font-weight: inherit;
   overflow-wrap: anywhere;
 }
 
@@ -350,8 +281,8 @@
   flex: 0 1 auto;
   min-inline-size: min-content;
   align-content: center;
-  padding-inline-start: 0.5rem;
-  border-inline-start: 1px solid var(--hud-border);
+  color: var(--accent-gold);
+  font-weight: 750;
   white-space: nowrap;
 }
 
@@ -364,54 +295,16 @@
   text-align: center;
 }
 
+.turn-timer-border {
+  display: none;
+}
+
 .turn-timer[data-urgent="true"] {
   color: #a51d27;
-  border-color: #df3b45;
-  animation: timer-warning 1s ease-in-out infinite;
 }
 
-@keyframes timer-warning {
-  50% { border-color: var(--hud-border); }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .turn-timer[data-urgent="true"] { animation: none; }
-}
-
-.die {
-  display: grid;
-  grid-template: repeat(3, 1fr) / repeat(3, 1fr);
-  place-items: center;
-  inline-size: var(--dice-size);
-  block-size: var(--dice-size);
-  padding: 0.18rem;
-  border: 1px solid #d5c7a2;
-  border-radius: 0.3rem;
-  background: var(--hud-button);
-  box-shadow: inset 0 -2px #d5c7a2;
-}
-
-.die > span {
-  inline-size: calc(var(--dice-size) * 0.108);
-  block-size: calc(var(--dice-size) * 0.108);
-  border-radius: 50%;
-  background: #163c37;
-}
-
-.die[data-unrolled]::after {
-  grid-area: 1 / 1 / -1 / -1;
-  color: #163c37;
-  font-weight: 700;
-  content: "?";
-}
-
-.dice-display > .turn-roll--clickable {
-  pointer-events: auto;
-  cursor: pointer;
-}
-
-.dice-display > .turn-roll--clickable:is(:hover, :focus-visible) {
-  border-color: var(--accent-gold);
+.turn-status .turn-timer[data-urgent="true"] {
+  color: #ffa198;
 }
 
 .resource-flight-layer {

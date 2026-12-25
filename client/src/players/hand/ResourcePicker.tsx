@@ -1,14 +1,15 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { copiesPerResource, resourceTypes, type Resource } from "../../../../shared/board";
+import { copiesPerResource, resourceTypes } from "../../../../shared/board";
+import { cardTypes, isResource, type Card } from "../../../../shared/cards";
 import {
-  resourceCount, type DevelopmentAvailability, type PlayableDevelopmentCard, type PrivateHand, type ResourceCounts,
+  resourceCount, type DevelopmentAvailability, type PlayableDevelopmentCard, type PrivateHand, type CardCounts,
   type ResourceDevelopmentCard, type MatchSnapshot,
 } from "../../../../shared/match";
 import { selectedResource, validResourceSelection } from "../../../../shared/resourceSelection";
 import { PlayerHand } from "./PlayerHand";
 import { ResourceCardPicker } from "../cards/ResourceCardPicker";
 
-export type DiscardSources = Partial<Record<Resource, DOMRectReadOnly>>;
+export type DiscardSources = Partial<Record<Card, DOMRectReadOnly>>;
 export type ResourcePick = { id: string; kind: "discard" | "gold" | "dryStreak" | "portPriority" | "portAndGold" | ResourceDevelopmentCard; required: number };
 type PickerProps = {
   hand: PrivateHand;
@@ -17,27 +18,27 @@ type PickerProps = {
   completedRounds?: number;
   request?: ResourcePick;
   enabled: boolean;
-  confirm: (cards: ResourceCounts, sources: DiscardSources) => void;
+  confirm: (cards: CardCounts, sources: DiscardSources) => void;
   playDevelopment: (card: PlayableDevelopmentCard) => void;
   developmentAvailability: DevelopmentAvailability;
-  bank?: ResourceCounts;
-  tradeResource?: (resource: Resource) => void;
-  tradeGive?: ResourceCounts;
+  bank?: CardCounts;
+  tradeResource?: (resource: Card) => void;
+  tradeGive?: CardCounts;
   children?: ReactNode;
 };
 
 const fadeDuration = 185;
-const fullBank: ResourceCounts = Object.fromEntries(resourceTypes.map((resource) => [resource, copiesPerResource]));
+const fullBank: CardCounts = Object.fromEntries(resourceTypes.map((resource) => [resource, copiesPerResource]));
 const titles = {
   discard: "Discard resource cards", gold: "Choose your gold resources", dryStreak: "Choose your dry-streak resource",
   portPriority: "Choose your free port resource", portAndGold: "Choose your port and gold resources",
   harvest: "Take two resources", tradeControl: "Take all of one resource",
 };
 
-function handWithoutSelection(hand: PrivateHand, selected?: ResourceCounts): PrivateHand {
+function handWithoutSelection(hand: PrivateHand, selected?: CardCounts): PrivateHand {
   if (!selected) return hand;
   const available = { ...hand.resources };
-  for (const resource of resourceTypes) {
+  for (const resource of cardTypes) {
     available[resource] = Math.max(0, (available[resource] ?? 0) - (selected[resource] ?? 0));
   }
   return { ...hand, resources: available };
@@ -73,13 +74,15 @@ function ResourcePickerSession({
   const selectsResourceType = kind === "tradeControl";
   const canSelect = enabled && !closing;
   const menu = useRef<HTMLElement>(null);
-  const [selected, setSelected] = useState<ResourceCounts>({});
+  const [selected, setSelected] = useState<CardCounts>({});
   const total = resourceCount(selected);
   const visibleHand = handWithoutSelection(hand, closing ? tradeGive : isDiscard ? selected : undefined);
+  // The bank only hands out resources in these choices.
+  const types = isDiscard ? cardTypes : resourceTypes;
   const available = isDiscard ? hand.resources : bank ?? fullBank;
-  const limitFor = (resource: Resource) => available[resource] ?? 0;
+  const limitFor = (resource: Card) => isDiscard || isResource(resource) ? available[resource] ?? 0 : 0;
 
-  function pick(resource: Resource) {
+  function pick(resource: Card) {
     setSelected((previous) => {
       const count = previous[resource] ?? 0;
       if (selectsResourceType) return count ? {} : { [resource]: 1 };
@@ -88,14 +91,14 @@ function ResourcePickerSession({
     });
   }
 
-  function remove(resource: Resource) {
+  function remove(resource: Card) {
     setSelected((previous) => ({ ...previous, [resource]: Math.max(0, (previous[resource] ?? 0) - 1) }));
   }
 
   function submit() {
     const sources: DiscardSources = {};
     if (isDiscard) {
-      for (const resource of resourceTypes) {
+      for (const resource of cardTypes) {
         if (!selected[resource]) continue;
         const card = menu.current?.querySelector(`[data-card-target="discard-${resource}"] .card-face`);
         if (card) sources[resource] = card.getBoundingClientRect();
@@ -113,7 +116,7 @@ function ResourcePickerSession({
         data-closing={closing || undefined} aria-hidden={closing || undefined}>
         <h2 id="resource-picker-title">{titles[kind]}</h2>
         <p role="status">{total} of {required} selected ({required - total} left)</p>
-        <ResourceCardPicker label={isDiscard ? "Cards set aside" : "Available resources"} selected={selected} pick={pick}
+        <ResourceCardPicker types={types} label={isDiscard ? "Cards set aside" : "Available resources"} selected={selected} pick={pick}
           actionLabel={isDiscard ? "Set aside" : undefined}
           animationTarget={isDiscard ? (resource) => `discard-${resource}` : undefined}
           canPick={(resource) => canSelect && (selectsResourceType ||

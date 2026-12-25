@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { resources, resourceTypes, type Resource } from "../../../../shared/board";
+import { cardKinds, cardTypes, type Card } from "../../../../shared/cards";
 import { CheatHandCard } from "../../match/cheats/CheatHandCard";
 import { ResourceCardStack } from "../cards/ResourceCardStack";
 import { CardStack, developmentCardColor } from "../cards/CardStack";
@@ -31,8 +31,8 @@ export function PlayerHand({ hand, cheat, cheatReady = false, completedRounds = 
   cheat?: MatchSnapshot["yourCheat"];
   cheatReady?: boolean;
   completedRounds?: number;
-  pickResource?: (resource: Resource) => void;
-  canPick?: (resource: Resource) => boolean;
+  pickResource?: (resource: Card) => void;
+  canPick?: (resource: Card) => boolean;
   resourceActionLabel?: string;
   hideResourceTooltips?: boolean;
   playDevelopment?: (card: PlayableDevelopmentCard) => void;
@@ -86,8 +86,8 @@ export function PlayerHand({ hand, cheat, cheatReady = false, completedRounds = 
           <CheatHandCard offer={cheat} completedRounds={completedRounds} cheatReady={cheatReady} />
           <li className="hand-card-divider" aria-hidden="true" />
         </>}
-        {resourceTypes.map((resource) => {
-          const { label } = resources[resource];
+        {cardTypes.map((resource) => {
+          const { label } = cardKinds[resource];
           const count = hand.resources[resource] ?? 0;
           return (
             <ResourceCardStack key={resource} resource={resource} count={count} scoreboardTooltip={!hideResourceTooltips}

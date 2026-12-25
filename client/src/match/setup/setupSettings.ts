@@ -1,6 +1,6 @@
-import { defaultExpansionId, expansions, mapForExpansion, type ExpansionId } from "../../../../shared/expansions";
+import { defaultExpansionId, expansions, mapForExpansion } from "../../../../shared/expansions";
 import {
-  awardPoints, defaultMatchSettings, dryStreakThreshold, matchConfig, matchSettingsBounds, portCityOneToOneEnabled, type MatchSettings,
+  awardPoints, defaultMatchSettings, dryStreakThreshold, matchConfig, matchSettingsBounds, portCityOneToOneEnabled, portPriorityEnabled, type MatchSettings,
 } from "../../../../shared/match";
 import { cheatException, cheats, type CheatId } from "../../../../shared/cheats";
 import { mapName } from "./mapChoices";
@@ -43,7 +43,7 @@ export function sliderValue(settings: MatchSettings, { name, defaultValue }: { n
 
 /** The values a preset fixes, with defaults filled in so stored and fresh settings compare equal. */
 function presetValues(settings: MatchSettings) {
-  const expansionId: ExpansionId = settings.expansionId ?? defaultExpansionId;
+  const { expansionId = defaultExpansionId } = settings;
   return {
     expansionId,
     mapId: mapForExpansion(expansionId, settings.mapId),
@@ -51,11 +51,12 @@ function presetValues(settings: MatchSettings) {
     balancedDice: settings.balancedDice ?? false,
     friendlyRobber: settings.friendlyRobber ?? false,
     dryStreakRolls: dryStreakThreshold(settings),
+    portPriority: portPriorityEnabled(settings),
     portCityOneToOne: portCityOneToOneEnabled(settings),
   };
 }
 
-const presetChoices = ([defaultExpansionId, "port-priority", "seafarers"] as const).flatMap((expansionId) =>
+const presetChoices = ([defaultExpansionId, "seafarers"] as const).flatMap((expansionId) =>
   expansions[expansionId].presets.map(({ label, settings }) => {
     const full: MatchSettings = {
       ...defaultMatchSettings,
@@ -64,6 +65,7 @@ const presetChoices = ([defaultExpansionId, "port-priority", "seafarers"] as con
       expansionId,
       mapId: mapForExpansion(expansionId, settings.mapId),
       dryStreakRolls: dryStreakThreshold(settings),
+      portPriority: portPriorityEnabled(settings),
       portCityOneToOne: portCityOneToOneEnabled(settings),
     };
     return { id: `${expansionId}/${label}`, label, settings: full };
@@ -84,6 +86,7 @@ function keyChanges(settings: MatchSettings) {
   const values = presetValues(settings);
   const parts: string[] = [];
   if (values.expansionId !== baseline.expansionId) parts.push(expansions[values.expansionId].label);
+  if (values.portPriority !== baseline.portPriority) parts.push("Port Priority");
   if (values.winningPoints !== baseline.winningPoints) parts.push(`${values.winningPoints} pts`);
   if (values.turnSeconds !== baseline.turnSeconds) parts.push(`${values.turnSeconds}s turns`);
   for (const slider of pieceSliders) {

@@ -10,7 +10,7 @@ export type PlayerEffect = {
   expiresAtTurn?: number; // Exclusive, in match turns.
 };
 
-// Road Building keeps its original save field and exclusive action phase.
+// Road Building has its own field and exclusive action phase.
 export type EffectUse = "roadCrew" | Readonly<PlayerEffect>;
 
 function findEffect(state: MatchState, playerId: string, key: string) {

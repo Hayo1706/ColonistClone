@@ -25,6 +25,15 @@
   white-space: nowrap;
 }
 
+.match-menu-items {
+  display: contents;
+}
+
+.match-menu-trigger,
+.match-menu-label {
+  display: none;
+}
+
 .match-settings-gear {
   position: relative;
   inline-size: 1rem;

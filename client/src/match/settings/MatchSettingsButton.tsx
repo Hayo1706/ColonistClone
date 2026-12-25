@@ -15,6 +15,7 @@ export function MatchSettingsButton({ volume, changeVolume }: {
       <button type="button" className="match-settings-trigger" aria-label="Settings" aria-haspopup="dialog"
         onClick={() => dialog.current?.showModal()}>
         <span className="match-settings-gear" aria-hidden="true" />
+        <span className="match-menu-label">Settings</span>
       </button>
       <dialog ref={dialog} className="match-settings-dialog" aria-labelledby={titleId}>
         <form method="dialog">

@@ -41,7 +41,7 @@ export function robberTargetValue(ctx: BotContext, position: BoardPosition) {
   const owners = new Set<string>();
   for (const building of state.buildings) {
     if (!vertices.has(building.vertex)) continue;
-    const amount = pips * (building.kind === "castle" ? 3 : building.kind === "city" ? 2 : 1);
+    const amount = pips * ctx.rules.production({ building, tile });
     if (building.ownerId === ctx.playerId) value -= amount * ctx.weights.robberOwnTile;
     else {
       value += amount * threat(ctx, building.ownerId) * ctx.weights.robberThreat;
@@ -68,5 +68,5 @@ export function robberBurden(ctx: BotContext) {
   if (!tile) return 0;
   const vertices = new Set(tileVertices(robber).map(({ id }) => id));
   return ctx.state.buildings.filter(({ ownerId, vertex }) => ownerId === ctx.playerId && vertices.has(vertex))
-    .reduce((total, { kind }) => total + tilePips(tile) * (kind === "castle" ? 3 : kind === "city" ? 2 : 1), 0);
+    .reduce((total, building) => total + tilePips(tile) * ctx.rules.production({ building, tile }), 0);
 }

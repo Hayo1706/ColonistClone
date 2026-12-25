@@ -16,24 +16,14 @@ async function writeCatalog(filename, definitions) {
 
 const previews = await Promise.all(files.map(async (file, index) => {
   const layout = JSON.parse(await readFile(new URL(file, directory), "utf8"));
-  const cells = (layout.tiles ?? []).flat();
-  // Preview data must not expose rules that narrow down the hidden terrain.
-  if (cells.some((cell) => cell?.fog) || layout.fog?.length) delete layout.labelModifiers;
-  for (const cell of cells) {
-    if (cell?.type === "land" && cell.fog) {
-      cell.resource = "random";
-      delete cell.number;
-    }
-  }
-  for (const { q, r } of layout.fog ?? []) {
-    const row = layout.rows[r];
-    const offset = q - row?.startQ;
-    const slot = row?.tiles[offset];
-    if (!slot || ["sea", "ocean", "trader", "pirate"].includes(slot)) {
-      throw new Error(`${file}: fog needs a land tile at (${q},${r})`);
-    }
-    // The browser only needs an opaque land tile to render its preview. Island tags stay.
-    row.tiles[offset] = typeof slot === "string" ? "random" : { ...slot, resource: "random", number: undefined };
+  // Preview data must not expose hidden terrain, or rules that narrow it down. Island ids stay.
+  if (layout.map.flat().some((hex) => hex.startsWith("fog"))) {
+    delete layout.minimum;
+    delete layout.fogMinimum;
+    // The visible tiles still use the group names.
+    for (const group in layout.groupMinimum) layout.groupMinimum[group] = {};
+    layout.map = layout.map.map((row) => row.map((hex) => (
+      hex.startsWith("fog") ? hex.replace(/ roll \d+$/, "").replace(/ [a-z]+/g, "") : hex)));
   }
   return `const map${index} = ${JSON.stringify(layout)};`;
 }));

@@ -2,7 +2,7 @@ import { useLayoutEffect, useState } from "react";
 import type { MatchSnapshot } from "../../../../shared/match";
 
 const resultHoldMs = 500;
-export const diceDockDurationMs = 500;
+export const diceTravelMs = 500;
 
 export function useCenteredDice(snapshot: MatchSnapshot | undefined, enabled: boolean) {
   const turn = enabled && snapshot ? `${snapshot.gameStartRevision}:${snapshot.turn}` : undefined;
@@ -22,7 +22,7 @@ export function useCenteredDice(snapshot: MatchSnapshot | undefined, enabled: bo
       if (leaving) setPresentedTurn(undefined);
       else if (matchMedia("(prefers-reduced-motion: reduce)").matches) setPresentedTurn(undefined);
       else setLeaving(true);
-    }, leaving ? diceDockDurationMs : resultHoldMs);
+    }, leaving ? diceTravelMs : resultHoldMs);
     return () => clearTimeout(timer);
   }, [leaving, presentedTurn, rolled, turn, waiting]);
 

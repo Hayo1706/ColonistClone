@@ -1,14 +1,16 @@
 import { useEffect, useLayoutEffect, useRef, type MutableRefObject } from "react";
 import { flushSync } from "react-dom";
-import { resources, resourceTypes, type Resource } from "../../../../shared/board";
+import { cardKinds, cardTypes, type Card } from "../../../../shared/cards";
 import { resourceCount, type MatchSnapshot, type ResourcePayout, type TradeMovement } from "../../../../shared/match";
-import { terrainIconUrls } from "../../board/rendering/tileArtwork";
+import { cardIconUrls } from "../../players/cards/cardArtwork";
 import { developmentCardColor, resourceBackColor } from "../../players/cards/CardStack";
 import type { DiscardSources } from "../../players/hand/ResourcePicker";
 import type { CheatId } from "../../../../shared/cheats";
 import { arrivingResources, type CardFlight } from "./cardArrivals";
 
 type Point = { x: number; y: number };
+// The cards on a phone's player tiles are too small to follow in flight.
+const minFlightWidth = 15;
 type CardAnchor = Point & { width: number; face: Element };
 
 function flightFrames(from: Point, to: Point, startScale = 1, shrinkNearArrival = false): Keyframe[] {
@@ -46,7 +48,7 @@ function cardAnchor(activity: Element, target: string, reveal = false): CardAnch
   const center = left + width / 2;
   return {
     x: rowBounds ? Math.min(rowBounds.right, Math.max(rowBounds.left, center)) : center,
-    y: top + height / 2, width, face: card,
+    y: top + height / 2, width: Math.max(width, minFlightWidth), face: card,
   };
 }
 
@@ -67,9 +69,9 @@ function flyCheatToHand(activity: HTMLElement, from: DOMRect) {
   return () => { flight.cancel(); hidden.cancel(); flying.remove(); };
 }
 
-type FlightFace = Resource | { icon?: Element; color: string } | undefined;
+type FlightFace = Card | { icon?: Element; color: string } | undefined;
 type PendingDiscard = MutableRefObject<{ rollId: number; sources: DiscardSources } | undefined>;
-type LandResource = (resource: Resource) => void;
+type LandResource = (resource: Card) => void;
 const cardFlightDuration = 1550;
 
 function animateCard(
@@ -84,9 +86,9 @@ function animateCard(
     if (face.icon) flying.append(face.icon.cloneNode(true));
     else flying.textContent = "✦";
   } else if (face) {
-    flying.style.backgroundColor = resources[face].color;
+    flying.style.backgroundColor = cardKinds[face].color;
     const icon = document.createElement("img");
-    icon.src = terrainIconUrls[face];
+    icon.src = cardIconUrls[face];
     icon.alt = "";
     flying.append(icon);
   } else {
@@ -136,10 +138,7 @@ function animatePayouts(layer: HTMLElement, activity: Element, update: MatchSnap
   const bounds = viewport.getBoundingClientRect();
   const arrivals = new Set<Element>();
   let order = 0;
-  for (const { tile, playerId, count } of payouts) {
-    const source = update.board.tiles.find(({ q, r }) => q === tile.q && r === tile.r);
-    if (!source || source.terrain === "desert" || source.terrain === "gold") continue;
-    const resource = source.terrain;
+  for (const { tile, playerId, card: resource, count } of payouts) {
     const own = playerId === update.yourId;
     const target = own ? `hand-${resource}` : `player-${playerId}-resources`;
     const to = cardAnchor(activity, target);
@@ -167,7 +166,7 @@ function animateExchange(layer: HTMLElement, activity: Element, trade: Omit<Trad
   for (const [cards, returning] of [[give, false], [receive, true]] as const) {
     const interval = Math.min(75, 935 / Math.max(1, resourceCount(cards) - 1));
     let delay = returning ? 210 : 0;
-    for (const resource of resourceTypes) {
+    for (const resource of cardTypes) {
       const count = cards[resource] ?? 0;
       if (!count) continue;
 
@@ -214,7 +213,7 @@ function animateMovement(layer: HTMLElement, activity: Element, update: MatchSna
   if (movement.type === "purchase") {
     const from = cardAnchor(activity, "buy-development");
     const stack = cardAnchor(activity, `hand-development-${movement.card}`, true);
-    const to = stack ?? cardAnchor(activity, `hand-${resourceTypes[resourceTypes.length - 1]}`);
+    const to = stack ?? cardAnchor(activity, `hand-${cardTypes[cardTypes.length - 1]}`);
     const icon = stack?.face.querySelector(".development-icon");
     if (from && to) {
       animateCard(layer, to.width, { icon: icon ?? undefined, color: developmentCardColor },
@@ -233,7 +232,7 @@ function animateMovement(layer: HTMLElement, activity: Element, update: MatchSna
   const sources = !movement.automatic && pending?.rollId === movement.rollId ? pending.sources : undefined;
   if (pendingDiscard && pending?.rollId === movement.rollId) pendingDiscard.current = undefined;
   let order = 0;
-  for (const resource of resourceTypes) {
+  for (const resource of cardTypes) {
     const count = movement.cards[resource] ?? 0;
     if (count === 0) continue;
     const box = sources?.[resource];
@@ -251,7 +250,7 @@ function animateMovement(layer: HTMLElement, activity: Element, update: MatchSna
 
 function animateTransfer(
   layer: HTMLElement, activity: Element, viewerId: string, fromPlayerId: string, toPlayerId: string,
-  resource: Resource | undefined, count: number, landResource: LandResource,
+  resource: Card | undefined, count: number, landResource: LandResource,
 ) {
   const target = (id: string) => id === viewerId && resource ? `hand-${resource}` : `player-${id}-resources`;
   const from = cardAnchor(activity, target(fromPlayerId));
@@ -272,7 +271,7 @@ export function CardFlights({ cheatDraftOpen, selectedCheat, cardMovements, defe
   cardMovements: CardFlight[];
   deferRollFeedback: boolean;
   consumeCardMovements: (revision: number) => void;
-  landResourceCard: (revision: number, resource: Resource) => void;
+  landResourceCard: (revision: number, resource: Card) => void;
   cardLanded: () => void;
   pendingDiscard?: PendingDiscard;
 }) {

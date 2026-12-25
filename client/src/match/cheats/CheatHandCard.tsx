@@ -18,12 +18,11 @@ export function CheatHandCard({ offer, completedRounds, cheatReady }: {
   const round = offer.round === undefined ? undefined : `After round ${offer.round}`;
   const exception = cheatException(offer.id);
   const usesLeft = offer.id === "crowdedCorner" && offer.uses ? "1 use left" : undefined;
-  const unlocked = offer.id === "tijssensCastle" ? "Castles unlocked" : "Free placement unlocked";
   const status = offer.used ? "Used for this match"
-    : ready ? roundsLeft !== undefined ? unlocked : "Cheat ready"
+    : ready ? roundsLeft !== undefined ? "Free placement unlocked" : "Cheat ready"
     : roundsLeft !== undefined ? roundsLeft > 0
       ? `${roundsLeft} ${roundsLeft === 1 ? "round" : "rounds"} left`
-      : unlocked
+      : "Free placement unlocked"
     : offer.discardLimit !== undefined ? `Discard limit ${offer.discardLimit}` : usesLeft;
 
   return (

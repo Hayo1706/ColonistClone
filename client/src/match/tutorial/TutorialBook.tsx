@@ -20,7 +20,7 @@ function BuildExample({ kind, setup = false }: { kind: Exclude<BuildKind, "ship"
           {kind === "road" ? <span className="build-symbol--road" /> : <BuildingIcon kind={kind} />}
         </CardStack>
         {!setup && resourceTypes.filter((resource) => costs[kind][resource]).map((resource) =>
-          <ResourceCardStack key={resource} resource={resource} count={costs[kind][resource]!} stack={false} scoreboardTooltip={false} />)}
+          <ResourceCardStack key={resource} resource={resource} count={costs[kind][resource]!} scoreboardTooltip={false} />)}
       </ul>
       <figcaption>{setup ? "Starting settlement \u00b7 free during setup" : `${name} cost`}</figcaption>
     </figure>
@@ -39,7 +39,7 @@ const chapters: { title: string; content: ReactNode }[][] = [
   ],
   [
     { title: "Start a match", content: <>
-      <p>Choose your players, map, and rules in Game Settings. You can fill empty seats with bots or play solo.</p>
+      <p>Choose your players, map, and rules in New Game. You can fill empty seats with bots or play solo.</p>
       <p>Place a settlement and then a road that touches it. After everyone places once, the order reverses for the second placement. Your second settlement collects starting resources from adjacent producing tiles.</p>
       <BuildExample kind="settlement" setup />
     </> },
@@ -59,7 +59,7 @@ const chapters: { title: string; content: ReactNode }[][] = [
     { title: "Trade resources", content: <>
       <p>Select resources in your hand to open a trade, then choose what you want in return.</p>
       <figure className="tutorial-example"><ul className="card-row" aria-label="Bank trade example">
-        <ResourceCardStack resource="lumber" count={4} stack={false} scoreboardTooltip={false} />
+        <ResourceCardStack resource="lumber" count={4} scoreboardTooltip={false} />
         <li aria-hidden="true">&rarr;</li>
         <ResourceCardStack resource="ore" count={1} scoreboardTooltip={false} />
       </ul><figcaption>Example bank trade</figcaption></figure>
@@ -76,7 +76,7 @@ const chapters: { title: string; content: ReactNode }[][] = [
       <p>Buy development cards from the bank. You can play one action card per turn, starting on a later turn than the one you bought it. Free Point cards count automatically.</p>
     </> },
     { title: "How to win", content: <>
-      <p>Reach the victory-point target set in Game Settings. Tap your VP card to see where your points come from.</p>
+      <p>Reach the victory-point target set in New Game. Tap your VP card to see where your points come from.</p>
       <dl className="tutorial-score-guide">
         <dt>Settlement</dt><dd>1 point</dd>
         <dt>City</dt><dd>2 points total, including the settlement it replaces</dd>
@@ -89,7 +89,7 @@ const chapters: { title: string; content: ReactNode }[][] = [
   ],
   [
     { title: "Dry-Streak Bonus", content: <>
-      <p>When this rule is enabled, a streak of rolls without resources earns a resource of your choice. The streak length is set in Game Settings.</p>
+      <p>When this rule is enabled, a streak of rolls without resources earns a resource of your choice. The streak length is set in New Game.</p>
       <figure className="tutorial-example"><ul className="card-row" aria-label="Example bonus">
         <ResourceCardStack resource="grain" count={1} scoreboardTooltip={false} />
       </ul><figcaption>Example reward &middot; one grain</figcaption></figure>
@@ -99,16 +99,16 @@ const chapters: { title: string; content: ReactNode }[][] = [
       <TutorialBoardExample kind="port-city" />
       <p>An upgraded city at a general port lets you swap three matching resources for two.</p>
       <figure className="tutorial-example"><ul className="card-row" aria-label="Upgraded general port example">
-        <ResourceCardStack resource="brick" count={3} stack={false} scoreboardTooltip={false} />
+        <ResourceCardStack resource="brick" count={3} scoreboardTooltip={false} />
         <li aria-hidden="true">&rarr;</li>
-        <ResourceCardStack resource="grain" count={2} stack={false} scoreboardTooltip={false} />
+        <ResourceCardStack resource="grain" count={2} scoreboardTooltip={false} />
       </ul><figcaption>Example city trade at a general port</figcaption></figure>
       <p>If 2:2 city trades are enabled, a city at a specialized port can exchange two cards of that port's resource for two cards of other resources.</p>
     </> },
     { title: "Robber and dice options", content: <>
       <figure className="tutorial-example tutorial-robber"><RobberPawn /><figcaption>Friendly Robber</figcaption></figure>
       <p>Friendly Robber protects tiles bordering players with two or fewer public points. Balanced Dice draws from a shuffled set of 36 dice pairs before reshuffling.</p>
-      <p>Cheat Mode and Knights Mode are previews in Game Settings.</p>
+      <p>Cheat Mode and Knights Mode are previews in New Game.</p>
     </> },
   ],
 ];
@@ -137,6 +137,7 @@ export function TutorialBook() {
       <button ref={trigger} type="button" className="match-settings-trigger tutorial-trigger" aria-label="Tutorial book"
         title="Tutorial book" aria-haspopup="dialog" onClick={() => dialog.current?.showModal()}>
         <span className="tutorial-book-icon" aria-hidden="true" />
+        <span className="match-menu-label">Tutorial</span>
       </button>
       {dialogHost && createPortal(<dialog ref={dialog} className="tutorial-dialog" aria-labelledby={titleId}
         onCancel={(event) => event.stopPropagation()}>

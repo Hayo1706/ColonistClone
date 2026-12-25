@@ -4,7 +4,7 @@ import type { MatchAction, MatchCommand, MatchMessage, MatchSnapshot } from "../
 import type { MatchConnection, MatchConnectionOptions, OpenMatchConnection } from "./matchConnection";
 import { randomId } from "./randomId";
 import type { CardFlight } from "./feedback/cardArrivals";
-import type { Resource } from "../../../shared/board";
+import type { Card } from "../../../shared/cards";
 
 const firstRetryMs = 1_000;
 const maxRetryMs = 30_000;
@@ -25,6 +25,8 @@ export function useMatch(connection?: MatchConnectionOptions) {
   const [cardMovements, setCardMovements] = useState<CardFlight[]>([]);
   const [connected, setConnected] = useState(false);
   const [message, setMessage] = useState<string>();
+  // The server turned this player away, so there is no point in retrying.
+  const [refused, setRefused] = useState(false);
 
   useEffect(() => {
     setConnected(false);
@@ -33,6 +35,7 @@ export function useMatch(connection?: MatchConnectionOptions) {
     setNewRoll(undefined);
     setCardMovements([]);
     setMessage(undefined);
+    setRefused(false);
 
     if (!connection) return;
     let active = true;
@@ -100,11 +103,14 @@ export function useMatch(connection?: MatchConnectionOptions) {
         setConnected(false);
         setNewRoll(undefined);
         setCardMovements([]);
-        if (code === 1008) return;
+        if (code === 1008) {
+          setRefused(true);
+          return;
+        }
         const next = receivedSnapshot ? undefined : fallback;
-        setMessage((previous) => next ? "Trying the local HTTP connection?" : previous ?? (receivedSnapshot
-          ? "Match connection lost. Reconnecting?"
-          : "Could not open the match connection. Retrying?"));
+        setMessage((previous) => next ? "Trying the local HTTP connection…" : previous ?? (receivedSnapshot
+          ? "Match connection lost. Reconnecting…"
+          : "Could not open the match connection. Retrying…"));
         const delay = next ? 0 : retryDelay(failures);
         if (!next) failures += 1;
         retry = setTimeout(() => next ? connect(next) : connect(open, fallback), delay);
@@ -114,7 +120,7 @@ export function useMatch(connection?: MatchConnectionOptions) {
 
       joinTimeout = setTimeout(() => {
         if (!active || ended || receivedSnapshot) return;
-        setMessage("The match connection timed out. Retrying?");
+        setMessage("The match connection timed out. Retrying…");
         connectionRef.current?.close();
         handleClose(1011);
       }, 12_000);
@@ -133,7 +139,7 @@ export function useMatch(connection?: MatchConnectionOptions) {
   const consumeCardMovements = useCallback((revision: number) => {
     setCardMovements((pending) => pending.filter((update) => update.revision !== revision));
   }, []);
-  const landResourceCard = useCallback((revision: number, resource: Resource) => {
+  const landResourceCard = useCallback((revision: number, resource: Card) => {
     setCardMovements((pending) => pending.map((update) => update.revision === revision
       ? { ...update, landed: { ...update.landed, [resource]: (update.landed?.[resource] ?? 0) + 1 } }
       : update));
@@ -176,7 +182,7 @@ export function useMatch(connection?: MatchConnectionOptions) {
       if (action.reply === "confirm" && (!action.partnerId || !replyTargets.confirmPlayerIds.includes(action.partnerId))) return false;
       if (action.reply === "accept") {
         const offer = snapshot.tradeOffers?.find(({ id }) => id === action.offerId);
-        if (!offer || (offer.expiresAt !== undefined && now >= offer.expiresAt) ||
+        if (!offer || now >= offer.expiresAt ||
             !canAcceptTrade(offer, snapshot.yourId, snapshot.hand.resources)) return false;
       }
     } else if (!preparesNextGame && !actions?.[action.type]) {
@@ -189,7 +195,7 @@ export function useMatch(connection?: MatchConnectionOptions) {
   }
 
   return {
-    snapshot, newRoll, cardMovements, consumeCardMovements, landResourceCard, connected, message, canAct, canEndTurn, canRoll,
+    snapshot, newRoll, cardMovements, consumeCardMovements, landResourceCard, connected, message, refused, canAct, canEndTurn, canRoll,
     canDiscard, canMoveRobber, canChooseDevelopment, canChooseResources, canStartTrade, developmentAvailability, act,
   };
 }

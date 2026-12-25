@@ -2,15 +2,16 @@
   "name": "Five Isles",
   "description": "Five islands close together, each with its own resource. Start on any of them and trade or sail for the rest.",
   "startIslands": [0, 1, 2, 3, 4],
-  "rows": [
-    {"startQ": 0, "tiles": [null, "sea", "sea", "sea", null, null, null, "sea", "sea", "sea"]},
-    {"startQ": 0, "tiles": ["sea", {"resource": "ore", "island": 1, "bonusPoints": 2}, {"resource": "ore", "island": 1, "bonusPoints": 2}, "sea", "sea", "sea", "pirate", {"resource": "wool", "island": 2, "bonusPoints": 2}, {"resource": "wool", "island": 2, "bonusPoints": 2}, "sea"]},
-    {"startQ": -1, "tiles": [null, "sea", {"resource": "ore", "island": 1, "bonusPoints": 2}, "sea", "sea", {"resource": "grain", "island": 0, "bonusPoints": 2}, {"resource": "grain", "island": 0, "bonusPoints": 2}, "sea", {"resource": "wool", "island": 2, "bonusPoints": 2}, {"resource": "wool", "island": 2, "bonusPoints": 2}, "sea"]},
-    {"startQ": -1, "tiles": ["sea", {"resource": "ore", "island": 1, "bonusPoints": 2}, {"resource": "ore", "island": 1, "bonusPoints": 2}, "sea", {"resource": "grain", "island": 0, "bonusPoints": 2}, {"resource": "grain", "island": 0, "bonusPoints": 2}, {"resource": "grain", "island": 0, "bonusPoints": 2}, "sea", {"resource": "wool", "island": 2, "bonusPoints": 2}, "sea"]},
-    {"startQ": -2, "tiles": [null, "sea", "sea", "sea", "sea", {"resource": "desert", "island": 0, "bonusPoints": 2}, {"resource": "grain", "island": 0, "bonusPoints": 2}, "sea", "sea", "sea"]},
-    {"startQ": -2, "tiles": [null, "sea", {"resource": "lumber", "island": 3, "bonusPoints": 2}, "sea", "sea", "sea", "sea", "sea", "sea"]},
-    {"startQ": -3, "tiles": [null, null, "sea", {"resource": "lumber", "island": 3, "bonusPoints": 2}, {"resource": "lumber", "island": 3, "bonusPoints": 2}, "sea", "sea", {"resource": "brick", "island": 4, "bonusPoints": 2}, {"resource": "brick", "island": 4, "bonusPoints": 2}, "sea"]},
-    {"startQ": -3, "tiles": [null, null, "sea", {"resource": "lumber", "island": 3, "bonusPoints": 2}, {"resource": "lumber", "island": 3, "bonusPoints": 2}, "sea", {"resource": "brick", "island": 4, "bonusPoints": 2}, {"resource": "brick", "island": 4, "bonusPoints": 2}, {"resource": "brick", "island": 4, "bonusPoints": 2}, "sea"]},
-    {"startQ": -4, "tiles": [null, null, null, "sea", "sea", "sea", "sea", "sea", "sea", "sea"]}
+  "islandPoints": {"0": 2, "1": 2, "2": 2, "3": 2, "4": 2},
+  "map": [
+    ["",         "sea",      "sea",      "sea",      "",         "",         "",         "sea",      "sea",      "sea",      ""],
+          ["sea",      "ore 1",    "ore 1",    "sea",      "sea",      "sea",      "pirate",   "wool 2",   "wool 2",   "sea",      ""],
+    ["",         "sea",      "ore 1",    "sea",      "sea",      "grain",    "grain",    "sea",      "wool 2",   "wool 2",   "sea"],
+          ["sea",      "ore 1",    "ore 1",    "sea",      "grain",    "grain",    "grain",    "sea",      "wool 2",   "sea",      ""],
+    ["",         "sea",      "sea",      "sea",      "sea",      "desert",   "grain",    "sea",      "sea",      "sea",      ""],
+          ["",         "sea",      "lumber 3", "sea",      "sea",      "sea",      "sea",      "sea",      "sea",      "",         ""],
+    ["",         "",         "sea",      "lumber 3", "lumber 3", "sea",      "sea",      "brick 4",  "brick 4",  "sea",      ""],
+          ["",         "",         "sea",      "lumber 3", "lumber 3", "sea",      "brick 4",  "brick 4",  "brick 4",  "sea",      ""],
+    ["",         "",         "",         "sea",      "sea",      "sea",      "sea",      "sea",      "sea",      "sea",      ""]
   ]
 }

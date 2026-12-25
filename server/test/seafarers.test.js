@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import legacy from "./fixtures/legacy-match.json";
+import savedMatch from "./fixtures/match.json";
 import { createBoard } from "../src/board/createBoard";
+import { layoutCells } from "../src/board/boardLayout";
 import { findBoardLayout } from "../src/board/findBoardLayout";
 import { expansions } from "../../shared/expansions";
 import { boardGraph, tileVertices } from "../../shared/boardGraph";
@@ -19,7 +20,7 @@ import { randomTesting } from "../src/game/random";
 const now = 1000;
 
 function seafarersMatch({ mapId = "scattered-isles", buildings = [], ships = [], roads = [], hands } = {}) {
-  const state = structuredClone(legacy);
+  const state = structuredClone(savedMatch);
   state.settings = { ...state.settings, expansionId: "seafarers", mapId };
   state.board = createBoard(findBoardLayout(mapId), () => 0.5);
   state.robber = null;
@@ -94,23 +95,63 @@ test("maps tag islands with ids and bonus points and place the pirate at sea", (
   assert.deepEqual(isles.islands.map(({ id, bonusPoints, tiles }) => [id, bonusPoints, tiles.length]), [
     [0, 0, 19], [1, 2, 3], [2, 2, 3], [3, 2, 4],
   ]);
-  assert.deepEqual(isles.pirate, { q: 5, r: 2 });
+  assert.deepEqual(isles.pirate, { q: 6, r: 2 });
 
   // Untagged land is the main island, and the pirate cell alone does not limit the sea.
-  const small = { tiles: [[{ type: "land" }, { type: "land" }, { type: "pirate" }], [{ type: "land", island: 1, bonusPoints: 3 }]] };
+  const small = { islandPoints: { 1: 3 }, map: [["random", "random", "pirate", ""], ["random 1", "", "", ""]] };
   assert.throws(() => createBoard(small), /Neighbouring land tiles need the same island/);
-  small.tiles[1].unshift(null, null, null);
+  small.map[1] = ["", "", "", "random 1"];
   const board = createBoard(small);
   assert.deepEqual(board.islands.map(({ id, bonusPoints }) => [id, bonusPoints]), [[0, 0], [1, 3]]);
   assert.ok(seaGeometry(board).sea.length > 1);
 
   const layout = structuredClone(findBoardLayout("scattered-isles"));
-  layout.rows[1].tiles[7].bonusPoints = 3;
-  assert.throws(() => createBoard(layout), /Island 1 has two bonusPoints values/);
-  layout.rows[1].tiles[7] = { resource: "random", island: -1 };
-  assert.throws(() => createBoard(layout), /island must be a whole number/);
-  layout.rows[1].tiles[7] = "pirate";
+  assert.throws(() => createBoard({ ...layout, islandPoints: { 7: 2 } }), /islandPoints names a missing island: 7/);
+  assert.throws(() => createBoard({ ...layout, islandPoints: { 1: -1 } }), /islandPoints must be whole numbers/);
+  layout.map[1][0] = "pirate";
   assert.throws(() => createBoard(layout), /only one pirate/);
+});
+
+test("maps write each hex as words and report the row of a mistake", () => {
+  const cells = layoutCells({ map: [
+    ["fog", "fog ore 1 roll 6", "random 2"],
+    ["grain roll 8", "port", "any port"],
+    ["", "lumber port", "sea"],
+  ] });
+  assert.deepEqual(cells, [
+    { type: "land", terrain: undefined, fog: true, groups: [], island: 0, number: undefined, q: 0, r: 0 },
+    { type: "land", terrain: "ore", fog: true, groups: [], island: 1, number: 6, q: 1, r: 0 },
+    { type: "land", terrain: undefined, fog: false, groups: [], island: 2, number: undefined, q: 2, r: 0 },
+    { type: "land", terrain: "grain", fog: false, groups: [], island: 0, number: 8, q: 0, r: 1 },
+    { type: "port", q: 1, r: 1 },
+    { type: "port", resource: "any", q: 2, r: 1 },
+    { type: "port", resource: "lumber", q: 0, r: 2 },
+    { type: "sea", q: 1, r: 2 },
+  ]);
+  const [grouped] = layoutCells({ groupMinimum: { hills: {}, coast: {} }, map: [["fog ore hills coast 1 roll 6"]] });
+  assert.deepEqual(grouped, { type: "land", terrain: "ore", fog: true, groups: ["hills", "coast"], island: 1, number: 6, q: 0, r: 0 });
+  assert.throws(() => layoutCells({ groupMinimum: { ore: {} }, map: [["ore"]] }), /A group needs one lowercase word/);
+  assert.throws(() => layoutCells({ map: [["sea", "ore"], ["sea"]] }), /Map row 2 has 1 hexes, but row 1 has 2/);
+  for (const hex of ["oer", "gold port", "grain roll 7", "desert roll 6", "ore 1 2", " ore", "random hills"]) {
+    assert.throws(() => layoutCells({ map: [["sea", "sea"], ["sea", hex]] }), new RegExp(`Unknown hex "${hex}" in map row 2, column 2`));
+  }
+});
+
+test("groupMinimum places its terrain in the named tiles and keeps them from becoming hidden sea", () => {
+  const map = [["random", "random hills", "fog hills", "fog", "random", "pirate"]];
+  for (let seed = 0; seed < 20; seed += 1) {
+    const { tiles } = createBoard({ groupMinimum: { hills: { gold: 1, ore: 1 } }, fogSea: 1, map });
+    assert.deepEqual(tiles.slice(1, 3).map(({ terrain }) => terrain).sort(), ["gold", "ore"]);
+    assert.ok(tiles[3].sea);
+  }
+});
+
+test("fogMinimum places its terrain under the fog", () => {
+  const map = [["random", "random", "random", "fog", "fog", "pirate"]];
+  for (let seed = 0; seed < 20; seed += 1) {
+    const { tiles } = createBoard({ fogMinimum: { gold: 1 }, map });
+    assert.equal(tiles.filter(({ terrain, fogged }) => fogged && terrain === "gold").length, 1);
+  }
 });
 
 test("Seafarers settings normalize and standard games have no ships", () => {
@@ -121,9 +162,9 @@ test("Seafarers settings normalize and standard games have no ships", () => {
   assert.equal(standard.ships, undefined);
   const seafarers = createMatch(createBoard(findBoardLayout("twin-peaks")), settings);
   assert.deepEqual(seafarers.ships, []);
-  assert.deepEqual(seafarers.pirate, { q: 5, r: 2 });
+  assert.deepEqual(seafarers.pirate, { q: 6, r: 2 });
 
-  const classic = structuredClone(legacy);
+  const classic = structuredClone(savedMatch);
   const snapshot = view(classic);
   assert.deepEqual(snapshot.options.ship, []);
   assert.equal(snapshot.supply.ship, 0);
@@ -269,6 +310,29 @@ test("the pirate also robs a player whose settlement touches its hex, like the r
   assert.deepEqual(state.pirate, water);
 });
 
+test("a robber with several victims names its hex and waits for the active player's pick", (t) => {
+  const state = seafarersMatch({ hands: Object.fromEntries(["a", "b", "c"].map((id) => [id, { resources: { brick: 2 }, development: {} }])) });
+  state.players.push({ ...state.players[1], id: "c", name: "C" });
+  const [land] = state.board.tiles.filter(({ fogged }) => !fogged);
+  const corners = tileVertices(land);
+  state.buildings = [
+    { ownerId: "b", vertex: corners[0].id, kind: "settlement" },
+    { ownerId: "c", vertex: corners[2].id, kind: "city" },
+  ];
+  state.robberPhase = { rollId: state.revision, discards: {}, discardDeadline: null };
+  const tile = { q: land.q, r: land.r };
+  assert.ok(act(state, "a", { type: "moveRobber", target: tile }));
+  assert.deepEqual(view(state).robberStep, { type: "victim", tile, playerIds: ["b", "c"] });
+  assert.equal(view(state).allowedActions.chooseRobberVictim, true);
+  assert.deepEqual(view(state, "b").robberStep, { type: "victim", tile, playerIds: [] });
+  assert.equal(act(state, "a", { type: "chooseRobberVictim", playerId: "a" }), false);
+  randomTesting.source = () => 0;
+  t.after(() => { delete randomTesting.source; });
+  assert.deepEqual(act(state, "a", { type: "chooseRobberVictim", playerId: "c" }).theft,
+    { fromPlayerId: "c", toPlayerId: "a", resource: "brick" });
+  assert.equal(state.robberPhase, null);
+});
+
 test("the trade route joins roads and ships only at the player's own buildings", () => {
   const board = createBoard(findBoardLayout("scattered-isles"), () => 0.5);
   const { edges: landEdges } = boardGraph(board);
@@ -296,12 +360,11 @@ test("maps can pick their starting islands, split an island with a desert, and h
   assert.throws(() => createBoard({ ...findBoardLayout("five-isles"), startIslands: [7] }), /missing island: 7/);
 
   // Desert borders: corners between a desert border and the far side belong to the far side.
-  const far = { resource: "grain", island: 1, bonusPoints: 2 };
-  const ridgeLayout = { rows: [
-    { startQ: 0, tiles: ["sea", "sea", "sea", "sea", "sea", "sea"] },
-    { startQ: -1, tiles: ["sea", "lumber", "brick", "desert", far, far, "sea"] },
-    { startQ: -1, tiles: ["sea", "wool", "ore", "desert", far, "sea", "pirate"] },
-    { startQ: -2, tiles: ["sea", "sea", "sea", "sea", "sea", "sea", "sea"] },
+  const ridgeLayout = { islandPoints: { 1: 2 }, map: [
+    ["", "sea", "sea", "sea", "sea", "sea", "sea"],
+    ["sea", "lumber", "brick", "desert", "grain 1", "grain 1", "sea"],
+    ["", "sea", "wool", "ore", "desert", "grain 1", "pirate"],
+    ["sea", "sea", "sea", "sea", "sea", "sea", "sea"],
   ] };
   const ridge = seafarersMatch();
   ridge.board = createBoard(ridgeLayout, () => 0.5);
@@ -322,19 +385,18 @@ test("maps can pick their starting islands, split an island with a desert, and h
   ridge.homeIslands = { a: [0] };
   ridge.buildings = [{ ownerId: "a", vertex: crossing, kind: "settlement" }];
   assert.equal(scoreBreakdown(ridge, "a", false).islands, 2);
-  ridgeLayout.rows[1].tiles[3] = "random";
+  ridgeLayout.map[1][3] = "random";
   assert.throws(() => createBoard(ridgeLayout), /Neighbouring land tiles need the same island/);
 
   // Hidden sea: some fogged hexes hide open sea, which nobody can tell until it is revealed.
   const fogLayout = {
-    rows: [
-      { startQ: 0, tiles: ["sea", "sea", "sea", "sea", "sea", "sea"] },
-      { startQ: -1, tiles: ["sea", "random", "random", "sea", "random", "random", "sea"] },
-      { startQ: -1, tiles: ["sea", "random", "random", "sea", "random", "random", "pirate"] },
-      { startQ: -2, tiles: ["sea", "sea", "sea", "sea", "sea", "sea", "sea"] },
-    ],
-    fog: [{ q: 3, r: 1 }, { q: 4, r: 1 }, { q: 3, r: 2 }, { q: 4, r: 2 }],
     fogSea: 2,
+    map: [
+      ["", "sea", "sea", "sea", "sea", "sea", "sea"],
+      ["sea", "random", "random", "sea", "fog", "fog", "sea"],
+      ["", "sea", "random", "random", "sea", "fog", "fog"],
+      ["sea", "sea", "sea", "sea", "sea", "sea", "pirate"],
+    ],
   };
   const fog = seafarersMatch();
   fog.board = createBoard(fogLayout, () => 0.5);
@@ -349,10 +411,9 @@ test("maps can pick their starting islands, split an island with a desert, and h
   assert.ok(fog.board.islands.every(({ tiles }) => !tiles.some(({ q, r }) => q === target.q && r === target.r)));
 
   // A cell can fix its number, which comes out of the random mix.
-  const fixed = { tiles: [[{ type: "land", resource: "grain", number: 6 }, { type: "land" }, { type: "land" }, { type: "pirate" }]] };
+  const fixed = { map: [["grain roll 6", "random", "random", "pirate"]] };
   for (let seed = 0; seed < 20; seed += 1) {
     const board = createBoard(fixed);
     assert.deepEqual([board.tiles[0].terrain, board.tiles[0].productionNumber], ["grain", 6]);
   }
-  assert.throws(() => createBoard({ tiles: [[{ type: "land", number: 7 }, { type: "pirate" }]] }), /production number/);
 });

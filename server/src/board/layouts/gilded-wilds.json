@@ -2,73 +2,14 @@
   "name": "Gilded Wilds",
   "description": "A ring of land circles a fog-covered heart where gold waits to be found, with ports around the outer coast.",
   "randomDeserts": 1,
-  "labelModifiers": {
-    "interior": {
-      "minimum": {
-        "gold": 1
-      }
-    }
-  },
-  "tiles": [
-    [
-      null,
-      null,
-      {"type": "ship"},
-      {"type": "land"},
-      {"type": "land"},
-      {"type": "ship"}
-    ],
-    [
-      null,
-      {"type": "land"},
-      {"type": "land"},
-      {"type": "land"},
-      {"type": "land"},
-      {"type": "land"},
-      {"q": 6, "r": 1, "type": "pirate"}
-    ],
-    [
-      null,
-      {"type": "land"},
-      {"type": "land"},
-      {"type": "land", "fog": true, "labels": ["interior"]},
-      {"type": "land", "fog": true, "labels": ["interior"]},
-      {"type": "land"},
-      {"type": "land"}
-    ],
-    [
-      {"type": "ship"},
-      {"type": "land"},
-      {"type": "land", "fog": true, "labels": ["interior"]},
-      {"type": "land", "fog": true, "labels": ["interior"]},
-      {"type": "land", "fog": true, "labels": ["interior"]},
-      {"type": "land"},
-      {"type": "ship"}
-    ],
-    [
-      null,
-      {"type": "land"},
-      {"type": "land"},
-      {"type": "land", "fog": true, "labels": ["interior"]},
-      {"type": "land", "fog": true, "labels": ["interior"]},
-      {"type": "land"},
-      {"type": "land"}
-    ],
-    [
-      null,
-      {"type": "land"},
-      {"type": "land"},
-      {"type": "land"},
-      {"type": "land"},
-      {"type": "land"}
-    ],
-    [
-      null,
-      null,
-      {"type": "ship"},
-      {"type": "land"},
-      {"type": "land"},
-      {"type": "ship"}
-    ]
+  "fogMinimum": {"gold": 1},
+  "map": [
+    ["",       "",       "port",   "random", "random", "port",   ""],
+         ["",       "random", "random", "random", "random", "random", "pirate"],
+    ["",       "random", "random", "fog",    "fog",    "random", "random"],
+         ["port",   "random", "fog",    "fog",    "fog",    "random", "port"],
+    ["",       "random", "random", "fog",    "fog",    "random", "random"],
+         ["",       "random", "random", "random", "random", "random", ""],
+    ["",       "",       "port",   "random", "random", "port",   ""]
   ]
 }

@@ -1,17 +1,17 @@
-import { resources, type Resource } from "../../../../shared/board";
-import { terrainIconUrls } from "../../board/rendering/tileArtwork";
+import { cardKinds, type Card } from "../../../../shared/cards";
+import { cardIconUrls } from "./cardArtwork";
 import { CardStack, type CardStackProps } from "./CardStack";
 
 type ResourceCardStackProps = Omit<CardStackProps, "label" | "color" | "children"> & {
-  resource: Resource;
+  resource: Card;
   iconAlt?: string;
 };
 
 export function ResourceCardStack({ resource, iconAlt = "", ...props }: ResourceCardStackProps) {
-  const { label, color } = resources[resource];
+  const { label, color } = cardKinds[resource];
   return (
     <CardStack scoreboardTooltip {...props} label={label} color={color}>
-      <img src={terrainIconUrls[resource]} alt={iconAlt} />
+      <img src={cardIconUrls[resource]} alt={iconAlt} />
     </CardStack>
   );
 }

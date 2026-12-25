@@ -1,11 +1,12 @@
-import { resourceTypes, type Resource } from "../../../../shared/board";
-import { isMatchBot, resourceCount, tradeResponseMs, type ResourceCounts } from "../../../../shared/match";
+import { resourceTypes } from "../../../../shared/board";
+import { cardTypes, type Card } from "../../../../shared/cards";
+import { isMatchBot, resourceCount, tradeResponseMs, type CardCounts } from "../../../../shared/match";
 import { canAcceptTrade, isTradeRecipient } from "../../../../shared/trading";
 import { buildOptions, placementOptions, type BuildChoices } from "../building";
 import { developmentAvailabilityFor, developmentStepFor } from "../development";
 import type { MatchPolicy } from "../matchPolicy";
 import { botDraw } from "../random";
-import { resourceBank } from "../resources/resourceBank";
+import { resourceBank, resourcesIn } from "../resources/resourceBank";
 import { resourceChoiceFor } from "../resources/resourceChoice";
 import { robberStepFor } from "../robber";
 import { shipMoveOptions } from "../seafarers/ships";
@@ -52,6 +53,15 @@ export function playtestBotAction(policy: MatchPolicy, state: MatchState, now: n
     return { playerId, action: { type: "chooseDevelopmentPurchase", card } };
   }
 
+  const question = state.modeChoices?.[0];
+  if (question) {
+    const playerId = question.waiting.find(controls);
+    const handler = policy.hooks.choices[question.kind];
+    // A person still has to answer. Play stays paused until they do or run out of time.
+    if (!playerId || !handler || now >= (question.deadline ?? Infinity)) return;
+    return { playerId, action: { type: "answerChoice", id: question.id, answer: handler.automatic(state, playerId, question, random) } };
+  }
+
   const bank = resourceBank(state);
   const activeId = state.players[state.activeSeat]?.id;
   for (const { id } of state.players) {
@@ -59,7 +69,7 @@ export function playtestBotAction(policy: MatchPolicy, state: MatchState, now: n
     const discard = robberStepFor(state, id);
     const choice = resourceChoiceFor(state, id, bank);
     const offer = state.tradeOffers.find((offer) => isTradeRecipient(offer, id) && !offer.responses[id] &&
-      (offer.expiresAt === undefined || now < offer.expiresAt));
+      now < offer.expiresAt);
     const discarding = discard?.type === "discard" && discard.required > 0 && now < discard.deadline;
     if (!discarding && !(choice?.required && now < choice.deadline) && !offer) continue;
     const ctx = contextFor(id);
@@ -69,7 +79,7 @@ export function playtestBotAction(policy: MatchPolicy, state: MatchState, now: n
       return { playerId: id, action: { type: "discard", rollId: discard.rollId, cards } };
     }
     if (choice?.required && now < choice.deadline) {
-      const cards = ctx.profile.random ? randomCards(ctx, bank, choice.required) : chooseTakenCards(ctx, wants, choice.required, bank);
+      const cards = ctx.profile.random ? randomCards(ctx, resourcesIn(bank), choice.required) : chooseTakenCards(ctx, wants, choice.required, resourcesIn(bank));
       return { playerId: id, action: { type: "chooseResources", id: choice.id, cards } };
     }
     if (offer) {
@@ -89,7 +99,7 @@ export function playtestBotAction(policy: MatchPolicy, state: MatchState, now: n
   if (development?.type === "choose") {
     const wants = ctx.profile.random ? wantsFor([]) : wantsFor(plansFor(ctx));
     const cards = development.card === "harvest"
-      ? (ctx.profile.random ? randomCards(ctx, bank, development.required) : chooseTakenCards(ctx, wants, development.required, bank))
+      ? (ctx.profile.random ? randomCards(ctx, resourcesIn(bank), development.required) : chooseTakenCards(ctx, wants, development.required, resourcesIn(bank)))
       : { [(ctx.profile.random ? resourceTypes[Math.floor(random() * resourceTypes.length)] : takeAllChoice(ctx, wants)?.type) ?? resourceTypes[0]]: 1 };
     return { playerId, action: { type: "chooseDevelopment", cards } };
   }
@@ -119,12 +129,12 @@ export function playtestBotAction(policy: MatchPolicy, state: MatchState, now: n
   return { playerId, action: turnAction(ctx, build, now) };
 }
 
-function randomCards(ctx: BotContext, available: ResourceCounts, count: number) {
+function randomCards(ctx: BotContext, available: CardCounts, count: number) {
   const remaining = { ...available };
-  const cards: ResourceCounts = {};
+  const cards: CardCounts = {};
   for (let i = 0; i < count; i += 1) {
-    const options = resourceTypes.filter((type) => (remaining[type] ?? 0) > 0);
-    const type: Resource | undefined = options[Math.floor(ctx.random() * options.length)];
+    const options = cardTypes.filter((type) => (remaining[type] ?? 0) > 0);
+    const type: Card | undefined = options[Math.floor(ctx.random() * options.length)];
     if (!type) break;
     remaining[type] = (remaining[type] ?? 0) - 1;
     cards[type] = (cards[type] ?? 0) + 1;

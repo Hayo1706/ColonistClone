@@ -1,5 +1,5 @@
-import { resourceTypes, type Resource } from "../../../../shared/board";
-import { resourceCount, type ResourceCounts, type TradeOffer } from "../../../../shared/match";
+import { cardTypes, type Card } from "../../../../shared/cards";
+import { resourceCount, type CardCounts, type TradeOffer } from "../../../../shared/match";
 import { canAcceptTrade, canOfferTrade, canTradeWithBank, isTradeResponder } from "../../../../shared/trading";
 import { canOpenTradeOffer } from "../trading";
 import { bestBy, cardTotal, missingCards, type BotContext } from "./botContext";
@@ -11,17 +11,17 @@ type Wants = ReturnType<typeof wantsFor>;
 // A bank or harbor trade that brings the bot closer to paying cost, spending only cards that neither cost
 // nor keep uses. With complete set, only a trade that leaves the cost payable (now or after more trades)
 // is offered.
-export function bankTradeToward(ctx: BotContext, cost: ResourceCounts, complete: boolean, keep = cost): BotAction | undefined {
+export function bankTradeToward(ctx: BotContext, cost: CardCounts, complete: boolean, keep = cost): BotAction | undefined {
   const { hand, bank } = ctx;
   const { rates } = ctx.rules.bankTerms(ctx.policy.ports);
-  const needed = resourceTypes.filter((type) => (hand[type] ?? 0) < (cost[type] ?? 0) && bank[type] > 0);
-  const trades = needed.flatMap((receiveType) => resourceTypes.flatMap((giveType) => rates[giveType].flatMap((rate) => {
+  const needed = cardTypes.filter((type) => (hand[type] ?? 0) < (cost[type] ?? 0) && bank[type] > 0);
+  const trades = needed.flatMap((receiveType) => cardTypes.flatMap((giveType) => rates[giveType].flatMap((rate) => {
     const spare = (hand[giveType] ?? 0) - Math.max(cost[giveType] ?? 0, keep[giveType] ?? 0);
     if (giveType === receiveType || spare < rate.give || bank[receiveType] < rate.receive) return [];
     const give = { [giveType]: rate.give };
     const receive = { [receiveType]: rate.receive };
     if (!canTradeWithBank(hand, give, receive, bank, rates)) return [];
-    const after: ResourceCounts = { ...hand, [giveType]: (hand[giveType] ?? 0) - rate.give,
+    const after: CardCounts = { ...hand, [giveType]: (hand[giveType] ?? 0) - rate.give,
       [receiveType]: (hand[receiveType] ?? 0) + rate.receive };
     if (complete && cardsToCollect(ctx, cost, after) > 0) return [];
     // Prefer cheap rates and giving away the resource the bot has most of and needs least.
@@ -37,14 +37,14 @@ export function bankTradeDown(ctx: BotContext, wants: Wants): BotAction | undefi
   const { hand, bank } = ctx;
   const { rates } = ctx.rules.bankTerms(ctx.policy.ports);
   const giveType = bestBy({ ...ctx, profile: { ...ctx.profile, noise: 0 } },
-    resourceTypes.filter((type) => (hand[type] ?? 0) - (wants.now[type] ?? 0) >= bankRate(ctx, type)),
+    cardTypes.filter((type) => (hand[type] ?? 0) - (wants.now[type] ?? 0) >= bankRate(ctx, type)),
     (type) => (hand[type] ?? 0) - (wants.goal[type] ?? 0));
   if (!giveType) return;
   const rate = [...rates[giveType]].sort((a, b) => a.give / a.receive - b.give / b.receive)
     .find(({ give }) => (hand[giveType] ?? 0) >= give);
   if (!rate || rate.receive >= rate.give) return;
   const receiveType = bestBy({ ...ctx, profile: { ...ctx.profile, noise: 0 } },
-    resourceTypes.filter((type) => type !== giveType && bank[type] >= rate.receive),
+    cardTypes.filter((type) => type !== giveType && bank[type] >= rate.receive),
     (type) => Math.max(0, (wants.goal[type] ?? 0) - (hand[type] ?? 0)) * 3 + ctx.scarcity[type] - (hand[type] ?? 0) * 0.3);
   if (!receiveType) return;
   const give = { [giveType]: rate.give };
@@ -53,23 +53,23 @@ export function bankTradeDown(ctx: BotContext, wants: Wants): BotAction | undefi
 }
 
 // What one card of a resource is worth to the bot, given how many it would hold before this card.
-function cardWorth(ctx: BotContext, wants: Wants, type: Resource, held: number) {
+function cardWorth(ctx: BotContext, wants: Wants, type: Card, held: number) {
   if (held < (wants.now[type] ?? 0)) return 3;
   if (held < (wants.goal[type] ?? 0)) return 2.2;
   if (held < (wants.next[type] ?? 0)) return 1.4;
   return 0.4 + ctx.scarcity[type] * 0.25;
 }
 
-function tradeGain(ctx: BotContext, wants: Wants, give: ResourceCounts, receive: ResourceCounts) {
+function tradeGain(ctx: BotContext, wants: Wants, give: CardCounts, receive: CardCounts) {
   let gain = 0;
-  const held: ResourceCounts = { ...ctx.hand };
-  for (const type of resourceTypes) {
+  const held: CardCounts = { ...ctx.hand };
+  for (const type of cardTypes) {
     for (let i = 0; i < (give[type] ?? 0); i += 1) {
       held[type] = (held[type] ?? 0) - 1;
       gain -= cardWorth(ctx, wants, type, held[type]!);
     }
   }
-  for (const type of resourceTypes) {
+  for (const type of cardTypes) {
     for (let i = 0; i < (receive[type] ?? 0); i += 1) {
       gain += cardWorth(ctx, wants, type, held[type] ?? 0);
       held[type] = (held[type] ?? 0) + 1;
@@ -101,9 +101,9 @@ export function tradeOffer(ctx: BotContext, wants: Wants): BotAction | undefined
   const others = state.players.filter(({ id }) => id !== playerId && !nearWin(ctx, id) &&
     resourceCount(state.hands[id].resources) > 0);
   if (!others.length) return;
-  const receiveType = resourceTypes.find((type) => (hand[type] ?? 0) < (wants.now[type] ?? 0));
+  const receiveType = cardTypes.find((type) => (hand[type] ?? 0) < (wants.now[type] ?? 0));
   const giveType = bestBy({ ...ctx, profile: { ...ctx.profile, noise: 0 } },
-    resourceTypes.filter((type) => type !== receiveType && (hand[type] ?? 0) > Math.max(wants.now[type] ?? 0, wants.goal[type] ?? 0)),
+    cardTypes.filter((type) => type !== receiveType && (hand[type] ?? 0) > Math.max(wants.now[type] ?? 0, wants.goal[type] ?? 0)),
     (type) => (hand[type] ?? 0) - (wants.goal[type] ?? 0) - ctx.scarcity[type] * 0.5);
   if (!receiveType || !giveType) return;
   const spare = (hand[giveType] ?? 0) - (wants.goal[giveType] ?? 0);
@@ -122,15 +122,15 @@ export function settleOwnOffers(ctx: BotContext, now: number, tradeResponseMs: n
   for (const offer of state.tradeOffers) {
     if (offer.fromPlayerId !== playerId) continue;
     const partners = state.players.filter(({ id }) => offer.responses[id] === "accepted" &&
-      cardTotal(offer.receive) > 0 && resourceTypes.every((type) => (state.hands[id].resources[type] ?? 0) >= (offer.receive[type] ?? 0)));
-    const coverable = resourceTypes.every((type) => (hand[type] ?? 0) >= (offer.give[type] ?? 0));
+      cardTotal(offer.receive) > 0 && cardTypes.every((type) => (state.hands[id].resources[type] ?? 0) >= (offer.receive[type] ?? 0)));
+    const coverable = cardTypes.every((type) => (hand[type] ?? 0) >= (offer.give[type] ?? 0));
     const partner = coverable ? bestBy({ ...ctx, profile: { ...ctx.profile, noise: 0 } }, partners,
       ({ id }) => -ctx.pointsOf(id)) : undefined;
     if (partner) return { action: { type: "replyTrade", offerId: offer.id, reply: "confirm", partnerId: partner.id } as const };
     const withdraw = { type: "replyTrade", offerId: offer.id, reply: "decline" } as const;
     const waiting = coverable && state.players.some(({ id }) => isTradeResponder(offer, id) && !offer.responses[id]);
     if (!waiting) return { action: withdraw };
-    const openedAt = (offer.expiresAt ?? now) - tradeResponseMs;
+    const openedAt = offer.expiresAt - tradeResponseMs;
     return { action: withdraw, waitUntil: Math.max(now, openedAt + offerPatienceMs) };
   }
 }

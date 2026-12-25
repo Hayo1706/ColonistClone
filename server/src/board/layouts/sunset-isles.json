@@ -1,27 +1,16 @@
 {
   "name": "Sunset Isles",
   "description": "A classic home island with a brick islet, a long island and a gold islet off its west and south coasts.",
-  "rows": [
-    {"startQ": 0, "tiles": []},
-    {"startQ": 0, "tiles": [null, null, "sea", "sea", "sea", "sea", "sea", "sea"]},
-    {"startQ": -1, "tiles": [null, null, "sea", {"resource": "brick", "island": 1, "bonusPoints": 2}, "sea", "desert", "random", "random", "sea"]},
-    {"startQ": -1, "tiles": [null, "sea", {"resource": "brick", "island": 1, "bonusPoints": 2}, "sea", "random", "random", "random", "random", "sea"]},
-    {"startQ": -2, "tiles": [null, null, "sea", "sea", "random", "random", "random", "random", "random", "sea"]},
-    {"startQ": -2, "tiles": [null, "pirate", {"resource": "random", "island": 2, "bonusPoints": 2}, "sea", "random", "random", "random", "random", "sea"]},
-    {"startQ": -3, "tiles": [null, null, "sea", {"resource": "random", "island": 2, "bonusPoints": 2}, "sea", "random", "random", "random", "sea"]},
-    {"startQ": -3, "tiles": [null, "sea", {"resource": "random", "island": 2, "bonusPoints": 2}, {"resource": "gold", "island": 2, "bonusPoints": 2}, "sea", "sea", "sea", "sea"]},
-    {"startQ": -4, "tiles": [null, null, "sea", "sea", {"resource": "random", "island": 2, "bonusPoints": 2}, "sea", {"resource": "random", "island": 3, "bonusPoints": 2}, {"resource": "gold", "island": 3, "bonusPoints": 2}, "sea"]},
-    {"startQ": -4, "tiles": [null, null, null, "sea", "sea", "sea", "sea", "sea"]}
-  ],
-  "boats": [
-    {"q": 5, "r": 1},
-    {"q": 7, "r": 1},
-    {"q": 3, "r": 2},
-    {"q": 7, "r": 3},
-    {"q": 1, "r": 4},
-    {"q": 6, "r": 5},
-    {"q": 1, "r": 6},
-    {"q": 2, "r": 7},
-    {"q": 4, "r": 7}
+  "islandPoints": {"1": 2, "2": 2, "3": 2},
+  "map": [
+    ["",         "sea",      "sea",      "sea",      "port",     "sea",      "port",     ""],
+          ["sea",      "brick 1",  "port",     "desert",   "random",   "random",   "sea",      ""],
+    ["sea",      "brick 1",  "sea",      "random",   "random",   "random",   "random",   "port"],
+          ["sea",      "port",     "random",   "random",   "random",   "random",   "random",   "sea"],
+    ["pirate",   "random 2", "sea",      "random",   "random",   "random",   "random",   "port"],
+          ["sea",      "random 2", "port",     "random",   "random",   "random",   "sea",      ""],
+    ["sea",      "random 2", "gold 2",   "sea",      "port",     "sea",      "port",     ""],
+          ["sea",      "sea",      "random 2", "sea",      "random 3", "gold 3",   "sea",      ""],
+    ["",         "",         "sea",      "sea",      "sea",      "sea",      "sea",      ""]
   ]
 }

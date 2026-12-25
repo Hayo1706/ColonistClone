@@ -211,10 +211,3 @@
   inline-size: 2rem;
   block-size: 2.75rem;
 }
-
-@media (width < 960px), (pointer: coarse) and (height <= 600px) {
-  .activity[data-player-rail] .rail-settings:has(.tutorial-book)
-    :is(.match-settings-trigger:not(.game-settings-trigger), .tutorial-trigger) {
-    inline-size: 1.55rem;
-  }
-}

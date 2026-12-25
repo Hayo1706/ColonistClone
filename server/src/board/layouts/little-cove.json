@@ -2,22 +2,11 @@
   "name": "Little Cove",
   "description": "A small 11-tile island for quick games, with harbors all around.",
   "randomDeserts": 1,
-  "rows": [
-    {"startQ": 0, "tiles": []},
-    {"startQ": 0, "tiles": [null, null, "sea", "sea", "sea", "sea", "sea"]},
-    {"startQ": -1, "tiles": [null, null, "sea", "random", "random", "random", "random", "sea"]},
-    {"startQ": -1, "tiles": [null, null, "sea", "random", "random", "random", "sea"]},
-    {"startQ": -2, "tiles": [null, null, "sea", "random", "random", "random", "random", "sea"]},
-    {"startQ": -2, "tiles": [null, null, "sea", "sea", "sea", "sea", "sea", "pirate"]}
-  ],
-  "boats": [
-    {"q": 3, "r": 1},
-    {"q": 5, "r": 1},
-    {"q": 6, "r": 2},
-    {"q": 1, "r": 3},
-    {"q": 5, "r": 3},
-    {"q": 0, "r": 4},
-    {"q": 1, "r": 5},
-    {"q": 3, "r": 5}
+  "map": [
+    ["",       "sea",    "port",   "sea",    "port",   "sea",    ""],
+         ["sea",    "random", "random", "random", "random", "port",   ""],
+    ["",       "port",   "random", "random", "random", "port",   ""],
+         ["port",   "random", "random", "random", "random", "sea",    ""],
+    ["",       "sea",    "port",   "sea",    "port",   "sea",    "pirate"]
   ]
 }

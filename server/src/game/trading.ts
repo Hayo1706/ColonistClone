@@ -1,9 +1,9 @@
 import { consumeEffect } from "./playerEffects";
 import type { MatchPolicy } from "./matchPolicy";
-import { resourceTypes } from "../../../shared/board";
+import { cardTypes } from "../../../shared/cards";
 import {
   bankTradeRate, tradeReplies, type MatchAction, validResourceCounts, canCoverResources, maxTradeOffers,
-  tradeResponseMs, type ResourceCounts, type TradeAction, type TradeOffer, type TradeReply, type TradeReplyTargets,
+  tradeResponseMs, type CardCounts, type TradeAction, type TradeOffer, type TradeReply, type TradeReplyTargets,
 } from "../../../shared/match";
 import { canAcceptTrade, canOfferTrade, canTradeWithBank, isTradeRecipient, isTradeResponder } from "../../../shared/trading";
 import { rulesForPlayer } from "./playerRules";
@@ -11,10 +11,11 @@ import type { PortRules } from "./ports/portRules";
 import { resourceBank } from "./resources/resourceBank";
 import type { CardEffects } from "./cardEffects";
 import { startOrResumeTurn, turnClockOpen, type MatchState } from "./turn/turns";
+import { waitingForAnswer } from "./turn/pendingSteps";
 import { activity, mention } from "./turn/activityLog";
 
 export function tradingOpen(state: MatchState, now: number) {
-  return !state.setup && !state.winnerId && !state.resourceChoicePhase && !state.robberPhase && !state.developmentChoice && !state.roadBuildingRemaining &&
+  return !state.setup && !state.winnerId && !waitingForAnswer(state) && !state.roadBuildingRemaining &&
     turnClockOpen(state, now);
 }
 
@@ -23,8 +24,20 @@ export function canOpenTradeOffer(state: MatchState, playerId: string) {
     state.tradeOffers.filter(({ fromPlayerId }) => fromPlayerId === playerId).length < maxTradeOffers;
 }
 
+// Answers for every player who does not hold all the cards an open offer asks for, so nobody waits on
+// them. Runs again as hands change, and also turns down an offer a player accepted before losing the cards.
+export function declineUncoveredTrades(state: MatchState) {
+  for (const offer of state.tradeOffers) {
+    for (const { id } of state.players) {
+      if (isTradeResponder(offer, id) && !canCoverResources(state.hands[id]?.resources ?? {}, offer.receive)) {
+        offer.responses[id] = "declined";
+      }
+    }
+  }
+}
+
 function confirmablePartnerHand(
-  state: MatchState, offer: TradeOffer, playerId: string, hand: ResourceCounts, partnerId: string,
+  state: MatchState, offer: TradeOffer, playerId: string, hand: CardCounts, partnerId: string,
 ) {
   if (offer.fromPlayerId !== playerId || !isTradeRecipient(offer, partnerId) ||
       offer.responses[partnerId] !== "accepted" || !canCoverResources(hand, offer.give)) return;
@@ -47,7 +60,7 @@ function applyTrade(
     const effect = effectForTrade?.(give, receive);
     if (effect && !consumeEffect(state, playerId, effect)) return false;
 
-    for (const resource of resourceTypes) {
+    for (const resource of cardTypes) {
       const difference = (receive[resource] ?? 0) - (give[resource] ?? 0);
       if (difference) hand[resource] = (hand[resource] ?? 0) + difference;
     }
@@ -64,20 +77,15 @@ function applyTrade(
     const offer: TradeOffer = {
       id: state.revision + 1, fromPlayerId: playerId, give, receive, responses: {}, expiresAt: now + tradeResponseMs,
     };
-    // When no other player holds everything asked for, the offer is rejected at once instead of
-    // holding up the turn.
-    const recipients = state.players.filter(({ id }) => isTradeRecipient(offer, id));
-    if (recipients.every(({ id }) => !canCoverResources(state.hands[id]?.resources ?? {}, receive))) {
-      for (const { id } of recipients) offer.responses[id] = "declined";
-      activity(state)`Nobody could take ${mention(playerId)}'s trade offer.`;
-    }
     state.tradeOffers.push(offer);
+    declineUncoveredTrades(state);
+    if (!hasTradeResponders(state, offer)) activity(state)`Nobody could take ${mention(playerId)}'s trade offer.`;
     return {};
   }
 
   const index = state.tradeOffers.findIndex(({ id }) => id === action.offerId);
   const offer = state.tradeOffers[index];
-  if (!offer || (offer.expiresAt !== undefined && now >= offer.expiresAt)) return false;
+  if (!offer || (now >= offer.expiresAt)) return false;
   const outgoing = playerId === offer.fromPlayerId;
   if (!outgoing && !isTradeRecipient(offer, playerId)) return false;
   if (action.reply === "decline") {
@@ -100,7 +108,7 @@ function applyTrade(
   const partnerHand = confirmablePartnerHand(state, offer, playerId, hand, partnerId);
   if (!partnerHand) return false;
 
-  for (const resource of resourceTypes) {
+  for (const resource of cardTypes) {
     const difference = (offer.receive[resource] ?? 0) - (offer.give[resource] ?? 0);
     if (difference === 0) continue;
     hand[resource] = (hand[resource] ?? 0) + difference;
@@ -127,8 +135,8 @@ export function parseTradeAction(command: { type: unknown }): MatchAction | unde
     if (validResourceCounts(command.give) && validResourceCounts(command.receive)) {
       return { type: "bankTrade", give: command.give, receive: command.receive };
     } else {
-      const give = resourceTypes.find((resource) => resource === command.give);
-      const receive = resourceTypes.find((resource) => resource === command.receive);
+      const give = cardTypes.find((resource) => resource === command.give);
+      const receive = cardTypes.find((resource) => resource === command.receive);
       if (!give || !receive) return;
       return { type: "bankTrade", give: { [give]: bankTradeRate }, receive: { [receive]: 1 } };
     }
@@ -149,12 +157,12 @@ export function parseTradeAction(command: { type: unknown }): MatchAction | unde
 
 // The most of each resource any one other player holds. An offer asking for more than this cannot be
 // taken by anyone, so the trade menu disables it.
-export function tradeLimitsFor(state: MatchState, playerId: string): ResourceCounts {
-  const limits: ResourceCounts = {};
+export function tradeLimitsFor(state: MatchState, playerId: string): CardCounts {
+  const limits: CardCounts = {};
   for (const { id } of state.players) {
     if (id === playerId) continue;
     const hand = state.hands[id]?.resources ?? {};
-    for (const resource of resourceTypes) limits[resource] = Math.max(limits[resource] ?? 0, hand[resource] ?? 0);
+    for (const resource of cardTypes) limits[resource] = Math.max(limits[resource] ?? 0, hand[resource] ?? 0);
   }
   return limits;
 }
@@ -171,14 +179,14 @@ export function visibleTradeOffers(state: MatchState, playerId: string) {
 export function tradeReplyTargetsFor(
   state: MatchState, playerId: string, ready: boolean, now: number, offers: TradeOffer[],
 ): TradeReplyTargets {
-  if (state.winnerId || state.resourceChoicePhase) return {};
+  if (state.winnerId || state.resourceChoicePhase || state.modeChoices?.length) return {};
   const activePlayerId = state.players[state.activeSeat]?.id;
   const hand = state.hands[playerId].resources;
   const open = ready && tradingOpen(state, now);
   return Object.fromEntries(offers.map((offer) => {
     const replies: TradeReply[] = [];
     const confirmPlayerIds: string[] = [];
-    if (offer.expiresAt !== undefined && now >= offer.expiresAt) return [offer.id, { replies, confirmPlayerIds }];
+    if (now >= offer.expiresAt) return [offer.id, { replies, confirmPlayerIds }];
     if (offer.fromPlayerId === playerId || isTradeResponder(offer, playerId)) replies.push("decline");
     if (open && offer.fromPlayerId === activePlayerId) {
       if (canAcceptTrade(offer, playerId, hand)) replies.push("accept");

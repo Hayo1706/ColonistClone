@@ -8,7 +8,7 @@ import type { GameJob, GameResult, Side } from "./playGame";
 export const gameModes = {
   standard: { label: "Standard", settings: { ...defaultMatchSettings, expansionId: "standard" } },
   cheats: { label: "Cheat Mode", settings: { ...defaultMatchSettings, expansionId: "standard", cheatMode: true } },
-  ports: { label: "Port Priority", settings: { ...defaultMatchSettings, expansionId: "port-priority" } },
+  ports: { label: "Port Priority", settings: { ...defaultMatchSettings, expansionId: "standard", portPriority: true } },
   seafarers: { label: "Seafarers", settings: { ...defaultMatchSettings, expansionId: "seafarers", winningPoints: 13 } },
 } satisfies Record<string, { label: string; settings: MatchSettings }>;
 export type GameModeId = keyof typeof gameModes;
@@ -68,9 +68,17 @@ export type Tally = {
   turns: number;
   decisions: number;
   ms: number;
+  // Look-ahead decisions by a teacher side: how many, how many differed from the normal bot, and their cost.
+  teacherDecisions: number;
+  teacherChanged: number;
+  teacherRollouts: number;
+  teacherMs: number;
 };
 
-export const emptyTally = (): Tally => ({ games: 0, pairs: 0, aWins: 0, bWins: 0, unfinished: 0, sum: 0, sumSquares: 0, turns: 0, decisions: 0, ms: 0 });
+export const emptyTally = (): Tally => ({
+  games: 0, pairs: 0, aWins: 0, bWins: 0, unfinished: 0, sum: 0, sumSquares: 0, turns: 0, decisions: 0, ms: 0,
+  teacherDecisions: 0, teacherChanged: 0, teacherRollouts: 0, teacherMs: 0,
+});
 
 export function addGame(tally: Tally, result: GameResult) {
   tally.games += 1;
@@ -80,6 +88,12 @@ export function addGame(tally: Tally, result: GameResult) {
   tally.turns += result.turns;
   tally.decisions += result.decisions;
   tally.ms += result.ms;
+  if (result.teacher) {
+    tally.teacherDecisions += result.teacher.decisions;
+    tally.teacherChanged += result.teacher.changed;
+    tally.teacherRollouts += result.teacher.rollouts;
+    tally.teacherMs += result.teacher.ms;
+  }
 }
 
 // Pairs are scored together: their mean has far less luck in it than single games.

@@ -1,5 +1,6 @@
-import { resourceTypes, resources, samePosition } from "../../../../shared/board";
-import { developmentCards, resourceCount, type ActivityLogMention, type MatchAction, type ResourceCounts, type ResourcePayout } from "../../../../shared/match";
+import { resources, samePosition } from "../../../../shared/board";
+import { cardKinds, cardTypes } from "../../../../shared/cards";
+import { developmentCards, resourceCount, type ActivityLogMention, type CardCounts, type MatchAction, type ResourcePayout } from "../../../../shared/match";
 import { selectedResource } from "../../../../shared/resourceSelection";
 import type { CardEffects } from "../cardEffects";
 import type { MatchState } from "./turns";
@@ -48,21 +49,18 @@ export function recordRoundStart(state: MatchState) {
   recordActivity(state, `Round ${round}`, undefined, round);
 }
 
-function resourceList(cards: ResourceCounts) {
-  return resourceTypes.flatMap((resource) => {
+function resourceList(cards: CardCounts) {
+  return cardTypes.flatMap((resource) => {
     const count = cards[resource] ?? 0;
-    return count ? [`${count} ${resources[resource].label.toLowerCase()}`] : [];
+    return count ? [`${count} ${cardKinds[resource].label.toLowerCase()}`] : [];
   }).join(", ");
 }
 
 export function recordProduction(state: MatchState, payouts: ResourcePayout[] = []) {
-  const byPlayer = new Map<string, ResourceCounts>();
-  for (const { tile, playerId, count } of payouts) {
-    const terrain = state.board.tiles.find(({ q, r }) => q === tile.q && r === tile.r)?.terrain;
-    const resource = resourceTypes.find((candidate) => candidate === terrain);
-    if (!resource) continue;
+  const byPlayer = new Map<string, CardCounts>();
+  for (const { playerId, card, count } of payouts) {
     const cards = byPlayer.get(playerId) ?? {};
-    cards[resource] = (cards[resource] ?? 0) + count;
+    cards[card] = (cards[card] ?? 0) + count;
     byPlayer.set(playerId, cards);
   }
   for (const [id, cards] of byPlayer) activity(state)`${mention(id)} received ${resourceList(cards)}.`;

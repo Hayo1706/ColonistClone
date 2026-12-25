@@ -5,11 +5,13 @@ import { playtestBotAction } from "../src/game/bots/playtestBots";
 import { setLabWeights, type BotWeights } from "../src/game/bots/botWeights";
 import { setLabRandomCheats } from "../src/game/bots/cheats";
 import type { CheatId } from "../../shared/cheats";
+import { teacherChoice, type TeacherConfig, type TeacherStats } from "./teacher";
 import { applyMatchAction } from "../src/game/turn/applyMatchAction";
 import { advanceExpiredDeadlines, nextDeadline } from "../src/game/turn/turns";
 import type { BotDifficulty, MatchSettings } from "../../shared/match";
 
-export type Side = { difficulty: BotDifficulty; weights: Partial<BotWeights> };
+// A side with a teacher plays its own turns by looking ahead, as in teacher.ts.
+export type Side = { difficulty: BotDifficulty; weights: Partial<BotWeights>; teacher?: TeacherConfig };
 export type GameJob = {
   id: number;
   settings: MatchSettings;
@@ -33,6 +35,7 @@ export type GameResult = {
   ms: number;
   // The cheat each seat held, when the match used cheats.
   cheats?: { id: CheatId; won: boolean }[];
+  teacher?: TeacherStats;
 };
 
 // The match takes its seed from crypto when it starts. The lab hands it a chosen one instead.
@@ -62,15 +65,18 @@ export function playGame(job: GameJob): GameResult {
   setLabRandomCheats(!!job.randomCheats);
 
   nextSeed = job.seed >>> 0;
-  const state = restartMatch(createRoomLobby(false, true), settings, seats, players);
+  const state = restartMatch(createRoomLobby({ playtestBots: true }), settings, seats, players);
   if (!state) throw new Error(`Unknown map ${settings.mapId}`);
   delete state.awaitingNewGame;
   const { policy, lifecycle } = resolveDefaultGame(settings);
   let now = 1_000_000;
   let decisions = 0;
   lifecycle.connected(state, now, true);
+  const teacher: TeacherStats = { decisions: 0, changed: 0, rollouts: 0, ms: 0 };
   for (let step = 0; step < 20_000 && !state.winnerId; step += 1) {
-    const choice = playtestBotAction(policy, state, now);
+    let choice = playtestBotAction(policy, state, now);
+    const config = choice && sides[sideOf.get(choice.playerId) ?? 0].teacher;
+    if (choice && config && (choice.waitUntil ?? now) <= now) choice = teacherChoice(policy, state, now, choice, config, teacher);
     decisions += 1;
     if (choice && (choice.waitUntil ?? now) <= now) {
       if (!applyMatchAction(policy, state, choice.playerId, choice.action, now)) {
@@ -94,6 +100,6 @@ export function playGame(job: GameJob): GameResult {
     return pick ? [{ id: pick.id, won: state.winnerId === id }] : [];
   });
   return {
-    id: job.id, winner, cheats, seatShare: seats / 2 / sideSeats, turns: state.turn, decisions, ms: performance.now() - started,
+    id: job.id, winner, cheats, teacher: teacher.decisions ? teacher : undefined, seatShare: seats / 2 / sideSeats, turns: state.turn, decisions, ms: performance.now() - started,
   };
 }

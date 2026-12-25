@@ -3,16 +3,17 @@ import { createPortal } from "react-dom";
 import { samePosition, startingRobberTile, terrains, tileMatchesRoll, type Board, type BoardPosition } from "../../../../shared/board";
 import { boardGraph, tileVertices, type BoardEdge, type Vertex } from "../../../../shared/boardGraph";
 import type { BuildKind, MatchSnapshot, Road } from "../../../../shared/match";
-import { getBoardView, type BoardCamera } from "../rendering/drawBoard";
+import { getBoardView, layoutCamera, maxZoom, type BoardCamera } from "../rendering/drawBoard";
 import { hexCenter, latticePoint } from "../rendering/hexGeometry";
 import { seatColor } from "../../match/seatColors";
-import { BuildingIcon } from "./BuildingIcon";
+import { BoardPieceArt, type PieceDrawing } from "./BoardPieceArt";
 import { animatePlacement } from "./animatePlacement";
 import { BuildCost } from "../../players/build/BuildCost";
 import { buildCostAnchor, type BuildCostAnchor } from "../../players/build/buildCostAnchor";
 import { playerLongestRoadPath } from "../../../../shared/longestRoad";
 import { isSeaPosition, neighborPositions, seaGeometry, tileEdges } from "../../../../shared/seafarers";
 import { ShipIcon } from "./ShipIcon";
+import { buildingImages, shipImages } from "./pieceImages";
 import { boatHeading, sideHeading } from "./boatHeading";
 
 export type PieceOverlay = {
@@ -28,6 +29,7 @@ export type PieceOverlay = {
   highlightedRoadOwner?: string;
   selectTarget: (kind: BuildKind, target: string) => void;
   moveRobber?: (tile: BoardPosition) => void;
+  chooseVictim?: (playerId: string) => void;
   moveShip?: (from: string, to: string) => void;
 };
 
@@ -64,9 +66,10 @@ const towards = (a: { x: number; y: number }, b: { x: number; y: number }) =>
 const deepOceanColor = "rgba(10, 52, 96, 0.32)";
 const deepOceanResolution = 0.25;
 
-function DeepOcean({ holes, width, height, scale, originX, originY }: {
-  holes: { x: number; y: number }[]; width: number; height: number; scale: number; originX: number; originY: number;
+function DeepOcean({ board, holes, width, height }: {
+  board: Board; holes: { x: number; y: number }[]; width: number; height: number;
 }) {
+  const { scale, originX, originY } = getBoardView(board, width, height);
   const canvas = useRef<HTMLCanvasElement>(null);
   // Reach well past the layer so zooming out or panning never shows its edge.
   const pad = Math.max(width, height);
@@ -95,15 +98,21 @@ function DeepOcean({ holes, width, height, scale, originX, originY }: {
     context.globalCompositeOperation = "source-over";
   }, [holes, width, height, pad, scale, originX, originY]);
   return <canvas ref={canvas} className="board-deep-ocean" aria-hidden="true"
-    style={{ left: -pad, top: -pad, width: width + pad * 2, height: height + pad * 2 }} />;
+    style={{
+    left: width / 2 - (width / 2 + pad) * maxZoom,
+    top: height / 2 - (height / 2 + pad) * maxZoom,
+    width: (width + pad * 2) * maxZoom,
+    height: (height + pad * 2) * maxZoom,
+  }} />;
 }
 
-export const BoardPieces = memo(function BoardPieces({ board, width, height, top, camera, snapshot, connected, selection, pieceLanded, pulseRoll, hideProductionShade, directBuild, routeChoice, highlightedRoadOwner, selectTarget, moveRobber, moveShip }: PieceOverlay & {
+export const BoardPieces = memo(function BoardPieces({ board, width, height, top, camera, drawing, snapshot, connected, selection, pieceLanded, pulseRoll, hideProductionShade, directBuild, routeChoice, highlightedRoadOwner, selectTarget, moveRobber, chooseVictim, moveShip }: PieceOverlay & {
   board: Board;
   width: number;
   height: number;
   top: number;
   camera: BoardCamera;
+  drawing: PieceDrawing;
 }) {
   const layer = useRef<HTMLDivElement>(null);
   const previous = useRef<{ keys: Set<string>; connected: boolean }>();
@@ -196,7 +205,7 @@ export const BoardPieces = memo(function BoardPieces({ board, width, height, top
     return new Set(playerLongestRoadPath(playerId, roads, buildings, ships.length ? routeEdges : edges,
       hoveredRoad?.edge, ships));
   }, [hoveredRoad, highlightedRoadOwner, roads, ships, edges, routeEdges, buildings]);
-  const { scale, originX, originY } = getBoardView(board, width, height);
+  const { scale, originX, originY } = getBoardView(board, width, height, layoutCamera);
   const point = (vertex: Vertex) => {
     const { x, y } = latticePoint(vertex);
     return { x: originX + x * scale, y: originY + y * scale };
@@ -213,6 +222,34 @@ export const BoardPieces = memo(function BoardPieces({ board, width, height, top
       transform: `translate(-50%, -50%) rotate(${angle}rad)`,
       "--road-angle": `${angle}rad`,
     } as CSSProperties;
+  }
+
+  // Next to one building the ship slides toward the open corner; between two, or none, it sits mid-side.
+  function shipPoint({ from, to }: BoardEdge) {
+    const a = point(from);
+    const b = point(to);
+    const builtFrom = buildings.some(({ vertex }) => vertex === from.id);
+    const builtTo = buildings.some(({ vertex }) => vertex === to.id);
+    const shift = builtFrom === builtTo ? 0 : builtFrom ? 0.18 : -0.18;
+    return { x: (a.x + b.x) / 2 + (b.x - a.x) * shift, y: (a.y + b.y) / 2 + (b.y - a.y) * shift };
+  }
+
+  // The pieces beside the robber or pirate that can be pressed to rob their owner.
+  function victimPieces() {
+    if (!chooseVictim || snapshot.robberStep?.type !== "victim") return [];
+    const { tile, playerIds } = snapshot.robberStep;
+    const canRob = ({ ownerId }: { ownerId: string }) => playerIds.includes(ownerId);
+    const corners = tileVertices(tile);
+    const pieces = buildings.filter(canRob).flatMap(({ vertex, ownerId, kind }) => {
+      const corner = corners.find(({ id }) => id === vertex);
+      return corner ? [{ key: vertex, ownerId, kind: kind as BuildKind, ...point(corner) }] : [];
+    });
+    if (!isSeaPosition(board, tile)) return pieces;
+    const sides = tileEdges(tile);
+    return [...pieces, ...ships.filter(canRob).flatMap(({ edge, ownerId }) => {
+      const side = sides.find(({ id }) => id === edge);
+      return side ? [{ key: edge, ownerId, kind: "ship" as const, ...shipPoint(side) }] : [];
+    })];
   }
 
   function canPlacePiece(kind: BuildKind, target: string) {
@@ -313,10 +350,6 @@ export const BoardPieces = memo(function BoardPieces({ board, width, height, top
       }
       if (kind === "castle" && (building?.ownerId !== snapshot.yourId || building.kind !== "city")) {
         return "Build a castle on one of your cities";
-      }
-      const unlockRound = snapshot.yourCheat?.round;
-      if (kind === "castle" && unlockRound !== undefined && (snapshot.completedRollRounds ?? 0) < unlockRound) {
-        return `Castles unlock after round ${unlockRound}`;
       }
       if (kind === "settlement") {
         if (building) return "There’s already a building here";
@@ -441,25 +474,6 @@ export const BoardPieces = memo(function BoardPieces({ board, width, height, top
   const pulseTotal = pulseRoll?.roll?.total;
   const robberTile = snapshot.robber === undefined ? startingRobberTile(board) : snapshot.robber;
 
-  // In Seafarers, faint lines on the open sea show the sides a ship can sail along. Coastal sides already
-  // read as the shore, so only sides with water on both hexes get a line, stopping short of each corner.
-  const seaLanes = useMemo(() => {
-    if (!seafarers) return "";
-    let path = "";
-    for (const [id, { from, to }] of shipEdges) {
-      if (edges.has(id)) continue;
-      const a = latticePoint(from);
-      const b = latticePoint(to);
-      const inset = 0.2;
-      const x0 = originX + (a.x + (b.x - a.x) * inset) * scale;
-      const y0 = originY + (a.y + (b.y - a.y) * inset) * scale;
-      const x1 = originX + (b.x + (a.x - b.x) * inset) * scale;
-      const y1 = originY + (b.y + (a.y - b.y) * inset) * scale;
-      path += `M${x0.toFixed(1)} ${y0.toFixed(1)}L${x1.toFixed(1)} ${y1.toFixed(1)}`;
-    }
-    return path;
-  }, [seafarers, shipEdges, edges, scale, originX, originY]);
-
   // Open ocean away from the coast is tinted deep blue. Land, traders and the near sea fade out of
   // the tint through soft round holes. In Seafarers the near sea is where ships can sail. Other games
   // keep the ring of hexes around the land, plus any listed water.
@@ -476,11 +490,8 @@ export const BoardPieces = memo(function BoardPieces({ board, width, height, top
 
   return (
     <div className="board-pieces" ref={layer}
-      style={{ insetBlockStart: top, "--board-hex-radius": `${scale}px` } as CSSProperties}>
-      <DeepOcean holes={deepOceanHoles} width={width} height={height} scale={scale} originX={originX} originY={originY} />
-      {seaLanes && <svg className="board-sea-lanes" width={width} height={height} aria-hidden="true">
-        <path d={seaLanes} strokeWidth={Math.max(1, scale * 0.035)} />
-      </svg>}
+      style={{ insetBlockStart: top }}>
+      <DeepOcean board={board} holes={deepOceanHoles} width={width} height={height} />
       {board.tiles.map((tile) => {
         const { x, y } = hexCenter(tile);
         const id = `${tile.q},${tile.r}`;
@@ -543,11 +554,13 @@ export const BoardPieces = memo(function BoardPieces({ board, width, height, top
         const owner = snapshot.players.find(({ id }) => id === ownerId);
         const key = `${kind}:${vertex}`;
         const islandBonus = snapshot.islandBonuses?.[vertex];
+        const size = scale * (kind === "castle" ? 0.6 : kind === "city" ? 0.66 : 0.5);
         return (
           <span key={key} data-board-piece={key} className="board-building" role="img"
             aria-label={`${owner?.name ?? "Player"}'s ${kind}${islandBonus ? `, island bonus +${islandBonus}` : ""}`}
-            style={{ left: x, top: y, width: scale * (kind === "castle" ? 0.6 : kind === "city" ? 0.66 : 0.5), color: color(ownerId) }}>
-            <BuildingIcon kind={kind} />
+            style={{ left: x, top: y, width: size, color: color(ownerId) }}>
+            <BoardPieceArt images={buildingImages[kind]} color={color(ownerId)} left={x - size / 2} top={y - size / 2}
+              size={size} drawing={drawing} />
             {islandBonus ? <span className="board-island-bonus" aria-hidden="true"><span>+{islandBonus}</span></span> : null}
           </span>
         );
@@ -555,32 +568,28 @@ export const BoardPieces = memo(function BoardPieces({ board, width, height, top
       {ships.map(({ edge, ownerId }) => {
         const side = shipEdges.get(edge);
         if (!side) return null;
-        const a = point(side.from);
-        const b = point(side.to);
+        const { x, y } = shipPoint(side);
         const key = `ship:${edge}`;
         const owner = snapshot.players.find(({ id }) => id === ownerId);
-        // Next to one building the ship slides toward the open corner; between two, or none, it sits mid-side.
-        const builtFrom = buildings.some(({ vertex }) => vertex === side.from.id);
-        const builtTo = buildings.some(({ vertex }) => vertex === side.to.id);
-        const shift = builtFrom === builtTo ? 0 : builtFrom ? 0.18 : -0.18;
-        const style = {
-          left: (a.x + b.x) / 2 + (b.x - a.x) * shift, top: (a.y + b.y) / 2 + (b.y - a.y) * shift,
-          width: scale * 0.62, color: color(ownerId),
-        };
+        const size = scale * 0.62;
+        const style = { left: x, top: y, width: size, color: color(ownerId) };
         const heading = shipFacing.headings.get(edge) ?? sideHeading(side);
         const canSail = !!moveShip && connected && ownerId === snapshot.yourId && !!snapshot.allowedActions.moveShip &&
           !!snapshot.shipMoves?.[edge];
+        // The top matches the offset in ship-icon.css.
+        const art = <BoardPieceArt images={shipImages(heading)} color={color(ownerId)} left={x - size / 2} top={y - size * 0.52}
+          size={size} drawing={drawing} />;
         const label = `${owner?.name ?? "Player"}'s ship`;
         const routeHighlight = roadPath.has(edge) || undefined;
         if (!canSail) {
           return <span key={key} data-board-piece={key} className="board-ship" role="img" aria-label={label}
-            data-route-highlight={routeHighlight} style={style}><ShipIcon heading={heading} /></span>;
+            data-route-highlight={routeHighlight} style={style}>{art}</span>;
         }
         return <button key={key} data-board-piece={key} type="button" className="board-ship"
           data-route-highlight={routeHighlight} data-sailing={sailingFrom === edge || undefined} style={style}
           aria-pressed={sailingFrom === edge} aria-label={`${label}. Choose a new side to sail it to`}
           onClick={() => setSailing(sailingFrom === edge ? undefined : edge)}>
-          <ShipIcon heading={heading} />
+          {art}
         </button>;
       })}
       {sailingFrom && moveShip && snapshot.shipMoves?.[sailingFrom]?.map((to) => {
@@ -770,6 +779,14 @@ export const BoardPieces = memo(function BoardPieces({ board, width, height, top
           <span className="board-target-ring" aria-hidden="true" />
         </button>;
       })}
+      {victimPieces().map(({ key, ownerId, kind, x, y }) => (
+        <button key={`victim:${key}`} type="button" className="board-target board-target--victim"
+          style={{ left: x, top: y }}
+          aria-label={`Rob ${snapshot.players.find(({ id }) => id === ownerId)?.name ?? "player"} (${kind})`}
+          onClick={() => chooseVictim?.(ownerId)}>
+          <span className="board-target-ring" aria-hidden="true" />
+        </button>
+      ))}
     </div>
   );
 });

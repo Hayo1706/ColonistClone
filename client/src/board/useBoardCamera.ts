@@ -1,16 +1,15 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent } from "react";
 import { flushSync } from "react-dom";
 import type { Board } from "../../../shared/board";
-import { getBoardView, initialCamera, type BoardCamera } from "./rendering/drawBoard";
+import { getBoardView, initialCamera, maxZoom, type BoardCamera } from "./rendering/drawBoard";
 
 type Point = { x: number; y: number };
 type CameraChange = (current: BoardCamera, bounds: DOMRect) => BoardCamera;
 const minZoom = 0.7;
-const maxZoom = 3.5;
 const dragThreshold = 5;
-// Redrawing the canvas at the new zoom is expensive, so wait until the wheel has clearly stopped.
-// Mouse wheel notches often arrive more than 60 ms apart, and a shorter wait redraws between notches.
-const wheelSettleMs = 100;
+// Wait until a zoom has clearly stopped. Mouse wheel notches often arrive more than 60 ms apart, and people
+// often pinch several times in a row.
+const settleMs = 180;
 
 function clamp(value: number, min: number, max: number) {
   return Math.max(min, Math.min(max, value));
@@ -37,11 +36,12 @@ export function useBoardCamera(board: Board) {
   const frameRef = useRef<HTMLDivElement>(null);
   const [camera, setCamera] = useState(initialCamera);
   const [panning, setPanning] = useState(false);
-  const [wheelZoom, setWheelZoom] = useState<number>();
-  const wheelTimer = useRef<ReturnType<typeof setTimeout>>();
-  const gestureZoom = useRef(initialCamera.zoom);
+  // The zoom before a pinch, wheel or keyboard zoom that has not settled yet. Sizes that stay the same on
+  // screen at every zoom follow the settled zoom, so they are not laid out again on every frame.
+  const [zoomedFrom, setZoomedFrom] = useState<number>();
+  const settledZoom = zoomedFrom ?? camera.zoom;
+  const settleTimer = useRef<ReturnType<typeof setTimeout>>();
   const renderedZoom = useRef(initialCamera.zoom);
-  const drawingZoom = panning ? gestureZoom.current : wheelZoom ?? camera.zoom;
   const pointers = useRef(new Map<number, Point>());
   const dragStart = useRef<Point>();
   const dragged = useRef(false);
@@ -51,14 +51,24 @@ export function useBoardCamera(board: Board) {
   const pendingFrame = useRef<number>();
 
   useLayoutEffect(() => {
-    renderedZoom.current = drawingZoom;
-  }, [drawingZoom]);
+    renderedZoom.current = settledZoom;
+  }, [settledZoom]);
 
-  const finishWheelZoom = useCallback(() => {
-    clearTimeout(wheelTimer.current);
-    wheelTimer.current = undefined;
-    setWheelZoom(undefined);
+  const settle = useCallback(() => {
+    clearTimeout(settleTimer.current);
+    // A finger or button that is still down settles the zoom when it lifts.
+    if (!pointers.current.size) setZoomedFrom(undefined);
   }, []);
+
+  const settleSoon = useCallback(() => {
+    clearTimeout(settleTimer.current);
+    settleTimer.current = setTimeout(settle, settleMs);
+  }, [settle]);
+
+  const startZoom = useCallback(() => {
+    setZoomedFrom((current) => current ?? renderedZoom.current);
+    settleSoon();
+  }, [settleSoon]);
 
   const applyChanges = useCallback(() => {
     pendingFrame.current = undefined;
@@ -102,9 +112,7 @@ export function useBoardCamera(board: Board) {
       const { deltaMode, deltaY } = event;
       const delta = deltaY * (deltaMode === 1 ? 16 : deltaMode === 2 ? 120 : 1);
       if (!delta) return;
-      if (wheelTimer.current === undefined) setWheelZoom(renderedZoom.current);
-      clearTimeout(wheelTimer.current);
-      wheelTimer.current = setTimeout(finishWheelZoom, wheelSettleMs);
+      startZoom();
       const point = { x: event.clientX, y: event.clientY };
       update((current, bounds) => zoomFrom(current, bounds, point, point, Math.exp(-clamp(delta, -200, 200) / 450)));
     }
@@ -115,10 +123,10 @@ export function useBoardCamera(board: Board) {
       observer.disconnect();
       viewport.removeEventListener("wheel", wheel);
     };
-  }, [finishWheelZoom, update]);
+  }, [startZoom, update]);
 
   useEffect(() => () => {
-    clearTimeout(wheelTimer.current);
+    clearTimeout(settleTimer.current);
     cancelUpdates();
   }, [cancelUpdates]);
 
@@ -127,7 +135,7 @@ export function useBoardCamera(board: Board) {
   }
 
   function zoomBy(factor: number) {
-    finishWheelZoom();
+    startZoom();
     update((current, bounds) => {
       const anchor = { x: bounds.left + bounds.width / 2, y: bounds.top + bounds.height / 2 };
       return zoomFrom(current, bounds, anchor, anchor, factor);
@@ -135,14 +143,13 @@ export function useBoardCamera(board: Board) {
   }
 
   function reset() {
-    finishWheelZoom();
+    settle();
     cancelUpdates();
     lastEmptyTap.current = undefined;
     setCamera(initialCamera);
   }
 
   function beginDrag(viewport: HTMLDivElement) {
-    if (!dragged.current) gestureZoom.current = renderedZoom.current;
     dragged.current = true;
     lastEmptyTap.current = undefined;
     setPanning(true);
@@ -163,6 +170,7 @@ export function useBoardCamera(board: Board) {
       if (!emptyTouch) lastEmptyTap.current = undefined;
     } else {
       beginDrag(event.currentTarget);
+      startZoom();
     }
   }
 
@@ -188,7 +196,9 @@ export function useBoardCamera(board: Board) {
   function pointerEnd(event: PointerEvent<HTMLDivElement>) {
     if (emptyTapPointer.current === event.pointerId) emptyTapPointer.current = undefined;
     if (!pointers.current.delete(event.pointerId)) return;
-    if (pointers.current.size === 0) setPanning(false);
+    if (pointers.current.size > 0) return;
+    setPanning(false);
+    if (zoomedFrom !== undefined) settleSoon();
   }
 
   function pointerUp(event: PointerEvent<HTMLDivElement>) {
@@ -224,8 +234,8 @@ export function useBoardCamera(board: Board) {
 
   return {
     camera, panning, viewportRef, frameRef,
-    drawingZoom,
-    wheelZooming: wheelZoom !== undefined,
+    settledZoom,
+    zooming: zoomedFrom !== undefined,
     events: {
       onPointerDown: pointerDown, onPointerMove: pointerMove, onPointerUp: pointerUp,
       onPointerCancel: (event: PointerEvent<HTMLDivElement>) => {

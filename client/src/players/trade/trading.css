@@ -17,6 +17,27 @@
   padding: 0.45rem 0.55rem;
 }
 
+.trade-composer-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.trade-composer-header h2 {
+  margin: 0;
+}
+
+:is(.trade-composer, .trade-offer) .trade-close {
+  flex: none;
+  inline-size: 1.65rem;
+  min-inline-size: 0;
+  min-block-size: 1.65rem;
+  padding: 0;
+  font-size: 1.15rem;
+  line-height: 1;
+}
+
 .trade-composer > p {
   margin: 0.18rem 0 0;
   font-weight: 700;
@@ -154,8 +175,12 @@
   gap: 0.45rem;
 }
 
-.trade-offer-header .turn-timer {
+.trade-offer-controls {
+  display: flex;
   flex: none;
+  align-items: center;
+  gap: 0.35rem;
+  margin-inline-start: auto;
 }
 
 .trade-offer h2 {

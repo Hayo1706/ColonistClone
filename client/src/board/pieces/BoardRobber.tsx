@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, type ReactNode } from "react";
 import type { Board, BoardPosition, BoardTile } from "../../../../shared/board";
-import { getBoardView, type BoardCamera } from "../rendering/drawBoard";
+import { getBoardView, layoutCamera } from "../rendering/drawBoard";
 import { hexCenter } from "../rendering/hexGeometry";
 import { RobberPawn } from "./RobberPawn";
 
@@ -10,7 +10,7 @@ const speed = 0.024;
 const pawnSize = 0.5;
 
 // Also carries the Seafarers pirate across the sea, with the pirate ship as its piece.
-export function BoardRobber({ board, tile, width, height, top, camera, animate, onMoveEnd, children, className = "board-robber", size = pawnSize }: {
+export function BoardRobber({ board, tile, width, height, top, animate, onMoveEnd, children, className = "board-robber", size = pawnSize }: {
   board: Board;
   tile: BoardPosition & Pick<BoardTile, "productionNumber">;
   children?: ReactNode;
@@ -19,7 +19,6 @@ export function BoardRobber({ board, tile, width, height, top, camera, animate, 
   width: number;
   height: number;
   top: number;
-  camera: BoardCamera;
   animate: boolean;
   onMoveEnd?: () => void;
 }) {
@@ -28,7 +27,7 @@ export function BoardRobber({ board, tile, width, height, top, camera, animate, 
   const destination = useRef<PawnPosition>();
   const motion = useRef<PawnMotion>();
   const wasLive = useRef(false);
-  const { scale, originX, originY } = getBoardView(board, width, height, camera);
+  const { scale, originX, originY } = getBoardView(board, width, height, layoutCamera);
   const center = hexCenter(tile);
   const hasBadge = tile.productionNumber !== undefined;
   const x = center.x + (hasBadge ? 0.55 : 0);

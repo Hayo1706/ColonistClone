@@ -1,7 +1,7 @@
 import { PlayerAvatar } from "../PlayerAvatar";
 import { useLayoutEffect, useRef, useState } from "react";
-import { resourceTypes } from "../../../../shared/board";
-import { canCoverResources, type MatchPlayer, type ResourceCounts, type TradeOffer, type TradeReply, type TradeReplyTargets } from "../../../../shared/match";
+import { cardTypes } from "../../../../shared/cards";
+import { canCoverResources, type MatchPlayer, type CardCounts, type TradeOffer, type TradeReply, type TradeReplyTargets } from "../../../../shared/match";
 import { canAcceptTrade, isTradeRecipient, isTradeResponder } from "../../../../shared/trading";
 import { ResourceCardStack } from "../cards/ResourceCardStack";
 import { PlayerName } from "../PlayerName";
@@ -13,18 +13,21 @@ export function TradeOffers({ offers, players, viewerId, apiRoot, hand, replyTar
   players: MatchPlayer[];
   viewerId: string;
   apiRoot: string;
-  hand: ResourceCounts;
+  hand: CardCounts;
   replyTargets?: TradeReplyTargets;
   serverNow: number;
   reply: (offerId: number, response: TradeReply, partnerId?: string) => void;
 }) {
-  const [display, setDisplay] = useState({ offers, entries: offers });
+  // closed lists the offers this player has put away. They stay open for everyone else.
+  const [display, setDisplay] = useState({ offers, entries: offers, closed: [] as number[] });
   const panel = useRef<HTMLElement>(null);
   if (display.offers !== offers) {
-    const closing = display.entries.filter((entry) => !offers.some(({ id }) => id === entry.id));
-    const entries = [...offers, ...closing];
+    const closed = display.closed.filter((closedId) => offers.some(({ id }) => id === closedId));
+    const open = offers.filter(({ id }) => !closed.includes(id));
+    const closing = display.entries.filter((entry) => !open.some(({ id }) => id === entry.id));
+    const entries = [...open, ...closing];
     entries.sort((a, b) => a.id - b.id);
-    setDisplay({ offers, entries });
+    setDisplay({ offers, entries, closed });
   }
   useLayoutEffect(() => {
     const element = panel.current;
@@ -48,12 +51,11 @@ export function TradeOffers({ offers, players, viewerId, apiRoot, hand, replyTar
       <h2 className="trade-offers-heading">Trade offers</h2>
       {display.entries.map((offer) => {
         const { id, fromPlayerId, give, receive, responses } = offer;
-        const closing = !offers.some((current) => current.id === id);
+        const closing = display.closed.includes(id) || !offers.some((current) => current.id === id);
         const outgoing = fromPlayerId === viewerId;
         const senderSeat = players.findIndex(({ id }) => id === fromPlayerId);
         const sender = <PlayerName name={players[senderSeat]?.name ?? "Player"} seat={senderSeat} />;
         const accepted = responses[viewerId] === "accepted";
-        const declined = responses[viewerId] === "declined";
         const recipients = players.flatMap((player, seat) =>
           isTradeRecipient(offer, player.id)
             ? [{ player, seat, response: responses[player.id] }] : [])
@@ -62,6 +64,8 @@ export function TradeOffers({ offers, players, viewerId, apiRoot, hand, replyTar
         const hasCards = canCoverResources(hand, outgoing ? give : receive);
         const targets = closing ? undefined : replyTargets?.[id];
         const canAccept = canAcceptTrade(offer, viewerId, hand) && targets?.replies.includes("accept");
+        // Closing your own offer cancels it, and closing one you have not answered declines it.
+        const closeDeclines = outgoing || !responses[viewerId];
 
         return (
           <div key={id} className="trade-offer-slot" data-closing={closing || undefined} aria-hidden={closing || undefined}
@@ -75,9 +79,16 @@ export function TradeOffers({ offers, players, viewerId, apiRoot, hand, replyTar
               <section className="trade-offer" data-can-accept={canAccept || undefined}>
                 <header className="trade-offer-header">
                   <h2>{outgoing ? "Your trade offer" : <>Trade from {sender}</>}</h2>
-                  {offer.expiresAt !== undefined && (
+                  <div className="trade-offer-controls">
                     <Countdown deadline={offer.expiresAt} serverNow={serverNow} label="Trade response seconds remaining" />
-                  )}
+                    <button type="button" className="end-turn-button trade-close"
+                      aria-label={outgoing ? "Close and cancel this offer" : closeDeclines ? "Close and decline this offer" : "Close this offer"}
+                      disabled={closeDeclines && !targets?.replies.includes("decline")}
+                      onClick={() => {
+                        if (closeDeclines) reply(id, "decline");
+                        if (!outgoing) setDisplay((current) => ({ ...current, closed: [...current.closed, id] }));
+                      }}>×</button>
+                  </div>
                 </header>
                 <div className="trade-terms">
                   <TradeTerms label="You give" cards={outgoing ? give : receive} />
@@ -114,7 +125,7 @@ export function TradeOffers({ offers, players, viewerId, apiRoot, hand, replyTar
                   </ul>
                 )}
                 {!outgoing && accepted && <p className="trade-waiting">Waiting for {sender} to choose a player.</p>}
-                {!closing && !declined && !hasCards && <p>You do not have the cards to make this trade.</p>}
+                {!closing && !hasCards && <p>You do not have the cards to make this trade.</p>}
                 {(outgoing || accepted) && (
                   <div className="trade-actions">
                     <button type="button" className="end-turn-button" disabled={!targets?.replies.includes("decline")}
@@ -130,14 +141,14 @@ export function TradeOffers({ offers, players, viewerId, apiRoot, hand, replyTar
   );
 }
 
-function TradeTerms({ label, cards }: { label: string; cards: ResourceCounts }) {
+function TradeTerms({ label, cards }: { label: string; cards: CardCounts }) {
   return (
     <>
       <span>{label}</span>
       <ul className="card-row" aria-label={label}>
-        {resourceTypes.filter((resource) => (cards[resource] ?? 0) > 0).map((resource) => (
+        {cardTypes.filter((resource) => (cards[resource] ?? 0) > 0).map((resource) => (
           <ResourceCardStack key={resource} resource={resource}
-            count={cards[resource] ?? 0} stack={false} />
+            count={cards[resource] ?? 0} />
         ))}
       </ul>
     </>

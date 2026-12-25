@@ -1,25 +1,18 @@
 {
   "name": "Mainland Isles",
   "description": "A classic home island ringed by seven small islands, each a short sail away. Three of them have gold.",
-  "rows": [
-    {"startQ": 0, "tiles": [null, null, "sea", "sea", null, "sea", "sea", "sea"]},
-    {"startQ": 0, "tiles": [null, "sea", {"resource": "random", "island": 7, "bonusPoints": 2}, "sea", "sea", {"resource": "random", "island": 1, "bonusPoints": 2}, {"resource": "random", "island": 1, "bonusPoints": 2}, "sea", "sea"]},
-    {"startQ": -1, "tiles": [null, null, "sea", {"resource": "random", "island": 7, "bonusPoints": 2}, "sea", "sea", "sea", "sea", {"resource": "random", "island": 2, "bonusPoints": 2}, "sea"]},
-    {"startQ": -1, "tiles": [null, "sea", "sea", "sea", "random", "random", "random", "sea", {"resource": "gold", "island": 2, "bonusPoints": 2}, "sea"]},
-    {"startQ": -2, "tiles": [null, "sea", {"resource": "random", "island": 6, "bonusPoints": 2}, "sea", "random", "random", "random", "random", "sea", "sea", "sea"]},
-    {"startQ": -2, "tiles": ["sea", {"resource": "gold", "island": 6, "bonusPoints": 2}, "sea", "random", "random", "desert", "random", "random", "sea", {"resource": "random", "island": 3, "bonusPoints": 2}, "sea"]},
-    {"startQ": -3, "tiles": [null, "sea", "sea", "sea", "random", "random", "random", "random", "sea", {"resource": "random", "island": 3, "bonusPoints": 2}, "sea"]},
-    {"startQ": -3, "tiles": [null, "sea", {"resource": "random", "island": 5, "bonusPoints": 2}, "sea", "random", "random", "random", "sea", "sea", "sea"]},
-    {"startQ": -4, "tiles": [null, null, "sea", {"resource": "random", "island": 5, "bonusPoints": 2}, "sea", "sea", "sea", "sea", "pirate"]},
-    {"startQ": -4, "tiles": [null, null, "sea", "sea", "sea", {"resource": "random", "island": 4, "bonusPoints": 2}, {"resource": "gold", "island": 4, "bonusPoints": 2}, "sea"]},
-    {"startQ": -5, "tiles": [null, null, null, null, null, "sea", "sea", "sea"]}
-  ],
-  "boats": [
-    {"q": 3, "r": 2},
-    {"q": 5, "r": 2},
-    {"q": 6, "r": 4},
-    {"q": 0, "r": 6},
-    {"q": 5, "r": 6},
-    {"q": 1, "r": 8}
+  "islandPoints": {"1": 2, "2": 2, "3": 2, "4": 2, "5": 2, "6": 2, "7": 2},
+  "map": [
+    ["",         "",         "sea",      "sea",      "",         "sea",      "sea",      "sea",      "",         "",         ""],
+          ["",         "sea",      "random 7", "sea",      "sea",      "random 1", "random 1", "sea",      "sea",      "",         ""],
+    ["",         "",         "sea",      "random 7", "port",     "sea",      "port",     "sea",      "random 2", "sea",      ""],
+          ["",         "sea",      "sea",      "sea",      "random",   "random",   "random",   "sea",      "gold 2",   "sea",      ""],
+    ["",         "sea",      "random 6", "sea",      "random",   "random",   "random",   "random",   "port",     "sea",      "sea"],
+          ["sea",      "gold 6",   "sea",      "random",   "random",   "desert",   "random",   "random",   "sea",      "random 3", "sea"],
+    ["",         "sea",      "sea",      "port",     "random",   "random",   "random",   "random",   "port",     "random 3", "sea"],
+          ["",         "sea",      "random 5", "sea",      "random",   "random",   "random",   "sea",      "sea",      "sea",      ""],
+    ["",         "",         "sea",      "random 5", "sea",      "port",     "sea",      "sea",      "pirate",   "",         ""],
+          ["",         "",         "sea",      "sea",      "sea",      "random 4", "gold 4",   "sea",      "",         "",         ""],
+    ["",         "",         "",         "",         "",         "sea",      "sea",      "sea",      "",         "",         ""]
   ]
 }

@@ -1,8 +1,9 @@
 import { rulesForPlayer } from "./playerRules";
 import type { MatchPolicy } from "./matchPolicy";
-import { resourceTypes, samePosition, type BoardPosition } from "../../../shared/board";
+import { samePosition, type BoardPosition } from "../../../shared/board";
 import { tileVertices } from "../../../shared/boardGraph";
-import { matchConfig, resourceCount, validResourceCounts, type MatchAction, type ResourceCounts, type RobberStep } from "../../../shared/match";
+import { cardTypes } from "../../../shared/cards";
+import { matchConfig, resourceCount, validResourceCounts, type MatchAction, type CardCounts, type RobberStep } from "../../../shared/match";
 import { validResourceSelection } from "../../../shared/resourceSelection";
 import type { CardEffects, DiscardEffect } from "./cardEffects";
 import { score } from "./scoring/scoring";
@@ -10,7 +11,7 @@ import { draw } from "./random";
 import { startOrResumeTurn, type MatchState } from "./turn/turns";
 import { isPirateTarget, pirateNeighbors, pirateTargets } from "./seafarers/pirate";
 
-export type RobberPhase = { rollId: number; discards: Record<string, number>; discardDeadline: number | null; victims?: string[] };
+export type RobberPhase = { rollId: number; discards: Record<string, number>; discardDeadline: number | null; victims?: { tile: BoardPosition; playerIds: string[] } };
 
 export function robberDiscardDuration(state: MatchState) {
   return Math.max(matchConfig.robberDiscardMs, state.settings.turnSeconds * 500);
@@ -39,8 +40,9 @@ export function beginRobberPhase(state: MatchState, now: number): RobberPhase {
 export function robberStepFor(state: MatchState, playerId: string): RobberStep | null {
   const phase = state.robberPhase;
   if (!phase) return null;
-  if (phase.victims?.length) {
-    return { type: "victim", playerIds: state.players[state.activeSeat]?.id === playerId ? phase.victims : [] };
+  if (phase.victims) {
+    const { tile, playerIds } = phase.victims;
+    return { type: "victim", tile, playerIds: state.players[state.activeSeat]?.id === playerId ? playerIds : [] };
   }
   const playersRemaining = Object.keys(phase.discards).length;
   if (phase.discardDeadline !== null) {
@@ -52,14 +54,14 @@ export function robberStepFor(state: MatchState, playerId: string): RobberStep |
   return { type: "move", targets: state.players[state.activeSeat]?.id === playerId ? robberTargets(state) : [] };
 }
 
-function discardForRobber(state: MatchState, playerId: string, rollId: number, cards: ResourceCounts, now: number) {
+function discardForRobber(state: MatchState, playerId: string, rollId: number, cards: CardCounts, now: number) {
   const phase = state.robberPhase;
   const required = phase?.discards[playerId] ?? 0;
   if (!phase || phase.rollId !== rollId || phase.discardDeadline === null || now >= phase.discardDeadline ||
       required === 0) return false;
   const hand = state.hands[playerId].resources;
   if (!validResourceSelection(cards, required, hand)) return false;
-  for (const resource of resourceTypes) {
+  for (const resource of cardTypes) {
     const count = cards[resource] ?? 0;
     if (count > 0) hand[resource] = (hand[resource] ?? 0) - count;
   }
@@ -68,10 +70,10 @@ function discardForRobber(state: MatchState, playerId: string, rollId: number, c
   return true;
 }
 
-function takeRandomResource(state: MatchState, hand: ResourceCounts) {
+function takeRandomResource(state: MatchState, hand: CardCounts) {
   const available = resourceCount(hand);
   let index = Math.floor(draw(state) * available);
-  for (const resource of resourceTypes) {
+  for (const resource of cardTypes) {
     const count = hand[resource] ?? 0;
     if (index < count) {
       hand[resource] = count - 1;
@@ -86,7 +88,7 @@ export function expireRobberDiscards(state: MatchState, now: number): DiscardEff
   if (!phase || phase.discardDeadline === null || now < phase.discardDeadline) return;
   const players: DiscardEffect["players"] = {};
   for (const [playerId, required] of Object.entries(phase.discards)) {
-    const cards: ResourceCounts = {};
+    const cards: CardCounts = {};
     for (let i = 0; i < required; i += 1) {
       const resource = takeRandomResource(state, state.hands[playerId].resources);
       if (resource === undefined) break;
@@ -101,7 +103,7 @@ export function expireRobberDiscards(state: MatchState, now: number): DiscardEff
 }
 
 function moveRobber(state: MatchState, playerId: string, target: BoardPosition): false | CardEffects {
-  if (!state.robberPhase || state.robberPhase.victims?.length || state.robberPhase.discardDeadline !== null ||
+  if (!state.robberPhase || state.robberPhase.victims || state.robberPhase.discardDeadline !== null ||
       !robberTargets(state).some((tile) => samePosition(tile, target))) return false;
 
   const pirate = isPirateTarget(state, target);
@@ -113,14 +115,14 @@ function moveRobber(state: MatchState, playerId: string, target: BoardPosition):
   if (pirate) state.pirate = { q: target.q, r: target.r };
   else state.robber = { q: target.q, r: target.r };
   if (victims.length > 1) {
-    state.robberPhase.victims = victims.map(({ id }) => id);
+    state.robberPhase.victims = { tile: { q: target.q, r: target.r }, playerIds: victims.map(({ id }) => id) };
     return {};
   }
   return finishRobbery(state, playerId, victims[0]?.id);
 }
 
 function chooseRobberVictim(state: MatchState, playerId: string, victimId: string): false | CardEffects {
-  if (!state.robberPhase?.victims?.includes(victimId)) return false;
+  if (!state.robberPhase?.victims?.playerIds.includes(victimId)) return false;
   return finishRobbery(state, playerId, victimId);
 }
 

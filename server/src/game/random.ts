@@ -35,11 +35,10 @@ export function randomInt(next: () => number, min: number, max: number) {
   return min + Math.floor(next() * (max - min + 1));
 }
 
-// Saved matches from before seeding start their stream on first use.
-export function draw(state: { random?: MatchRandom }) {
-  return nextRandom(state.random ??= createMatchRandom());
+export function draw(state: { random: MatchRandom }) {
+  return nextRandom(state.random);
 }
 
-export function botDraw(state: { random?: MatchRandom }) {
-  return nextBotRandom(state.random ??= createMatchRandom());
+export function botDraw(state: { random: MatchRandom }) {
+  return nextBotRandom(state.random);
 }

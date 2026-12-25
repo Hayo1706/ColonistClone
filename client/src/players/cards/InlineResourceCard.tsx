@@ -1,12 +1,12 @@
-import { resources, type Resource } from "../../../../shared/board";
-import { terrainIconUrls } from "../../board/rendering/tileArtwork";
+import { cardKinds, type Card } from "../../../../shared/cards";
+import { cardIconUrls } from "./cardArtwork";
 import "./inline-resource-card.css";
 
-export function InlineResourceCard({ resource }: { resource: Resource }) {
-  const { label, color } = resources[resource];
+export function InlineResourceCard({ resource }: { resource: Card }) {
+  const { label, color } = cardKinds[resource];
   return (
     <span className="inline-resource-card" style={{ backgroundColor: color }} title={label}>
-      <img src={terrainIconUrls[resource]} alt={label} />
+      <img src={cardIconUrls[resource]} alt={label} />
     </span>
   );
 }

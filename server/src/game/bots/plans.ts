@@ -1,6 +1,7 @@
 import type { GameplayAction } from "../turn/parseGameplayAction";
-import { resourceTypes, type Resource } from "../../../../shared/board";
-import { developmentDeckCounts, type ResourceCounts } from "../../../../shared/match";
+import { resourceTypes } from "../../../../shared/board";
+import { developmentDeckCounts, type CardCounts } from "../../../../shared/match";
+import { cardTypes, type Card } from "../../../../shared/cards";
 import type { BuildChoices } from "../building";
 import { addCards, bestBy, cardTotal, missingCards, tilePips, type BotContext } from "./botContext";
 import { settlementValue, upgradeValue } from "./siteValues";
@@ -12,8 +13,8 @@ export type BotAction = GameplayAction;
 // including later pieces such as the settlement at the end of a road.
 export type Plan = {
   action: BotAction;
-  cost: ResourceCounts;
-  total: ResourceCounts;
+  cost: CardCounts;
+  total: CardCounts;
   value: number;
   priority: number;
   // Victory points the goal is expected to bring once reached.
@@ -29,37 +30,37 @@ export function victoryValue(ctx: BotContext, gained: number) {
 }
 
 // The best bank rate for a resource. Rates do not change during one decision, so they are worked out once.
-export function bankRate(ctx: BotContext, resource: Resource) {
+export function bankRate(ctx: BotContext, card: Card) {
   ctx.bankRates ??= bankRates(ctx);
-  return ctx.bankRates[resource];
+  return ctx.bankRates[card];
 }
 
-function bankRates(ctx: BotContext): Record<Resource, number> {
+function bankRates(ctx: BotContext): Record<Card, number> {
   const { rates } = ctx.rules.bankTerms(ctx.policy.ports);
-  return Object.fromEntries(resourceTypes.map((type) =>
-    [type, Math.min(...rates[type].map(({ give, receive }) => give / receive))])) as Record<Resource, number>;
+  return Object.fromEntries(cardTypes.map((type) =>
+    [type, Math.min(...rates[type].map(({ give, receive }) => give / receive))])) as Record<Card, number>;
 }
 
 // Cards the bot could buy from the bank with what it holds beyond the goal's needs.
-function tradeableCards(ctx: BotContext, hand: ResourceCounts, keep: ResourceCounts) {
-  return resourceTypes.reduce((total, type) =>
+function tradeableCards(ctx: BotContext, hand: CardCounts, keep: CardCounts) {
+  return cardTypes.reduce((total, type) =>
     total + Math.floor(Math.max(0, (hand[type] ?? 0) - (keep[type] ?? 0)) / bankRate(ctx, type)), 0);
 }
 
 // Cards still to collect from dice, after bank trades with the surplus.
-export function cardsToCollect(ctx: BotContext, cost: ResourceCounts, hand = ctx.hand) {
+export function cardsToCollect(ctx: BotContext, cost: CardCounts, hand = ctx.hand) {
   return Math.max(0, missingCards(hand, cost) - tradeableCards(ctx, hand, cost));
 }
 
 // Rounds of dice until the bot could pay for cost. Cards it does not produce come slowly, unless the bank
 // can turn its other income into them.
-function roundsToCollect(ctx: BotContext, cost: ResourceCounts) {
+function roundsToCollect(ctx: BotContext, cost: CardCounts) {
   const general = cardsToCollect(ctx, cost) / ctx.cardsPerRound;
   const share = ctx.weights.incomeAware;
   if (!share) return general;
   const seats = Math.max(1, ctx.state.seatCount);
   let slowest = 0;
-  for (const type of resourceTypes) {
+  for (const type of cardTypes) {
     const short = (cost[type] ?? 0) - (ctx.hand[type] ?? 0);
     if (short <= 0) continue;
     const produced = (ctx.income[type] + ctx.goldIncome / resourceTypes.length) * seats / 36;
@@ -93,7 +94,7 @@ function developmentValue(ctx: BotContext) {
   return value;
 }
 
-function routePlans(ctx: BotContext, routes: Route[], settlementCost: ResourceCounts): Plan[] {
+function routePlans(ctx: BotContext, routes: Route[], settlementCost: CardCounts): Plan[] {
   const pieceCost = (route: Route) => ctx.rules.purchase(route.piece, route.edge).cost;
   return [...routes].sort((a, b) => b.value - a.value).slice(0, 3).filter(({ value }) => value > 0).map((route) => {
     const cost = pieceCost(route);
@@ -118,7 +119,7 @@ export function listPlans(ctx: BotContext, choices: BuildChoices): Plan[] {
   const plans: Plan[] = [];
   const priceOf = (kind: "settlement" | "city" | "castle", target: string) =>
     rules.freePlacement(kind, target, ctx.buildingAt.get(target)) ? undefined : rules.purchase(kind, target).cost;
-  const add = (action: BotAction, cost: ResourceCounts | undefined, value: number, points: number) =>
+  const add = (action: BotAction, cost: CardCounts | undefined, value: number, points: number) =>
     plans.push({ action, cost: cost ?? {}, total: cost ?? {}, value: cost ? value : value + 25, priority: 0, points });
 
   for (const vertex of options.settlement) {
@@ -157,7 +158,7 @@ export function listPlans(ctx: BotContext, choices: BuildChoices): Plan[] {
   for (const plan of plans) {
     const rounds = roundsToCollect(ctx, plan.total);
     // A missing resource the bank has run out of makes a goal much harder to reach.
-    const shortage = resourceTypes.some((type) => (plan.cost[type] ?? 0) > (ctx.hand[type] ?? 0) && !ctx.bank[type]) ? 0.5 : 1;
+    const shortage = cardTypes.some((type) => (plan.cost[type] ?? 0) > (ctx.hand[type] ?? 0) && !ctx.bank[type]) ? 0.5 : 1;
     const slowness = 1 + rounds + cardTotal(plan.total) * ctx.weights.cardCost;
     plan.priority = shortage * plan.value / slowness;
     // Near the end only the race to the last points counts: the fastest points win, production barely matters.
@@ -223,9 +224,9 @@ function leaderSites(ctx: BotContext) {
     for (let step = 0; step < 2; step += 1) {
       const next: string[] = [];
       for (const vertex of frontier) {
-        // Another player's building blocks the way through.
-        const building = ctx.buildingAt.get(vertex);
-        if (building && building.ownerId !== leader) continue;
+        // Another player's piece blocks the way through.
+        const piece = ctx.pieceAt.get(vertex);
+        if (piece && piece.ownerId !== leader) continue;
         for (const { vertex: neighbor, edge } of ctx.landLinks.get(vertex) ?? []) {
           if (reach.has(neighbor) || ctx.occupiedEdges.has(edge)) continue;
           reach.add(neighbor);

@@ -1,8 +1,8 @@
 import type { ReactNode } from "react";
-import { resourceTypes, type Resource } from "../../../../shared/board";
+import { cardTypes, type Card } from "../../../../shared/cards";
 import { InlineResourceCard } from "./InlineResourceCard";
 
-const resourceCountPattern = new RegExp(`\\b(\\d+) (${resourceTypes.join("|")})\\b`, "g");
+const resourceCountPattern = new RegExp(`\\b(\\d+) (${cardTypes.join("|")})\\b`, "g");
 
 // Shows each "2 brick" in a text as the count and a small resource card.
 export function resourceText(text: string): ReactNode {
@@ -13,7 +13,7 @@ export function resourceText(text: string): ReactNode {
     parts.push(text.slice(offset, match.index));
     parts.push(
       <span key={match.index} className="inline-resource-count">
-        {count} <InlineResourceCard resource={resource as Resource} />
+        {count} <InlineResourceCard resource={resource as Card} />
       </span>,
     );
     offset = match.index + phrase.length;

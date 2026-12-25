@@ -1,4 +1,4 @@
-import { castleRounds, type CheatId, type CheatOffer } from "../../../../shared/cheats";
+import { type CheatId, type CheatOffer } from "../../../../shared/cheats";
 import { tileVertices } from "../../../../shared/boardGraph";
 import { boardGraph } from "../../../../shared/boardGraph";
 import { botDraw } from "../random";
@@ -30,7 +30,8 @@ export function cheatValue(state: MatchState, offer: CheatOffer) {
     case "deepPockets": return 4.1 + ((offer.discardLimit ?? state.settings.maxCards) - state.settings.maxCards) * 0.1;
     case "crowdedCorner": return 4.4;
     case "quietCity": return 6.6 - highNumberShare(state) + early;
-    case "tijssensCastle": return 3.6 + Math.max(0, goal - 10) * 0.5 - ((offer.round ?? castleRounds.first) - castleRounds.first) * 0.3 - early * 2;
+    // Measured when castles unlocked in round 8 to 12. Open from the start, a castle has more time to pay off.
+    case "tijssensCastle": return 4.4 + Math.max(0, goal - 10) * 0.5 - early;
   }
 }
 

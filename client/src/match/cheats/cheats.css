@@ -136,10 +136,15 @@
   gap: clamp(0.85rem, 2.8vw, 2rem);
 }
 
-.cheat-draft-card {
-  --cheat-card-background: radial-gradient(ellipse at 50% 24%, #38535a, #172b32 66%);
+/* The gold light that travels around the cheat cards and the New Game window. */
+.cheat-draft-card,
+.new-game-dialog {
   --cheat-border-highlight: conic-gradient(from var(--cheat-border-angle), #896431 25%, #f6d280 42%,
     #fff6cf 47%, #c99749 54%, #896431 70%);
+}
+
+.cheat-draft-card {
+  --cheat-card-background: radial-gradient(ellipse at 50% 24%, #38535a, #172b32 66%);
   display: flex;
   flex-direction: column;
   align-items: center;

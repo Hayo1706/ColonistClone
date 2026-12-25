@@ -2,6 +2,7 @@ import { playerLongestRoadPath } from "../../../../shared/longestRoad";
 import { boardGraph } from "../../../../shared/boardGraph";
 import { seaGeometry } from "../../../../shared/seafarers";
 import { awardMinimums, type PlayerAwards } from "../../../../shared/match";
+import { cornerPieces } from "../cornerPieces";
 import type { MatchState } from "../turn/turns";
 
 type AwardProgress = { id: string; longestRoad: number; largestArmy: number };
@@ -19,7 +20,7 @@ function awardProgress(state: MatchState): AwardProgress[] {
   const edges = state.ships ? seaGeometry(state.board).routeEdges : boardGraph(state.board).edges;
   return state.players.map(({ id }) => ({
     id,
-    longestRoad: playerLongestRoadPath(id, state.roads, state.buildings, edges, undefined, state.ships).length,
+    longestRoad: playerLongestRoadPath(id, state.roads, state.buildings, edges, undefined, state.ships, cornerPieces(state)).length,
     largestArmy: state.robberCardsPlayed[id] ?? 0,
   }));
 }

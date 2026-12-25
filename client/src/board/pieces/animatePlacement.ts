@@ -5,8 +5,8 @@ const soundLeadMs = 40;
 export function animatePlacement(piece: HTMLElement, onImpact: () => void) {
   const restingTransform = piece.style.transform || "translate(-50%, -50%)";
   const drop = piece.animate([
-    { transform: `translate3d(0, -144px, 0) ${restingTransform}` },
-    { transform: `translate3d(0, 0, 0) ${restingTransform}` },
+    { transform: `translateY(calc(var(--screen-px) * -144)) ${restingTransform}` },
+    { transform: `translateY(0) ${restingTransform}` },
   ], { duration: dropDurationMs, easing: "linear" });
   let played = false;
   let frame: number;
@@ -30,7 +30,7 @@ export function animatePlacement(piece: HTMLElement, onImpact: () => void) {
     if (!piece.isConnected) return;
     playImpact();
     piece.animate([
-      { filter: "drop-shadow(0 0 3px currentColor) drop-shadow(0 0 1px #fff3cc)" },
+      { filter: "drop-shadow(0 0 calc(var(--board-px) * 3) currentColor) drop-shadow(0 0 var(--board-px) #fff3cc)" },
       { filter: "drop-shadow(0 0 0 transparent)" },
     ], { duration: 360, easing: "ease-out" });
   }, () => cancelAnimationFrame(frame));

@@ -1,5 +1,4 @@
 import type { CSSProperties, ReactNode } from "react";
-import { cardStackDepth } from "./cardStackDepth";
 import { ScoreboardTooltip } from "../scoreboard/ScoreboardTooltip";
 import { useCardTapPreview } from "./useCardTapPreview";
 
@@ -15,7 +14,6 @@ export type CardStackProps = {
   controls?: ReactNode;
   animationTarget?: string;
   action?: { label: string; run: () => void; disabled?: boolean; pressed?: boolean; onRightClick?: () => void };
-  stack?: boolean;
   showCount?: boolean;
   muted?: boolean;
   inspect?: (card: HTMLElement | null) => void;
@@ -25,12 +23,10 @@ export type CardStackProps = {
 };
 
 export function CardStack({
-  label, color, count, faceDown, children, controls, animationTarget, action, stack = true, showCount, muted, inspect, details, scoreboardTooltip, dimFace,
+  label, color, count, faceDown, children, controls, animationTarget, action, showCount, muted, inspect, details, scoreboardTooltip, dimFace,
 }: CardStackProps) {
-  const layers = stack ? Math.max(0, count - 1) : 0;
-  const depth = stack ? cardStackDepth(count) : 0;
   const description = `${label}: ${count}`;
-  const style = { "--card-color": color, "--stack-depth": `min(${depth}px, var(--stack-depth-limit, 18px))` } as CSSProperties;
+  const style = { "--card-color": color } as CSSProperties;
   const onRightClick = action?.onRightClick;
   const tapPreview = useCardTapPreview(inspect, !!action && !action.disabled);
   const content = (
@@ -67,17 +63,6 @@ export function CardStack({
         event.preventDefault();
         onRightClick();
       })}>
-        {Array.from({ length: layers }, (_, index) => {
-          const fraction = (layers - index) / layers;
-          return (
-            <span
-              key={index}
-              className="card-layer"
-              aria-hidden="true"
-              style={{ transform: `translate(calc(var(--stack-depth) * ${fraction}), calc(var(--stack-depth) * ${-fraction / 2}))` }}
-            />
-          );
-        })}
         {action
           ? <button type="button" className="card-face card-action" aria-label={`${action.label} (${count})`}
               aria-description={details} aria-pressed={action.pressed}

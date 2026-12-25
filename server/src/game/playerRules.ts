@@ -1,21 +1,22 @@
 import { buildingSiteAllowed, castleUnlocked, cheatFor, surpriseAvailable } from "./cheatMode";
-import { resourceTypes, type BoardTile } from "../../../shared/board";
+import type { BoardTile, Resource } from "../../../shared/board";
+import { cardTypes, type Card } from "../../../shared/cards";
 import { availableEffect, type EffectUse, type PlayerEffect } from "./playerEffects";
 import { awardPoints, buildKinds, costs, defaultBankTradeRate, dryStreakThreshold, matchConfig,
-  type BankTradeRates, type BuildKind, type Building, type PortUpgrade, type ResourceCounts } from "../../../shared/match";
+  type BankTradeRates, type BuildKind, type Building, type PortUpgrade, type CardCounts } from "../../../shared/match";
 import { portsForPlayer, type PortRules } from "./ports/portRules";
 import type { MatchState } from "./turn/turns";
 import { seafarersEnabled } from "./seafarers/seafarersMatch";
 
 export type Purchase = {
-  cost: ResourceCounts;
+  cost: CardCounts;
   effect?: EffectUse;
 };
 
 type BankTerms = {
   rates: BankTradeRates;
   upgrades: PortUpgrade[];
-  effectForTrade?: (give: ResourceCounts, receive: ResourceCounts) => Readonly<PlayerEffect> | undefined;
+  effectForTrade?: (give: CardCounts, receive: CardCounts) => Readonly<PlayerEffect> | undefined;
 };
 
 // Resolve against the current board and seat. Never persist derived rules in the match.
@@ -36,8 +37,13 @@ export function rulesForPlayer(state: MatchState, playerId: string) {
   }
 
   function bankTerms(ports: PortRules): BankTerms {
-    const rates = Object.fromEntries(resourceTypes.map(resource => [resource, [defaultBankTradeRate]])) as BankTradeRates;
+    const rates = Object.fromEntries(cardTypes.map(resource => [resource, [defaultBankTradeRate]])) as BankTradeRates;
     return portsForPlayer(ports, state, playerId).applyRates(rates);
+  }
+
+  // How much one building takes from its tile per roll. Gold pays this many free choices.
+  function production({ building }: { building: Building; tile: BoardTile }) {
+    return building.kind === "castle" ? 3 : building.kind === "city" ? 2 : 1;
   }
 
   return {
@@ -71,8 +77,10 @@ export function rulesForPlayer(state: MatchState, playerId: string) {
     },
     canBuildNextToNeighbor: cheat?.id === "crowdedCorner" && !cheat.used,
     chooseDevelopmentPurchase: cheat?.id === "developmentScout",
-    production({ building }: { building: Building; tile: BoardTile }) {
-      return building.kind === "castle" ? 3 : building.kind === "city" ? 2 : 1;
+    production,
+    // The cards a building collects from a resource tile. A mode may split them over several kinds.
+    producedCards({ building, tile, resource }: { building: Building; tile: BoardTile; resource: Resource }): { card: Card; count: number }[] {
+      return [{ card: resource, count: production({ building, tile }) }];
     },
     limits: {
       settlement: settings.maxSettlements ?? matchConfig.supply.settlement,

@@ -1,23 +1,16 @@
 {
   "name": "Scattered Isles",
   "description": "A home island ringed by open water, with small islands and gold fields waiting for the first ships.",
-  "rows": [
-    {"startQ": 3, "tiles": ["sea", "sea", "sea", "sea", null, "sea", "sea", "sea"]},
-    {"startQ": 1, "tiles": ["sea", "sea", "random", "random", "random", "sea", "sea", {"resource": "random", "island": 1, "bonusPoints": 2}, {"resource": "random", "island": 1, "bonusPoints": 2}, "sea"]},
-    {"startQ": 0, "tiles": ["sea", "random", "random", "random", "random", "pirate", "sea", "sea", {"resource": "gold", "island": 1, "bonusPoints": 2}, "sea"]},
-    {"startQ": 0, "tiles": ["sea", "random", "random", "desert", "random", "random", "sea", "sea", "sea"]},
-    {"startQ": -2, "tiles": ["sea", "sea", "random", "random", "random", "random", "sea", "sea", "sea", "sea"]},
-    {"startQ": -3, "tiles": ["sea", {"resource": "random", "island": 2, "bonusPoints": 2}, "sea", "sea", "random", "random", "random", "sea", "sea", {"resource": "random", "island": 3, "bonusPoints": 2}, "sea"]},
-    {"startQ": -4, "tiles": ["sea", {"resource": "random", "island": 2, "bonusPoints": 2}, {"resource": "random", "island": 2, "bonusPoints": 2}, "sea", "sea", "sea", "sea", "sea", "sea", {"resource": "random", "island": 3, "bonusPoints": 2}, {"resource": "gold", "island": 3, "bonusPoints": 2}, "sea"]},
-    {"startQ": -4, "tiles": ["sea", "sea", "sea", null, null, null, null, null, "sea", {"resource": "random", "island": 3, "bonusPoints": 2}, "sea"]},
-    {"startQ": 4, "tiles": ["sea", "sea"]}
-  ],
-  "boats": [
-    {"q": 4, "r": 0},
-    {"q": 0, "r": 2},
-    {"q": 6, "r": 3},
-    {"q": -1, "r": 4},
-    {"q": 4, "r": 5},
-    {"q": 1, "r": 6}
+  "islandPoints": {"1": 2, "2": 2, "3": 2},
+  "map": [
+    ["",         "",         "",         "",         "sea",      "port",     "sea",      "sea",      "",         "sea",      "sea",      "sea"],
+          ["",         "",         "sea",      "sea",      "random",   "random",   "random",   "sea",      "sea",      "random 1", "random 1", "sea"],
+    ["",         "",         "port",     "random",   "random",   "random",   "random",   "pirate",   "sea",      "sea",      "gold 1",   "sea"],
+          ["",         "",         "sea",      "random",   "random",   "desert",   "random",   "random",   "port",     "sea",      "sea",      ""],
+    ["",         "sea",      "port",     "random",   "random",   "random",   "random",   "sea",      "sea",      "sea",      "sea",      ""],
+          ["sea",      "random 2", "sea",      "sea",      "random",   "random",   "random",   "port",     "sea",      "random 3", "sea",      ""],
+    ["sea",      "random 2", "random 2", "sea",      "sea",      "port",     "sea",      "sea",      "sea",      "random 3", "gold 3",   "sea"],
+          ["sea",      "sea",      "sea",      "",         "",         "",         "",         "",         "sea",      "random 3", "sea",      ""],
+    ["",         "",         "",         "",         "",         "",         "",         "",         "",         "sea",      "sea",      ""]
   ]
 }

@@ -1,25 +1,13 @@
 {
   "name": "Corner Fields",
   "description": "The classic island with each resource grouped in its own corner and the desert in the middle.",
-  "rows": [
-    {"startQ": 0, "tiles": []},
-    {"startQ": 0, "tiles": [null, null, "sea", "sea", "sea", "sea"]},
-    {"startQ": -1, "tiles": [null, null, "sea", "ore", "ore", "ore", "sea"]},
-    {"startQ": -1, "tiles": [null, "sea", "brick", "ore", "lumber", "lumber", "sea"]},
-    {"startQ": -2, "tiles": [null, "sea", "brick", "brick", "desert", "lumber", "lumber", "sea"]},
-    {"startQ": -2, "tiles": [null, "sea", "brick", "wool", "grain", "grain", "sea"]},
-    {"startQ": -3, "tiles": [null, null, "sea", "wool", "wool", "grain", "sea"]},
-    {"startQ": -3, "tiles": [null, null, "sea", "sea", "sea", "sea", "pirate"]}
-  ],
-  "boats": [
-    {"q": 2, "r": 1},
-    {"q": 4, "r": 1},
-    {"q": 5, "r": 2},
-    {"q": 0, "r": 3},
-    {"q": 5, "r": 4},
-    {"q": -1, "r": 5},
-    {"q": 3, "r": 6},
-    {"q": -1, "r": 7},
-    {"q": 1, "r": 7}
+  "map": [
+    ["",       "",       "port",   "sea",    "port",   "sea",    ""],
+         ["",       "sea",    "ore",    "ore",    "ore",    "port",   ""],
+    ["",       "port",   "brick",  "ore",    "lumber", "lumber", "sea"],
+         ["sea",    "brick",  "brick",  "desert", "lumber", "lumber", "port"],
+    ["",       "port",   "brick",  "wool",   "grain",  "grain",  "sea"],
+         ["",       "sea",    "wool",   "wool",   "grain",  "port",   ""],
+    ["",       "",       "port",   "sea",    "port",   "sea",    "pirate"]
   ]
 }

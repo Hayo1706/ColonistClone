@@ -1,8 +1,8 @@
 import type { CardEffects } from "../cardEffects";
 import { resourceTypes } from "../../../../shared/board";
-import { resourceCount, validResourceCounts, type MatchAction, type ResourceCounts, type ResourceChoiceSource } from "../../../../shared/match";
+import { resourceCount, validResourceCounts, type MatchAction, type CardCounts, type ResourceCounts, type ResourceChoiceSource } from "../../../../shared/match";
 import { validResourceSelection } from "../../../../shared/resourceSelection";
-import { resourceBank } from "./resourceBank";
+import { resourceBank, resourcesIn } from "./resourceBank";
 import { draw } from "../random";
 import { pauseTurn, startOrResumeTurn, type MatchState } from "../turn/turns";
 import type { MatchPolicy } from "../matchPolicy";
@@ -15,7 +15,7 @@ type ResourceReward = Pick<ResourceChoicePhase, "claims" | "source">;
 export function beginResourceChoice(state: MatchState, reward: ResourceReward | undefined, now: number) {
   if (!reward) return;
   const { claims, source } = reward;
-  if (!Object.keys(claims).length || !resourceCount(resourceBank(state))) return;
+  if (!Object.keys(claims).length || !resourceCount(resourcesIn(resourceBank(state)))) return;
   pauseTurn(state, now);
   state.resourceChoicePhase = { id: state.revision, deadline: now + Math.max(10_000, state.settings.turnSeconds * 500), claims, source };
   if (source === "dryStreak") {
@@ -23,7 +23,8 @@ export function beginResourceChoice(state: MatchState, reward: ResourceReward | 
   }
 }
 
-export function resourceChoiceFor(state: MatchState, playerId: string, bank: ResourceCounts) {
+export function resourceChoiceFor(state: MatchState, playerId: string, cards: CardCounts) {
+  const bank = resourcesIn(cards);
   const phase = state.resourceChoicePhase;
   if (!phase) return;
   return {
@@ -35,7 +36,7 @@ export function resourceChoiceFor(state: MatchState, playerId: string, bank: Res
   };
 }
 
-function grantResources(policy: MatchPolicy, state: MatchState, playerId: string, cards: ResourceCounts) {
+function grantResources(policy: MatchPolicy, state: MatchState, playerId: string, cards: CardCounts) {
   policy.receivedResources(state, playerId);
   const hand = state.hands[playerId].resources;
   for (const resource of resourceTypes) {
@@ -44,8 +45,8 @@ function grantResources(policy: MatchPolicy, state: MatchState, playerId: string
   }
 }
 
-function chooseResources(policy: MatchPolicy, state: MatchState, playerId: string, id: number, cards: ResourceCounts, now: number) {
-  const bank = resourceBank(state);
+function chooseResources(policy: MatchPolicy, state: MatchState, playerId: string, id: number, cards: CardCounts, now: number) {
+  const bank = resourcesIn(resourceBank(state));
   const choice = resourceChoiceFor(state, playerId, bank);
   if (!choice || choice.id !== id || now >= choice.deadline || !choice.required ||
       !validResourceSelection(cards, choice.required, bank)) return false;
@@ -60,7 +61,7 @@ function chooseResources(policy: MatchPolicy, state: MatchState, playerId: strin
 export function expireResourceChoice(policy: MatchPolicy, state: MatchState, now: number) {
   const phase = state.resourceChoicePhase;
   if (!phase || now < phase.deadline) return;
-  const bank = resourceBank(state);
+  const bank = resourcesIn(resourceBank(state));
   const payouts: Record<string, ResourceCounts> = {};
   for (const [playerId, required] of Object.entries(phase.claims)) {
     const cards: ResourceCounts = {};
@@ -88,7 +89,7 @@ export function applyResourceChoice(policy: MatchPolicy, state: MatchState, owne
 }
 
 export function parseResourceChoiceAction(command: { type: unknown }): MatchAction | undefined {
-  if ((command.type === "chooseResources" || command.type === "chooseGold") && "id" in command && typeof command.id === "number" &&
+  if (command.type === "chooseResources" && "id" in command && typeof command.id === "number" &&
       Number.isSafeInteger(command.id) && "cards" in command && validResourceCounts(command.cards)) {
     return { type: "chooseResources", id: command.id, cards: command.cards };
   }

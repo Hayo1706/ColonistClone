@@ -33,6 +33,7 @@ export function Countdown({ deadline, serverNow, label, onTick, warn = true, pau
   return <span className="turn-timer" data-urgent={urgent || undefined} data-paused={paused || undefined} role="timer" aria-label={label}
     style={progress ? { "--rail-progress": 1 - Math.min(1, progressRemaining / progress.durationMs) } as CSSProperties : undefined}>
     {seconds}s{paused && " · Paused"}
+    {progress && <svg className="turn-timer-border" aria-hidden="true"><rect /><rect pathLength={1} /></svg>}
   </span>;
 }
 
@@ -87,7 +88,8 @@ export function TurnControls({ snapshot, connected, message, canEndTurn, chooseV
     : snapshot.developmentStep?.type === "roads" ? `Place free roads (${snapshot.developmentStep.remaining} left)`
     : snapshot.developmentStep?.type === "choose" ? "Choose resources"
     : snapshot.developmentStep?.type === "waiting" ? <>{activeName} is choosing resources</>
-    : canEndTurn ? "Your turn" : <>{activeName}{"'s turn"}</>;
+    : canEndTurn ? "Your turn" : snapshot.roll?.turn === snapshot.turn ? <>{activeName} rolled {snapshot.roll.total}</>
+    : <>{activeName} is playing</>;
 
   return (
     <section className="turn-controls" aria-label="Match turn">
@@ -97,7 +99,7 @@ export function TurnControls({ snapshot, connected, message, canEndTurn, chooseV
           <Countdown key={deadline} deadline={deadline} serverNow={snapshot.serverNow}
             warn={!waitingToRoll}
             onTick={!waitingToRoll && (resourceChoice ? resourceChoice.required > 0 : snapshot.ready && (discard ? discard.required > 0 : active?.id === snapshot.yourId)) ? countdownTick : undefined}
-            label={waitingToRoll ? "Seconds until automatic roll" : resourceChoice ? "Resource choice seconds remaining" : discard ? "Discard seconds remaining" : movingRobber ? "Robber move seconds remaining"
+            label={waitingToRoll ? "Seconds until automatic roll" : resourceChoice || snapshot.developmentStep?.type === "choose" ? "Resource choice seconds remaining" : discard ? "Discard seconds remaining" : movingRobber ? "Robber move seconds remaining"
               : snapshot.setup ? "Setup placement seconds remaining" : "Seconds remaining"} />
         )}
         {connected && tradePause !== undefined && (

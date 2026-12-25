@@ -5,19 +5,20 @@ import { resourceTypes, type Resource } from "../../../shared/board";
 import {
   playableDevelopmentCards, resourceCount, validResourceCounts, type MatchAction, type DevelopmentAvailability, type DevelopmentStatus,
   type DevelopmentStep, type PlayableDevelopmentCard,
-  type ResourceCounts, type DevelopmentCard,
+  type CardCounts, type DevelopmentCard, type ResourceCounts,
 } from "../../../shared/match";
 import { selectedResource, validResourceSelection } from "../../../shared/resourceSelection";
 import { robberTargets } from "./robber";
 import { addActionTime, pauseTurn, startOrResumeTurn, turnClockOpen, type MatchState } from "./turn/turns";
-import { payResources, resourceBank } from "./resources/resourceBank";
+import { payResources, resourceBank, resourcesIn } from "./resources/resourceBank";
 import type { CardEffects } from "./cardEffects";
 import { rulesForPlayer } from "./playerRules";
 import { draw } from "./random";
 import { buildOptions } from "./building";
+import { waitingForAnswer } from "./turn/pendingSteps";
 
 function harvestSize(bank: Record<Resource, number>) {
-  return Math.min(2, resourceCount(bank));
+  return Math.min(2, resourceCount(resourcesIn(bank)));
 }
 
 export function developmentAvailabilityFor(
@@ -34,7 +35,7 @@ export function developmentAvailabilityFor(
       : !active || state.setup ? "turn"
       : count <= (bought[card] ?? 0) ? "new"
       : activated ? "used"
-      : state.robberPhase || state.developmentChoice || state.developmentPurchase || state.roadBuildingRemaining || !turnClockOpen(state, now) ? "waiting"
+      : waitingForAnswer(state) || state.roadBuildingRemaining || !turnClockOpen(state, now) ? "waiting"
       : card === "guard" && robberTargets(state).length === 0 ? "noTarget"
       : card === "roadCrew" && !hasRouteTarget(policy, state, playerId) ? "noTarget"
       : card === "harvest" && harvestSize(bank) < 2 ? "bank"
@@ -63,19 +64,45 @@ function playDevelopment(policy: MatchPolicy, state: MatchState, playerId: strin
     state.roadBuildingRemaining = 2;
     startOrResumeTurn(policy, state, now);
   } else {
-    pauseTurn(state, now);
     state.developmentChoice = card;
+    startDevelopmentChoiceTimer(state, now);
   }
   return true;
 }
 
-function resolveDevelopment(state: MatchState, playerId: string, cards: ResourceCounts): false | CardEffects {
+// The turn clock stands still while a player picks cards, so the pick has its own deadline.
+export function startDevelopmentChoiceTimer(state: MatchState, now: number) {
+  pauseTurn(state, now);
+  state.developmentChoiceDeadline = now + Math.max(10_000, state.settings.turnSeconds * 500);
+}
+
+// The pick for a player who ran out of time. Take All only considers resources another player holds.
+export function automaticDevelopmentCards(state: MatchState, playerId: string): ResourceCounts {
+  const cards: ResourceCounts = {};
+  const take = (options: readonly Resource[]) => {
+    const resource = options[Math.floor(draw(state) * options.length)];
+    cards[resource] = (cards[resource] ?? 0) + 1;
+  };
+  if (state.developmentChoice === "harvest") {
+    const bank = resourcesIn(resourceBank(state));
+    for (let left = harvestSize(bank); left > 0; left -= 1) {
+      take(resourceTypes.filter((resource) => bank[resource] > (cards[resource] ?? 0)));
+    }
+    return cards;
+  }
+  const held = resourceTypes.filter((resource) =>
+    state.players.some(({ id }) => id !== playerId && (state.hands[id].resources[resource] ?? 0) > 0));
+  take(held.length ? held : resourceTypes);
+  return cards;
+}
+
+function resolveDevelopment(state: MatchState, playerId: string, cards: CardCounts): false | CardEffects {
   const choice = state.developmentChoice;
   if (!choice) return false;
   const hand = state.hands[playerId].resources;
   const effects: CardEffects = {};
   if (choice === "harvest") {
-    const bank = resourceBank(state);
+    const bank = resourcesIn(resourceBank(state));
     const required = harvestSize(bank);
     if (!validResourceSelection(cards, required, bank)) return false;
     for (const resource of resourceTypes) {
@@ -98,6 +125,7 @@ function resolveDevelopment(state: MatchState, playerId: string, cards: Resource
     }
   }
   state.developmentChoice = null;
+  delete state.developmentChoiceDeadline;
   return effects;
 }
 
@@ -108,17 +136,18 @@ export function developmentStepFor(state: MatchState, playerId: string, bank: Re
   }
   const card = state.developmentChoice;
   if (!card) return null;
+  const deadline = state.developmentChoiceDeadline;
   return state.players[state.activeSeat]?.id === playerId
-    ? { type: "choose", card, required: card === "harvest" ? harvestSize(bank) : 1 }
-    : { type: "waiting" };
+    ? { type: "choose", card, required: card === "harvest" ? harvestSize(bank) : 1, deadline }
+    : { type: "waiting", deadline };
 }
 
-export function applyDevelopmentChoice(policy: MatchPolicy, state: MatchState, ownerId: string, action: Extract<MatchAction, { type: "chooseDevelopment" }>, now: number): false | CardEffects {
+export function applyDevelopmentChoice(policy: MatchPolicy, state: MatchState, ownerId: string, action: Extract<MatchAction, { type: "chooseDevelopment" }>, now: number, ready: boolean): false | CardEffects {
   const effects = resolveDevelopment(state, ownerId, action.cards);
   if (!effects) return false;
   if (effects.takeTwo || effects.takeAllMovements?.length) policy.receivedResources(state, ownerId);
   state.revision += 1;
-  startOrResumeTurn(policy, state, now);
+  if (ready) startOrResumeTurn(policy, state, now);
   return effects;
 }
 
@@ -168,7 +197,6 @@ export function applyDevelopmentPurchase(policy: MatchPolicy, state: MatchState,
 export type DevelopmentPurchase = {
   playerId: string;
   options: DevelopmentCard[];
-  deadline?: number; // Saved purchases from before the choice used the turn clock.
 };
 
 export function chooseDevelopmentPurchase(policy: MatchPolicy, state: MatchState, ownerId: string, card: DevelopmentCard, now: number, ready: boolean) {
